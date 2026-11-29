@@ -122,6 +122,7 @@
   --field-surface-hover: light-dark(#e8e8e8, rgb(255 255 255 / 11%));
   /* Filled controls need no resting outline; retain the inset for stable geometry. */
   --field-border: transparent;
+  --palette-swatch-edge: light-dark(#00000018, #888);
   --control-selected-surface: light-dark(#e2e2e2, #474747);
   --control-selected-hover: light-dark(#dadada, #515151);
   --control-selected-active: light-dark(#cfcfcf, #414141);
@@ -266,7 +267,7 @@ input[type='color'] { height: 32px; border-radius: var(--r-field); }
 .palette-options button { justify-content: flex-start; gap: 8px; min-height: 36px; padding: 8px 12px; border-radius: var(--r-control); font-size: var(--ui-label); border: 1px solid transparent; }
 .palette-options button[aria-pressed='true'] { border-color: var(--border-default); background: var(--state-selected); }
 .palette-options button > svg { margin-left: auto; color: var(--text-link); width: 14px; height: 14px; }
-.palette-swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #00000012; }
+.palette-swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px var(--palette-swatch-edge); }
 .settings-footnote { color: var(--text-secondary); }
 
 /* Libraries share the same reading scale while specimens keep their own fonts. */
