@@ -18,7 +18,7 @@
 .doc-library-row { position: absolute; top: 0; left: 0; width: 100%; display: grid; grid-template-columns: repeat(var(--library-columns), minmax(0, 1fr)); gap: 16px; }
 .doc-library-file { position: relative; min-width: 0; border-radius: var(--radius-lg); }
 .doc-library-open { display: flex; flex-direction: column; align-items: stretch; width: 100%; min-width: 0; padding: 8px; gap: 12px; text-align: left; border-radius: inherit; }
-.doc-library-cover { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--fill-subtle); color: var(--text-tertiary); }
+.doc-library-cover { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: var(--r-control); background: var(--fill-subtle); color: var(--text-tertiary); }
 .doc-library-preview { display: block; flex: none; min-width: 0; }
 .doc-library-preview > div { width: 100%; }
 .doc-library-preview .canvas-wrap { width: 100%; box-shadow: none; border: 0; border-radius: 0; }
