@@ -1,12 +1,18 @@
 <script lang="ts">
   import type { DeckBlock } from '../core/deck-blocks';
+  import type { Slide } from '../core/model';
+  import { deckDesignSystem } from '../core/deck-design-system';
+  import { adaptSlideColors } from '../core/slide-colors';
   import {fontStack} from '../core/font-stack';
   import {runStyle,paragraphStyle,textBoxStyle,textFlowStyle} from '../core/typography';
-  let {block}: {block: DeckBlock} = $props();
+  let {block,slide}: {block: DeckBlock; slide?: Pick<Slide,'background'|'backgroundStyle'|'adaptiveColors'>} = $props();
+  const elements = $derived(slide?.backgroundStyle==='dark'&&slide.adaptiveColors
+    ? adaptSlideColors({...slide,elements:block.elements},deckDesignSystem(block.page)).elements
+    : block.elements);
 </script>
 
 <svg viewBox="0 0 {block.w} {block.h}" role="img" aria-label="{block.name} preview">
-  {#each block.elements.filter(e=>!e.hidden) as e}
+  {#each elements.filter(e=>!e.hidden) as e}
     <g opacity={e.opacity} transform="translate({e.x+e.w/2} {e.y+e.h/2}) rotate({e.rotation}) scale({e.flipX?-1:1} {e.flipY?-1:1}) translate({-e.x-e.w/2} {-e.y-e.h/2})">
     {#if e.type === 'rect'}
       <rect x={e.x} y={e.y} width={e.w} height={e.h} rx={e.radius} fill={e.fill} stroke={e.stroke} stroke-width={e.strokeWidth} />
@@ -24,5 +30,6 @@
 </svg>
 <style>
   svg{display:block;width:100%;height:100%;overflow:visible;forced-color-adjust:none}
-  .preview-text{white-space:pre-wrap;overflow-wrap:anywhere;height:100%;overflow:hidden}
+  /* HTML inside foreignObject has its own forced-color adjustment. */
+  .preview-text{white-space:pre-wrap;overflow-wrap:anywhere;height:100%;overflow:hidden;forced-color-adjust:none}
 </style>

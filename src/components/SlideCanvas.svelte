@@ -854,7 +854,7 @@
         {/if}
         {#if insertPreview}
           <div class="insertion-preview" class:ellipse-preview={insertTool==='ellipse'} class:line-preview={insertTool==='line'} class:shape-preview={isShapeTool(insertTool)&&!['rect','ellipse','line'].includes(insertTool)} class:image-preview={insertTool==='image'||insertTool==='block'} class:region-preview={isRegionFill(insertImage)} class:text-preview={insertTool==='text'&&!insertion?.active} style:left={fmt(insertPreview.x)} style:top={fmt(insertPreview.y)} style:width={fmt(insertPreview.w)} style:height={fmt(insertPreview.h)}>
-            {#if insertTool==='block' && insertBlock}<DeckBlockPreview block={insertBlock}/>{/if}
+            {#if insertTool==='block' && insertBlock}<DeckBlockPreview block={insertBlock} {slide}/>{/if}
             {#if insertTool==='image' && insertImage}<img src={renderedImage({...insertImage,...insertPreview})} alt="" draggable="false" />{/if}
             {#if insertTool==='line'}<svg viewBox="0 0 {insertPreview.w} {insertPreview.h}" preserveAspectRatio="none" style:transform={`scale(${insertPreview.flipX?-1:1},${insertPreview.flipY?-1:1})`} aria-hidden="true">{@html lineMarkup({...insertPreview,line:lineState.style,strokeWidth:3},'currentColor')}</svg>{/if}
             {#if isShapeTool(insertTool)&&!['rect','ellipse','line'].includes(insertTool)}<svg viewBox="0 0 {insertPreview.w} {insertPreview.h}" aria-hidden="true"><path d={shapePreview(insertTool,insertPreview,Math.min(deck.width/1440,deck.height/810))}/></svg>{/if}

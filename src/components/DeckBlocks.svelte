@@ -5,6 +5,8 @@
   import { editor } from '../core/editor.svelte';
   import { BLOCK_CATEGORIES, blockSpec, blockLayouts, blockLayoutLabel, blockFingerprint, blockErrorMessage, currentBlockOptions, updateDeckBlock, createDeckBlock, defaultBlockOptions, searchDeckBlocks, type BlockId, type BlockCategory, type BlockOptions, type DeckBlock } from '../core/deck-blocks';
   import {descendants,groupBox} from '../core/container-tree';
+  import {deckDesignSystem} from '../core/deck-design-system';
+  import {adaptSlideColors} from '../core/slide-colors';
   import {blockPresets,applyBlockPreset,parseBlockItems,moveBlockItem,duplicateBlockItem,removeBlockItem,blockParentCandidates} from '../core/deck-block-presets';
   import Notice from './ui/Notice.svelte';
   import Dialog from './Dialog.svelte';
@@ -16,7 +18,9 @@
   const page=editor.deck!,slide=editor.slide!;
   const target=untrack(()=>slide.groups?.find(g=>g.id===targetGroupId));
   const frame=target?groupBox(slide,target.id):null;
-  const edited=Boolean(target?.block&&target.block.fingerprint!==blockFingerprint(descendants(slide,target.id)));
+  const members=target?descendants(slide,target.id):[];
+  const memberIds=new Set(members.map(element=>element.id));
+  const edited=Boolean(target?.block&&target.block.fingerprint!==blockFingerprint(members));
   const first=untrack(()=>target?.block?.kind??initialId);
   const baseline=target?.block?createDeckBlock(target.block.kind,target.block.options,page,slide,frame??undefined,target.block.sizing??(slide.template?'presentation':'scaled')):null;
   const seed=target&&baseline?currentBlockOptions(slide,target.id,baseline):null;
@@ -32,7 +36,22 @@
   let results=$derived(searchDeckBlocks(query,category));
   let spec=$derived(chosen?blockSpec(chosen):null);
   let preview=$derived.by(()=>{fontEpoch;if(!chosen)return null;try{return {block:createDeckBlock(chosen,options,page,slide,frame??undefined,target?.block?.sizing??(slide.template?'presentation':'scaled')),error:''};}catch(e){return {block:null,error:blockErrorMessage(e)};}});
-  let display=$derived.by(()=>{if(!preview?.block||!target||!frame)return preview?.block;try{return {...preview.block,elements:updateDeckBlock(slide,target.id,preview.block).elements.map(e=>({...e,x:e.x-frame.x,y:e.y-frame.y}))};}catch{return preview.block;}});
+  let display=$derived.by(()=>{
+    const block=preview?.block;
+    if(!block||!target||!frame)return block;
+    try{
+      let {elements}=updateDeckBlock(slide,target.id,block);
+      if(slide.adaptiveColors&&slide.backgroundStyle==='dark'){
+        const updates=new Map(elements.map(element=>[element.id,element]));
+        const stack=slide.elements.map(element=>updates.get(element.id)??element)
+          .filter(element=>!memberIds.has(element.id)||updates.has(element.id))
+          .concat(elements.filter(element=>!memberIds.has(element.id)));
+        elements=adaptSlideColors({...slide,elements:stack},deckDesignSystem(page)).elements
+          .filter(element=>updates.has(element.id));
+      }
+      return {...block,elements:elements.map(element=>({...element,x:element.x-frame.x,y:element.y-frame.y}))};
+    }catch{return {...block,elements:adaptSlideColors({...slide,elements:block.elements},deckDesignSystem(page)).elements};}
+  });
   let problem=$derived(error||(!numericValid?'Enter a whole number of periods from 2 to 12.':preview?.error||preview?.block?.fitIssues[0]||''));
   function resetValidity(){numericValid=true;contentEpoch++;error='';}
   async function choose(id: BlockId) {
@@ -97,12 +116,12 @@
         {/each}
         <details class="block-paste"><summary>Paste items</summary><label>Items<textarea class="ui-property-input" aria-label="Pasted block items" rows="5" bind:value={paste}></textarea></label><p class="hint">One item per row: label, details, then optional date or value, separated with Tab.</p><Button onclick={applyPaste}>Apply items</Button></details>
       </div>
-      <div class="block-preview-column"><div class="block-large-preview" style:background={slide.background} style:aspect-ratio={preview?.block?preview.block.w/preview.block.h:1000/520}>{#if display}<DeckBlockPreview block={display}/>{/if}</div><p class="hint">{target?'Updates keep local edits and the group’s position. Undo restores the previous settings.':'Select the placed group to edit its block settings, or double-click to edit individual objects.'}</p></div>
+      <div class="block-preview-column"><div class="block-large-preview" style:background={slide.background} style:aspect-ratio={preview?.block?preview.block.w/preview.block.h:1000/520}>{#if display}<DeckBlockPreview block={display} slide={target?undefined:slide}/>{/if}</div><p class="hint">{target?'Updates keep local edits and the group’s position. Undo restores the previous settings.':'Select the placed group to edit its block settings, or double-click to edit individual objects.'}</p></div>
     </div>
   {:else}
     <div class="block-catalogue" bind:this={catalogue}>
       <div class="block-browse-controls"><SearchField class="block-search" label="Search blocks" placeholder="Search blocks…" bind:value={query} data-dialog-autofocus /><div class="block-categories" role="group" aria-label="Block categories">{#each BLOCK_CATEGORIES as value}<Button aria-pressed={category===value} onclick={()=>category=value}>{value}</Button>{/each}</div></div>
-      <div class="block-grid">{#each results as result (result.id)}{@const block=createDeckBlock(result.id,defaultBlockOptions(result.id),page,slide)}<button type="button" class="block-tile" data-block-id={result.id} onclick={()=>choose(result.id)} aria-label={`Customize ${result.label}`}><div class="block-thumbnail" style:background={slide.background}><DeckBlockPreview {block}/></div><span class="block-tile-label">{result.label}</span><span class="block-tile-description">{result.description}</span></button>{/each}</div>
+      <div class="block-grid">{#each results as result (result.id)}{@const block=createDeckBlock(result.id,defaultBlockOptions(result.id),page,slide)}<button type="button" class="block-tile" data-block-id={result.id} onclick={()=>choose(result.id)} aria-label={`Customize ${result.label}`}><div class="block-thumbnail" style:background={slide.background}><DeckBlockPreview {block} {slide}/></div><span class="block-tile-label">{result.label}</span><span class="block-tile-description">{result.description}</span></button>{/each}</div>
       {#if !results.length}<EmptyState title="No matching blocks" description="Try architecture, agenda, timeline or another term."><Button onclick={clearFilters}>Clear filters</Button></EmptyState>{/if}
     </div>
   {/if}
