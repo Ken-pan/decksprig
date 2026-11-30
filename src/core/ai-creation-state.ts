@@ -2,7 +2,7 @@ import {z} from './schema';
 import {CreationBriefSchema,type CreationBrief} from './ai-creation-schema';
 import type {Deck} from './model';
 import type {Proposal} from './operations';
-export type AICreationState=CreationBrief&{base:Deck|null;proposal:Proposal|null;draftBrief:CreationBrief|null;page:number};
+export type AICreationState=CreationBrief&{base:Deck|null;proposal:Proposal|null;draftBrief:CreationBrief|null;page:number;settingsReturnFocus?:HTMLElement};
 const key='deck-studio-ai-creation-brief';
 const defaults=():CreationBrief=>({brief:'',audience:'',goal:'',delivery:'presentation',slideCount:6,collection:'review',templateMode:'auto',materials:''});
 const draftSchema=z.extend(CreationBriefSchema, {brief:z.union([CreationBriefSchema.shape.brief, CreationBriefSchema.shape.audience])});

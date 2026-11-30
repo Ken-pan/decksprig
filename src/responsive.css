@@ -196,7 +196,7 @@
 .canvas-insert-dock.unavailable { visibility:hidden; pointer-events:none; }
 @media (max-width:760px) {
   .editor-app.canvas-focused .canvas-stage { padding-bottom:144px; }
-  .short-workspace .canvas-insert-dock .toolbar-group.insert-tools { display:flex; flex-wrap:nowrap; }
+  .short-workspace .canvas-insert-dock .toolbar-group.insert-tools { display:flex; flex:none; flex-wrap:nowrap; width:max-content; justify-content:flex-start; }
   .short-workspace .canvas-insert-dock .insert-primary { display:flex; flex:none; }
   .short-workspace .canvas-insert-dock .insert-primary > * { flex:none; width:56px; }
   .short-workspace .canvas-insert-dock .insert-primary > button { width:44px; }
