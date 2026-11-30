@@ -146,7 +146,7 @@ export function createPageTransition(frames: typeof transitionFrames, easings: R
         };
         const style=getComputedStyle(incoming);
         backdrop=doc.createElement('div');backdrop.dataset.transitionBackdrop='';backdrop.setAttribute('aria-hidden','true');
-        Object.assign(backdrop.style,{position:'absolute',pointerEvents:'none',left:incoming.offsetLeft+'px',top:incoming.offsetTop+'px',width:incoming.clientWidth+'px',height:incoming.clientHeight+'px',translate:style.translate || 'none',backgroundColor:blendFill?color(incoming):'#000',zIndex:'0'});
+        Object.assign(backdrop.style,{position:'absolute',pointerEvents:'none',left:incoming.offsetLeft+'px',top:incoming.offsetTop+'px',width:incoming.clientWidth+'px',height:incoming.clientHeight+'px',translate:style.translate || 'none',forcedColorAdjust:'none',backgroundColor:blendFill?color(incoming):'#000',zIndex:'0'});
         stage.insertBefore(backdrop,outgoing ?? incoming);
         if(blendFill)try{animations.push(backdrop.animate([{backgroundColor:color(outgoing ?? incoming)},{backgroundColor:color(incoming)}],settings));}catch{/* Static tone remains if color animation is unavailable. */}
       }

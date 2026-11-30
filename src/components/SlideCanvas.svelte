@@ -1024,6 +1024,26 @@
   @media(pointer:coarse){.resize-handle{width:calc(44 * var(--handle-unit));height:calc(44 * var(--handle-unit))}.resize-handle::after{inset:auto;width:calc(10 * var(--handle-unit));height:calc(10 * var(--handle-unit))}.resize-handle.nw,.resize-handle.sw{left:calc(-38 * var(--handle-unit))}.resize-handle.ne,.resize-handle.se{right:calc(-38 * var(--handle-unit))}.resize-handle.nw,.resize-handle.ne{top:calc(-38 * var(--handle-unit))}.resize-handle.sw,.resize-handle.se{bottom:calc(-38 * var(--handle-unit))}.resize-handle.nw::after,.resize-handle.sw::after{left:calc(33 * var(--handle-unit))}.resize-handle.ne::after,.resize-handle.se::after{right:calc(33 * var(--handle-unit))}.resize-handle.nw::after,.resize-handle.ne::after{top:calc(33 * var(--handle-unit))}.resize-handle.sw::after,.resize-handle.se::after{bottom:calc(33 * var(--handle-unit))}}
 
 @media(pointer:coarse){.resize-handle.table-resize.nw,.resize-handle.table-resize.sw{left:0}.resize-handle.table-resize.ne,.resize-handle.table-resize.se{right:0}.resize-handle.table-resize.nw,.resize-handle.table-resize.ne{top:0}.resize-handle.table-resize.sw,.resize-handle.table-resize.se{bottom:0}.resize-handle.table-resize.nw::after,.resize-handle.table-resize.sw::after{left:calc(-5 * var(--handle-unit))}.resize-handle.table-resize.ne::after,.resize-handle.table-resize.se::after{right:calc(-5 * var(--handle-unit))}.resize-handle.table-resize.nw::after,.resize-handle.table-resize.ne::after{top:calc(-5 * var(--handle-unit))}.resize-handle.table-resize.sw::after,.resize-handle.table-resize.se::after{bottom:calc(-5 * var(--handle-unit))}}
+  @media(forced-colors:active){
+    /* The slide paints authored content. Editing affordances use system colors. */
+    .slide-render{forced-color-adjust:none}
+    .slide-render .insertion-size{forced-color-adjust:auto}
+    .slide-render .source-object-placeholder,.slide-render :global(.ui-empty-state){
+      forced-color-adjust:auto;
+      background:Canvas;
+      color:CanvasText;
+    }
+    .canvas-wrap{--canvas-selection:Highlight;--canvas-snap:CanvasText}
+    .editable .slide-element:focus-visible:not(.is-selected):not(.editing){
+      outline-color:Highlight;
+      box-shadow:0 0 0 calc(3px / var(--canvas-scale)) Canvas;
+    }
+    .interaction-overlay :is(.selection-outline,.multi-selection-outline){
+      forced-color-adjust:none;
+      box-shadow:0 0 0 calc(1px / var(--canvas-scale)) Canvas;
+    }
+    .editing .text-content,.insertion-text-draft{caret-color:Highlight}
+  }
 </style>
 
 {#if interactive&&chartTextEditor}{#key chartTextEditor}{@const target=chartTextEditor}<AsyncFeature feature="chart-text" props={{elementId:target.id,target:target.target,anchor:location=>chartTextNode(target.id,location),onpreview:chart=>chartValuePreview=chart?{id:target.id,chart}:null,onclose:()=>{chartValuePreview=null;chartTextEditor=null;}}}/>{/key}{/if}
