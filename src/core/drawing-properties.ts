@@ -1,6 +1,6 @@
 import type {Slide, SlideElement} from './model';
 import type {Operation} from './operations';
-import type {DrawingBrush} from './drawing-settings';
+import {DRAWING_BRUSHES, type DrawingBrush} from './drawing-settings';
 import {isDrawingElement} from './drawing-identity';
 
 export type DrawingStyle = {color: string; brush: DrawingBrush; size: number};
@@ -19,9 +19,16 @@ export function drawingStyle(element: SlideElement): DrawingStyle | null {
   if (!drawing) return null;
   const color = drawing.body.match(/(?:stroke|fill)="(#[\da-f]{6})"/i)?.[1];
   if (!color) return null;
-  const brush: DrawingBrush = /opacity="0\.35"/.test(drawing.body) ? 'highlighter' : /stroke="/.test(drawing.body) ? 'pen' : element.name.startsWith('Pen ') ? 'pen' : 'brush';
-  const width = Number(drawing.body.match(/stroke-width="([\d.]+)"/)?.[1]);
-  return {color, brush, size: Number.isFinite(width) && width > 0 ? Math.min(64, width) : brush === 'highlighter' ? 24 : brush === 'pen' ? 4 : 12};
+  const legacyBrush = /opacity="0\.35"/.test(drawing.body) ? 'highlighter'
+    : /stroke="/.test(drawing.body) || element.name.startsWith('Pen ') ? 'pen' : 'brush';
+  const brushId = drawing.body.match(/ data-deck-brush="(pen|brush|highlighter)"/)?.[1] ?? legacyBrush;
+  const brush = DRAWING_BRUSHES.find(item => item.id === brushId)!;
+  const savedSize = drawing.body.match(/ data-deck-brush-size="([\d.]+)"/)?.[1];
+  const strokeWidth = drawing.body.match(/ stroke-width="([\d.]+)"/)?.[1];
+  const dotWidth = drawing.body.startsWith('<rect ') ? drawing.body.match(/ width="([\d.]+)"/)?.[1] : undefined;
+  const radius = drawing.body.startsWith('<circle ') ? drawing.body.match(/ r="([\d.]+)"/)?.[1] : undefined;
+  const width = Number(savedSize ?? strokeWidth ?? dotWidth ?? Number(radius) * 2);
+  return {color, brush: brush.id, size: Number.isFinite(width) && width > 0 ? Math.max(1, Math.min(64, width)) : brush.size};
 }
 
 /** Recolor only the stroke paint; retain its paths, transforms and intrinsic alpha. */

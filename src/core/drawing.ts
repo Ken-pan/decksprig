@@ -46,6 +46,7 @@ export function drawingElement(points: readonly DrawingPoint[], value: DrawingSe
   for (const point of points) {minX = Math.min(minX, point.x); minY = Math.min(minY, point.y); maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y);}
   const x = Math.max(0, Math.min(page.width - 1, minX - pad)), y = Math.max(0, Math.min(page.height - 1, minY - pad));
   const w = Math.max(1, Math.min(page.width, maxX + pad) - x), h = Math.max(1, Math.min(page.height, maxY + pad) - y);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" data-deck-drawing="1" width="${n(w)}" height="${n(h)}" viewBox="${n(x)} ${n(y)} ${n(w)} ${n(h)}">${drawingMarkup(points, config)}</svg>`;
+  const mark = drawingMarkup(points, config).replace(/^<\w+/, `$& data-deck-brush="${config.brush}" data-deck-brush-size="${config.size}"`);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" data-deck-drawing="1" width="${n(w)}" height="${n(h)}" viewBox="${n(x)} ${n(y)} ${n(w)} ${n(h)}">${mark}</svg>`;
   return element('image', {name: `${DRAWING_BRUSHES.find(brush => brush.id === config.brush)!.label} drawing`, x, y, w, h, src: `data:image/svg+xml;base64,${btoa(svg)}`, fit: 'fill', aspectRatioLocked: true});
 }
