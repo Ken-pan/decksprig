@@ -3,7 +3,7 @@ import {typographyUses} from './font-usage';
 import {SharedRequest,requestSignal} from './async-abort';
 import {canEditText} from './shapes';
 import { OnlineFontSchema, type OnlineFont, type Deck } from './model';
-import { FONT_LIBRARY, findFont, nearestWeight, type LibraryFont } from './fonts';
+import { FONT_LIBRARY, findFont, nearestWeight, type FontChoice, type LibraryFont } from './fonts';
 
 const API = 'https://api.fontsource.org/v1';
 const CDN = 'https://cdn.jsdelivr.net/npm/@fontsource';
@@ -57,6 +57,17 @@ export function onlineFontItem(font: OnlineFont): LibraryFont {
     source: font.provider === 'google' ? `https://fonts.google.com/specimen/${encodeURIComponent(font.family).replaceAll('%20', '+')}` : `https://fontsource.org/fonts/${font.id}`,
     provider: font.provider, licenseId: font.license, online: true};
 }
+export function onlineFontChoices(catalog: readonly FontChoice[], deck: Pick<Deck, 'fonts' | 'onlineFonts'> | null): FontChoice[] {
+  const imported = new Set(deck?.fonts?.map(font => fontFamilyKey(font.family)));
+  const saved = deck?.onlineFonts?.map(onlineFontItem) ?? [];
+  const choices = new Map<string, FontChoice>();
+  for (const font of [...catalog, ...saved]) {
+    const family = fontFamilyKey(font.family);
+    if (!imported.has(family)) choices.set(family, font);
+  }
+  return [...choices.values()];
+}
+
 export function normalizeOnlineCatalog(raw: unknown, includeBundled = false): LibraryFont[] {
   if (!Array.isArray(raw)) throw new Error('The online font catalog has an invalid format.');
   const bundled = new Set(FONT_LIBRARY.map(f => fontFamilyKey(f.family)));

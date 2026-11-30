@@ -353,6 +353,10 @@ and discards superseded responses during the debounce interval. Place the result
 count above the scrolling cards. When a compact result opens its preview, focus
 Back and restore the same card when returning.
 
+Font browsing keeps the specimen and Apply tied to the active source.
+Saved online fonts stay listed when the catalog is unavailable. Catalog retry
+returns focus to the search input in both font surfaces.
+
 ## Numeric fields
 
 Use `NumberField` for numeric properties and drafts, including compact chart

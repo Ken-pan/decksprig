@@ -17,9 +17,10 @@
   import type { FontChoice } from '../core/fonts';
   import { fontSelectionOperations } from '../core/font-selection';
   import type { OnlineFont } from '../core/model';
-  import { onlineCatalog, onlineReference, onlineFontItem, loadOnlineFont } from '../core/online-fonts';
+  import { onlineCatalog, onlineReference, onlineFontItem, onlineFontChoices, loadOnlineFont } from '../core/online-fonts';
   let {onclose,initialTab='browse'}: {onclose: () => void;initialTab?:'browse'|'document'} = $props();
   let tab=$state<'browse'|'document'>(untrack(()=>initialTab));
+  let library: HTMLDivElement;
   const target = $state(untrack(() => ({deckId: editor.deck?.id, slideId: editor.slide?.id, revision: editor.deck?.revision,
     elements: editor.selection.filter(e => canEditText(e) && !e.locked).map(e => ({id: e.id, text: e.text, family: e.fontFamily, weight: e.fontWeight}))})));
   const originalText = target.elements[0]?.text.trim().slice(0, 240) || 'Designing for clearer decisions';
@@ -29,7 +30,7 @@
   const documentFace=untrack(()=>local.find(f=>f.origin==='document'&&sameFontFamily(f.family,originalFamily)));
   let source = $state<'local' | 'online'>(storedFont&&!documentFace ? 'online' : 'local');
   let chosen = $state<FontChoice>(documentFace??(storedFont ? onlineFontItem(storedFont) : untrack(()=>local.find(f => sameFontFamily(f.family,originalFamily)) ?? FONT_LIBRARY[0])));
-  let online = $state<FontChoice[]>([]), catalogLoading = $state(false), catalogError = $state(''), limit = $state(40);
+  let catalog = $state<FontChoice[]>([]), catalogLoading = $state(false), catalogError = $state(''), limit = $state(40);
   let reference = $state<OnlineFont | null>(storedFont ?? null), loadedOnline = $state<string[]>([]), retry = $state(0);
   let query = $state(''), category = $state('all'), language = $state('all'), onlyFavorites = $state(false);
   let filtersOpen = $state(false);
@@ -39,9 +40,11 @@
   let weightEdited = $state(false);
   let disposed = false;
   onDestroy(() => { disposed = true; });
+  const online = $derived(onlineFontChoices(catalog, editor.deck));
   let filtered = $derived(searchFonts(query, category, language, onlyFavorites ? favorites : undefined, source === 'online' ? online : local) as FontChoice[]);
   let filterCount = $derived(Number(category !== 'all') + Number(language !== 'all') + Number(onlyFavorites));
   let visible = $derived(filtered.slice(0, limit));
+  let chosenAvailable = $derived((source === 'online' ? online : local).some(font => font.id === chosen.id));
   $effect(() => { if (source === 'local') for (const font of visible) void loadLibraryFont(font.family, editor.deck?.fonts).catch(() => {}); });
   let hasChinese = $derived(/[\u3400-\u9fff]/.test(previewText));
   let stale = $derived(editor.deck?.id !== target.deckId || editor.slide?.id !== target.slideId || editor.deck?.revision !== target.revision);
@@ -56,8 +59,7 @@
     catalogLoading = true; catalogError = '';
     try {
       const result = await onlineCatalog(refresh); if (disposed) return;
-      const imported = new Set(editor.deck?.fonts?.map(f => fontFamilyKey(f.family)));
-      online = result.filter(f => !imported.has(fontFamilyKey(f.family)));
+      catalog = result;
       if (source === 'online' && !online.some(f => f.id === chosen.id)) choose(online.find(f => f.id === 'figtree') ?? online[0]);
     } catch { if (!disposed) catalogError = 'The online catalog is unavailable. You can use local fonts.'; }
     finally { if (!disposed) catalogLoading = false; }
@@ -65,9 +67,20 @@
   function switchSource(next: typeof source) {
     source = next; limit = 40;
     if (next === 'online') {
-      if (!online.length) void fetchCatalog();
-      else if (!online.some(f => f.id === chosen.id)) choose(online.find(f => f.id === 'figtree') ?? online[0]);
+      if (!catalog.length) void fetchCatalog();
+      if (!chosenAvailable) choose(online.find(f => f.id === 'figtree') ?? online[0]);
     } else if (chosen.online) choose(local.find(f => sameFontFamily(f.family,originalFamily)) ?? FONT_LIBRARY[0]);
+  }
+  function focusSearch() {
+    library.querySelector<HTMLInputElement>('.font-query input')?.focus();
+  }
+  function retryCatalog() {
+    focusSearch();
+    void fetchCatalog(true);
+  }
+  function browseLocal() {
+    focusSearch();
+    switchSource('local');
   }
   function isFavorite(family:string){return favorites.some(f=>sameFontFamily(f,family));}
   function favorite(family: string) {
@@ -98,7 +111,7 @@
     return () => { cancelled = true; };
   });
   async function apply() {
-    if (applying || !editor.deck || !target.slideId || stale || !target.elements.length || status !== 'ready') return;
+    if (applying || !editor.deck || !target.slideId || stale || !target.elements.length || !chosenAvailable || status !== 'ready') return;
     applying = true; error = '';
     const family = chosen.family, appliedWeight = weight, applyWeight = weightEdited, onlineRef = chosen.online ? reference : null;
     try {
@@ -113,7 +126,7 @@
   }
 </script>
 
-<div class="font-library"><div class="document-font-tabs"><SegmentedControl class="seg-compact" label="Font options" options={[{value:'browse',label:'Browse',ariaLabel:'Browse fonts'},{value:'document',label:'Document',ariaLabel:'Document fonts'}]} value={tab} onchange={value=>tab=value as typeof tab}/></div>
+<div class="font-library" bind:this={library}><div class="document-font-tabs"><SegmentedControl class="seg-compact" label="Font options" options={[{value:'browse',label:'Browse',ariaLabel:'Browse fonts'},{value:'document',label:'Document',ariaLabel:'Document fonts'}]} value={tab} onchange={value=>tab=value as typeof tab}/></div>
   {#if tab==='document'}<DocumentFonts onimported={()=>target.revision=editor.deck?.revision}/>{:else}
   <div class="font-source-bar">
     <SegmentedControl label="Font source" options={[{value: 'local', label: 'Local', ariaLabel: 'Local fonts', title: 'Fonts available locally'}, {value: 'online', label: 'Online', ariaLabel: 'Online fonts', title: 'Open-source fonts from Google Fonts and Fontsource'}]} value={source} disabled={applying} onchange={value => switchSource(value as typeof source)} />
@@ -127,8 +140,8 @@
       <button class="text-btn ghost" class:active={onlyFavorites} aria-pressed={onlyFavorites} onclick={() => onlyFavorites = !onlyFavorites}><Star size={14} />Favorites</button>
     </div>
   {/if}
-  {#if catalogError && source === 'online' && visible.length}<Notice tone="error" title="Font catalog unavailable" message={catalogError}>{#snippet actions()}<Button variant="secondary" disabled={catalogLoading} onclick={() => fetchCatalog(true)}>Try again</Button>{/snippet}</Notice>{/if}
-  <div class="font-workspace">
+  {#if catalogError && source === 'online' && visible.length}<Notice tone="error" title="Font catalog unavailable" message={catalogError}>{#snippet actions()}<Button variant="secondary" disabled={catalogLoading} onclick={retryCatalog}>Try again</Button>{/snippet}</Notice>{/if}
+  <div class="font-workspace" class:font-workspace-solo={!chosenAvailable}>
     <div class="font-results" class:font-results-empty={!visible.length} aria-label="Font list">
       {#each visible as font (font.id)}
         <div class="font-row" class:chosen={chosen.id === font.id}>
@@ -141,14 +154,14 @@
         </div>
       {:else}
         {#if source === 'online' && (catalogLoading || catalogError)}<FeedbackState density="compact" state={catalogLoading ? 'loading' : 'error'} title={catalogLoading ? 'Loading online fonts…' : 'Font catalog unavailable'} description={catalogLoading ? '' : 'Try again or browse fonts available locally.'}>
-          {#if !catalogLoading}<Button variant="secondary" onclick={() => fetchCatalog(true)}>Try again</Button><Button variant="quiet" onclick={() => switchSource('local')}>Local fonts</Button>{/if}
+          {#if !catalogLoading}<Button variant="secondary" onclick={retryCatalog}>Try again</Button><Button variant="quiet" onclick={browseLocal}>Local fonts</Button>{/if}
         </FeedbackState>{:else}<EmptyState density="compact" icon={Type} title={onlyFavorites && !favorites.length ? 'No favorite fonts yet' : 'No matching fonts'} description={onlyFavorites && !favorites.length ? 'Star a font while browsing to keep it here.' : 'Try another search or choose Show all fonts.'}>
-          <Button variant="secondary" onclick={() => { query = ''; category = 'all'; language = 'all'; onlyFavorites = false; document.querySelector<HTMLInputElement>('.font-library .font-query input')?.focus(); }}>Show all fonts</Button>
+          <Button variant="secondary" onclick={() => { query = ''; category = 'all'; language = 'all'; onlyFavorites = false; focusSearch(); }}>Show all fonts</Button>
         </EmptyState>{/if}
       {/each}
       {#if filtered.length > visible.length}<button class="text-btn ghost full font-load-more" onclick={() => limit += 40}>Show more</button>{/if}
     </div>
-    <div class="font-detail" use:uiChange={chosen.id}>
+    {#if chosenAvailable}<div class="font-detail" use:uiChange={chosen.id}>
       <div class="font-detail-head"><h3>{fontDisplayName(chosen)}</h3><span>Preview text</span></div>
       <textarea class="font-preview" aria-label="Font preview text" bind:value={previewText} maxlength="240" disabled={applying} spellcheck="false" style:font-family={fontStack(chosen.family, chosen.category)} style:font-size="{size}px" style:font-weight={weight} placeholder={chosen.chinese ? 'Type to preview this font' : 'Type to preview'}></textarea>
       {#if status === 'loading'}<Notice tone="progress" message="Loading font preview…"/>
@@ -166,12 +179,12 @@
           {#if source === 'online'}<button class="text-btn ghost font-refresh" disabled={catalogLoading || applying} onclick={() => fetchCatalog(true)}>Refresh online catalog</button>{/if}
         </div>
       </details>
-    </div>
+    </div>{/if}
   </div>
   {#if error && status !== 'error'}<Notice tone="error" title="Font could not be applied" message={error}/>{/if}
   {/if}
   <DialogFooter class="font-library-footer" inset>
     {#snippet info()}<div class="hint" role="status">{stale ? 'The document has changed. Reopen this dialog.' : tab==='document'?'Applies to this document only':target.elements.length ? `Apply to ${countLabel(target.elements.length, 'text object')}` : 'Select text to apply a font.'}</div>{/snippet}
-    {#snippet actions()}<Button variant="secondary" onclick={onclose}>{tab==='browse'&&target.elements.length ? 'Cancel' : 'Close'}</Button>{#if tab==='browse'&&target.elements.length}<Button variant="primary" disabled={stale || status !== 'ready'} busy={applying} onclick={apply}>Apply font</Button>{/if}{/snippet}
+    {#snippet actions()}<Button variant="secondary" onclick={onclose}>{tab==='browse'&&target.elements.length ? 'Cancel' : 'Close'}</Button>{#if tab==='browse'&&target.elements.length}<Button variant="primary" disabled={stale || !chosenAvailable || status !== 'ready'} busy={applying} onclick={apply}>Apply font</Button>{/if}{/snippet}
   </DialogFooter>
 </div>
