@@ -1,6 +1,8 @@
 <script lang="ts">
   import NumberField from './ui/NumberField.svelte';
- import {onDestroy,tick} from 'svelte';
+ import {getContext,onDestroy,tick,untrack} from 'svelte';
+ import {z} from '../core/schema';
+ import Dialog from './Dialog.svelte';
  import {Button,DialogFooter} from './ui';
  import Notice from './ui/Notice.svelte';
  import PropertyChoice from './ui/PropertyChoice.svelte';
@@ -15,7 +17,17 @@
  import type {AISettings} from '../../server/ai';
  import type {Deck} from '../core/model';
  import type {Proposal} from '../core/operations';
- let {state:creation=$bindable(),settings,serverConfigured=false,onsettings,oncreate}:{state:AICreationState;settings:AISettings;serverConfigured?:boolean;onsettings:()=>void;oncreate:(base:Deck,proposal:Proposal,request:string)=>Promise<void>}=$props();
+ let {state:creation=$bindable(),settings,serverConfigured=false,onsettings,oncreate,onclose}:{state:AICreationState;settings:AISettings;serverConfigured?:boolean;onsettings:()=>void;onclose:()=>void;oncreate:(base:Deck,proposal:Proposal,request:string)=>Promise<void>}=$props();
+ const featureOrigin=getContext<(()=>HTMLElement|null)|undefined>('deck-studio-feature-focus');
+ const dialogOrigin=untrack(()=>{
+  const origin=creation.settingsReturnFocus??featureOrigin?.()??undefined;
+  creation.settingsReturnFocus=undefined;
+  return origin;
+ });
+ function openSettings(){
+  creation.settingsReturnFocus=dialogOrigin;
+  onsettings();
+ }
  let numericValid=$state(true);
  let busy=$state(false),saving=$state(false),editing=$state(false),error=$state(''),status=$state(''),view=$state('slide');
  let controller:AbortController|undefined;
@@ -27,6 +39,8 @@
  let heading=$state<HTMLHeadingElement>();
  let briefField=$state<HTMLTextAreaElement>();
  let previewHost=$state<HTMLDivElement>();
+ let errorNotice=$state<HTMLDivElement>();
+ $effect(()=>errorNotice?.scrollIntoView({block:'nearest',behavior:'instant'}));
  const themes=[{id:'review',name:'Studio'},{id:'portfolio',name:'Editorial'},{id:'proposal',name:'Monograph'},{id:'pitch',name:'Signal'},{id:'report',name:'Ledger'},{id:'minimal',name:'Minimalist'}] as const;
  function cancel(){controller?.abort();controller=undefined;busy=false;status='Stopped. Your brief and previous draft are kept.';}
  onDestroy(()=>controller?.abort());
@@ -41,7 +55,13 @@
    creationPreview(base,result,brief);
    creation.draftBrief=brief;creation.base=base;creation.proposal=result;creation.page=0;editing=false;view='overview';status='';
    await tick();heading?.focus({preventScroll:true});
-  }catch(e:any){if(!run.signal.aborted)error=e.message;}
+  }catch(e){
+   if(!run.signal.aborted){
+    status='';
+    if(e instanceof z.core.$ZodError)error='The draft response was incomplete. Try again with this brief.';
+    else error=e instanceof Error?e.message:'Try generating the draft again.';
+   }
+  }
   finally{if(controller===run){controller=undefined;busy=false;}}
  }
  async function accept(){if(!creation.base||!creation.proposal||saving||busy)return;saving=true;error='';try{await oncreate(creation.base,creation.proposal,creation.draftBrief?.brief??creation.brief);}catch(e:any){error=e.message;}finally{saving=false;}}
@@ -50,18 +70,23 @@
  async function showSlide(index:number){creation.page=index;view='slide';await tick();previewHost?.focus({preventScroll:true});}
  function navigate(event:KeyboardEvent){if(!preview||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey)return;event.preventDefault();event.stopPropagation();creation.page=event.key==='Home'?0:event.key==='End'?preview.slides.length-1:Math.max(0,Math.min(preview.slides.length-1,creation.page+(event.key==='ArrowRight'?1:-1)));}
 </script>
+<Dialog title="Create with AI" wide {onclose} returnFocus={()=>dialogOrigin}>
 <div class="ai-create">
  {#if preview&&!editing&&page}
   <div class="ai-create-review">
-   <div class="ai-create-review-heading"><h3 bind:this={heading} tabindex="-1">{preview.title}</h3><p class="hint">{preview.slides.length} slides · {preview.designSystem?.name??'Native templates'} · {report?.notesCount} with speaker notes</p></div>
-   <PropertyChoice label="Draft view" value={view} options={[{value:'overview',label:'Overview'},{value:'slide',label:'Slide preview'}]} onchange={value=>view=value}/>
+   <div class="ai-create-review-top">
+    <div class="ai-create-review-heading"><h3 bind:this={heading} tabindex="-1">{preview.title}</h3><p class="hint">{preview.slides.length} slides · {preview.designSystem?.name??'Native templates'} · {report?.notesCount} with speaker notes</p></div>
+    <PropertyChoice label="Draft view" value={view} options={[{value:'overview',label:'Overview'},{value:'slide',label:'Slide preview'}]} onchange={value=>view=value}/>
+   </div>
    {#if view==='overview'}
     <ol class="ai-create-storyboard" aria-label="Draft slides">{#each preview.slides as slide,i}<li><button aria-label={`Preview slide ${i+1}: ${slideHeading(slide)}`} onclick={()=>showSlide(i)}><SlideThumbnail deck={preview} {slide}/><span><span class="ai-create-page-number">{i+1}</span>{slideHeading(slide)}</span></button></li>{/each}</ol>
    {:else}
+    <div class="ai-create-player">
     <!-- Keyboard carousel navigation is available independently of the page buttons. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="ai-create-preview" bind:this={previewHost} role="region" aria-roledescription="carousel" tabindex="0" onkeydown={navigate} aria-label={`AI draft preview · Slide ${creation.page+1}. Use arrow keys to change slides.`}><SlideCanvas deck={preview} slide={page}/></div>
     <div class="ai-create-navigation"><Button kind="icon" aria-label="Previous draft slide" disabled={!creation.page} onclick={()=>creation.page--}><ChevronLeft size={18}/></Button><span role="status">{creation.page+1} / {preview.slides.length}</span><Button kind="icon" aria-label="Next draft slide" disabled={creation.page===preview.slides.length-1} onclick={()=>creation.page++}><ChevronRight size={18}/></Button></div>
+    </div>
     {#if page.notes}<details class="ai-create-notes" open><summary>Speaker notes</summary><p>{page.notes}</p></details>{/if}
    {/if}
    {#if creation.draftBrief?.delivery!=='reading'&&report?.issues.length}<details class="ai-create-checks"><summary>{report.issues.length} presentation {report.issues.length===1?'suggestion':'suggestions'}</summary><ul>{#each report.issues as issue}<li><button onclick={()=>showSlide(issue.number-1)}>Slide {issue.number}</button><span>{issue.message}</span></li>{/each}</ul><p class="hint">These checks flag copy and structure. Review facts and visual fit before presenting.</p></details>{/if}
@@ -79,25 +104,41 @@
    {#if !ready&&settings.model}<Notice tone="info" message="Add an API key in AI settings."/>{/if}
   </div>
  {/if}
- {#if error}<Notice tone="error" title="Draft could not be completed" message={error}/>{/if}
- <DialogFooter>
-  {#snippet info()}{#if busy||preview||status}<p class="hint" role="status">{busy?status:preview&&!editing?'Nothing is saved until you create the document.':status}</p>{/if}{/snippet}
-  {#snippet actions()}{#if preview&&!editing}<Button disabled={saving} onclick={revise}>Edit brief</Button><Button variant="primary" busy={saving} onclick={accept}>Create document</Button>{:else}{#if preview}<Button disabled={busy} onclick={returnToDraft}>Back to draft</Button>{:else}<Button disabled={busy} onclick={onsettings}><Settings2 size={16}/>{settings.model||'Choose model'}</Button>{/if}{#if busy}<Button onclick={cancel}>Stop</Button>{/if}<Button variant="primary" busy={busy} disabled={!ready||!creation.brief.trim()||!numericValid} onclick={generate}>{error?'Try again':preview?'Regenerate draft':'Generate draft'}</Button>{/if}{/snippet}
- </DialogFooter>
+ {#if error}<div class="ai-create-error" bind:this={errorNotice}><Notice tone="error" title="Draft could not be completed" message={error}/></div>{/if}
 </div>
+{#snippet footer()}
+ <DialogFooter>
+  {#snippet info()}{#if status||(preview&&!editing)}<p class="hint" role="status">{busy?status:preview&&!editing?'Nothing is saved until you create the document.':status}</p>{/if}{/snippet}
+  {#snippet actions()}{#if preview&&!editing}<Button disabled={saving} onclick={revise}>Edit brief</Button><Button variant="primary" busy={saving} onclick={accept}>Create document</Button>{:else}{#if preview}<Button disabled={busy} onclick={returnToDraft}>Back to draft</Button>{:else}<Button disabled={busy} onclick={openSettings}><Settings2 size={16}/>{settings.model||'Choose model'}</Button>{/if}{#if busy}<Button onclick={cancel}>Stop</Button>{/if}<Button variant="primary" busy={busy} disabled={!ready||!creation.brief.trim()||!numericValid} onclick={generate}>{error?'Try again':preview?'Regenerate draft':'Generate draft'}</Button>{/if}{/snippet}
+ </DialogFooter>
+{/snippet}
+</Dialog>
 <style>
  .ai-create,.ai-create-brief,.ai-create-review{display:flex;flex-direction:column;min-width:0;gap:20px}
  .ai-create-purpose{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px}
- .ai-create-fields{display:grid;grid-template-columns:88px minmax(0,1fr);gap:16px}
+ .ai-create-fields{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:end;gap:16px}
  .ai-create-delivery{display:flex;flex-direction:column;gap:8px;--property-choice-height:40px}
  .ai-create textarea{resize:vertical;min-height:110px}.ai-create p.hint{margin:0}
  .ai-create summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:var(--ui-text)}
  .ai-create-materials textarea{margin:8px 0}
- .ai-create-preview{aspect-ratio:16/9;border:1px solid var(--border-default);overflow:hidden;background:var(--surface-canvas)}
+ .ai-create-player{display:flex;flex-direction:column;align-items:center;gap:8px}
+ .ai-create-preview{
+  width:min(100%,max(16rem,calc((100dvh - 21.5rem) * 16 / 9)));
+  aspect-ratio:16/9;
+  border:1px solid var(--border-default);
+  border-radius:var(--r-item);
+  overflow:hidden;
+  background:var(--surface-sunken);
+ }
  .ai-create-preview:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
  .ai-create-preview :global(.slide-preview){width:100%;height:100%}
- .ai-create-navigation{display:flex;align-items:center;justify-content:center;gap:20px;font-size:var(--ui-label);margin-top:-12px}
- .ai-create-review-heading h3{font-size:var(--ui-title);margin:0 0 8px}
+ .ai-create-navigation{display:flex;align-items:center;justify-content:center;gap:20px;font-size:var(--ui-label)}
+ .ai-create-review-top{display:grid;gap:20px;align-items:center}
+ .ai-create-review-heading h3{font-size:var(--ui-title);margin:0 0 8px;overflow-wrap:anywhere}
+ .ai-create-error{scroll-margin-block:8px}
+ @media(max-height:720px) and (min-width:640px){
+  .ai-create-review-top{grid-template-columns:minmax(0,1fr) minmax(15rem,.8fr);gap:16px}
+ }
  .ai-create-storyboard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 16px;list-style:none;padding:0;margin:0}
  .ai-create-storyboard button{display:flex;flex-direction:column;gap:8px;width:100%;padding:4px;text-align:left;border-radius:var(--r-control);color:var(--text-primary);font:inherit;font-size:var(--ui-label);line-height:1.5}
  .ai-create-storyboard button :global(>div){width:100%;overflow:hidden;outline:1px solid var(--border-subtle);border-radius:var(--r-sm)}
@@ -107,6 +148,7 @@
  .ai-create-notes p{white-space:pre-wrap;font-size:var(--ui-text);line-height:var(--ui-line-body);margin:0;overflow-wrap:anywhere}
  .ai-create-checks ul{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:8px;font-size:var(--ui-label)}
  .ai-create-checks li{display:flex;gap:12px;align-items:baseline}.ai-create-checks button{flex:none;text-decoration:underline;font:inherit;padding:8px 4px;min-height:44px}
+ @media(forced-colors:active){.ai-create-preview{border-color:CanvasText}.ai-create-preview:focus-visible{outline-color:Highlight}}
  @media(hover:hover) and (pointer:fine){.ai-create-storyboard button:hover{background:var(--state-hover)}}
  @media(max-width:600px){.ai-create-purpose{grid-template-columns:minmax(0,1fr)}.ai-create-storyboard{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 8px}.ai-create,.ai-create-brief,.ai-create-review{gap:16px}}
 </style>
