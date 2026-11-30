@@ -87,4 +87,12 @@
   .snap-feedback{position:absolute;padding:calc(4*var(--u)) calc(7*var(--u));border-radius:calc(4*var(--u));background:var(--surface-overlay);border:var(--u) solid color-mix(in srgb,var(--canvas-snap) 45%,transparent);color:var(--text-primary);font:calc(11*var(--u))/1.4 var(--font-ui);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 calc(2*var(--u)) calc(8*var(--u)) var(--border-subtle)}
   .snap-feedback>span{display:block;white-space:normal;overflow-wrap:normal}
   .resize-readout{margin-top:calc(2*var(--u));color:var(--text-secondary)}
+  @media(forced-colors:active){
+    .page-margin-box,.column-reference{border-color:CanvasText;opacity:1}
+    .page-margin-box,.column-reference,.canvas-guide,.spacing-guide,.dimension-measure svg{
+      filter:drop-shadow(calc(.75*var(--u)) calc(.75*var(--u)) Canvas)
+    }
+    .snap-feedback,.dimension-measure span,.spacing-guide span{background:Canvas;color:CanvasText;border:var(--u) solid CanvasText;box-shadow:none}
+    .resize-readout{color:CanvasText}
+  }
 </style>

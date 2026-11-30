@@ -389,6 +389,7 @@
     const targetIds=altPick&&!selectedIds.has(e.id)?treeSelection(slide,e.id):editor.selected;
     const context=editor.selectionScope,ids = mode === 'resize' ? [e.id] : selectionMembers(slide,targetIds,false,context).map(e=>e.id);
     if(!ids.includes(e.id))return;
+    event.preventDefault();
     canvasScene=null;canvasDrop=null;
     gesture = {id: e.id, targetId, tapTarget, ids, x: event.clientX, y: event.clientY, dx: 0, dy: 0, mode,context, corner, base: {...e}, pointerId: event.pointerId, pointerType: event.pointerType, active: false, proportional: keepsAspectRatio(e, event.shiftKey),revision:editor.deck!.revision,slideId:slide.id,deckId:editor.deck!.id,altPick,toggleSelection,clientX:event.clientX,clientY:event.clientY,startPoint:canvasPoint(event.clientX,event.clientY),shift:event.shiftKey,alt:event.altKey};
     snapGuides=[];snapScene=createSnapScene(deck,slide,ids,editor.selected,context);
