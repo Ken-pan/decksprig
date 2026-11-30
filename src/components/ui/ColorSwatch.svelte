@@ -2,8 +2,8 @@
   import {getContext,onDestroy} from 'svelte';
   import type ColorPopover from './ColorPopover.svelte';
   import type {Editor} from '../../core/editor.svelte';
-  let {label,value,mixed=false,disabled=false,framed=false,opaque=false,descriptionId,oninput,onchange,roles=[],roleValue='',onrole}: {
-    label:string;value:string;mixed?:boolean;disabled?:boolean;framed?:boolean;opaque?:boolean;descriptionId?:string;
+  let {label,tokenLabel,value,mixed=false,disabled=false,framed=false,opaque=false,descriptionId,oninput,onchange,roles=[],roleValue='',onrole}: {
+    label:string;tokenLabel?:string;value:string;mixed?:boolean;disabled?:boolean;framed?:boolean;opaque?:boolean;descriptionId?:string;
     roles?:{value:string;label:string;color?:string}[];roleValue?:string;onrole?:(role:string)=>void;
     oninput?:(value:string)=>void;onchange?:(value:string)=>void;
   }=$props();
@@ -23,12 +23,17 @@
     catch{if(!disposed&&token===request)failed=true;}
     finally{if(token===request)loading=false;}
   }
-  export function openPicker(){if(!disabled&&!open&&!loading)void toggle();}
   function key(event:KeyboardEvent){if(event.key==='Escape'&&loading){event.preventDefault();event.stopPropagation();request++;loading=false;}}
   onDestroy(()=>{disposed=true;request++;});
 </script>
-<button bind:this={trigger} type="button" class="color-picker" class:framed {disabled} aria-label={label} aria-describedby={descriptionId} aria-haspopup="dialog" aria-expanded={open} aria-busy={loading} title={label} onclick={toggle} onkeydown={key}>
+<button bind:this={trigger} type="button" class="color-picker" class:framed class:token={Boolean(tokenLabel)} {disabled} aria-label={tokenLabel?`${label}: ${tokenLabel}`:label} aria-describedby={descriptionId} aria-haspopup="dialog" aria-expanded={open} aria-busy={loading} title={label} onclick={toggle} onkeydown={key}>
   <span class="color-preview" class:empty={value==='transparent'||mixed} style:--property-color={value} aria-hidden="true"></span>
+  {#if tokenLabel}<span class="token-label">{tokenLabel}</span>{/if}
 </button>
 {#if Picker&&trigger}<Picker anchor={trigger} {label} {value} {mixed} {opaque} bind:open {oninput} {onchange} {roles} {roleValue} {onrole}/>{/if}
 {#if failed}<span id={`${id}-error`} role="status" class="color-picker-load-error">Color picker could not load. Refresh the app.</span>{/if}
+
+<style>
+  .color-picker.token{display:flex;justify-content:flex-start;gap:8px;flex:1;width:auto;min-width:0;text-align:left}
+  .token-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>

@@ -351,15 +351,22 @@ larger steps, Alt adds precision to fractional fields, and Escape cancels the
 gesture. A document gesture makes one undo entry even after a pause; a draft
 gesture restores only its draft value. An external revision ends the gesture.
 Click the input for presets; Alt + Down focuses the options. Escape dismisses
-that menu before its containing dialog. Empty/invalid drafts stay visible and
+that menu before its containing dialog. Escape in the field restores its last
+accepted value, including when the form holds raw text. Empty/invalid drafts stay visible and
 must block Apply; draft forms can use `numericFieldValidity()` to collect child
 validity, including conditionally mounted fields. Use `oninput` to preserve raw
-draft edits and `onchange` to accept valid numeric changes. NumberField owns
+draft edits and `onchange` to accept valid numeric changes. Use
+`validationMessage` for one field-level message from the parent form. NumberField owns
 keyboard arrows; data grids may provide `onkeydown` and `onpaste` to preserve
 cell navigation and tabular paste.
 
 
 ## Inspector property controls
+
+A linked color uses one button for its swatch and token label. Closing the picker
+returns focus to that button. Format changes keep invalid color drafts visible
+and focus the field that needs correction. Escape first clears an active field
+draft; a subsequent Escape closes the picker.
 
 Use `PropertyRow` for labeled color and compact select rows, and
 `ui-property-input` for native selects, URLs and text drafts. Use

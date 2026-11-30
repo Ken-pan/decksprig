@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {getContext,onDestroy,onMount,untrack} from 'svelte';
+  import {getContext,onDestroy,onMount,tick,untrack} from 'svelte';
   import {Pipette,Check} from '@lucide/svelte';
   import PopoverPanel from './PopoverPanel.svelte';
   import Button from './Button.svelte';
@@ -70,11 +70,24 @@
     publish({...hsv,s:event.key==='Home'?0:event.key==='End'?1:Math.max(0,Math.min(1,hsv.s+(event.key==='ArrowRight'?step:event.key==='ArrowLeft'?-step:0))),v:Math.max(0,Math.min(1,hsv.v+(event.key==='ArrowUp'?step:event.key==='ArrowDown'?-step:0)))},true);
   }
   function editHex(){const next=propertyColor(hex);if(!next||next==='transparent'||opaque&&next.length!==7){invalid=true;return false;}publish(colorToHsva(next),true);return true;}
-  function changeFormat(event:Event){const select=event.currentTarget as HTMLSelectElement,next=select.value as ColorFormat,active=document.activeElement;if(active instanceof HTMLInputElement&&active.closest('.ui-color-popover'))active.blur();if(format==='hex'&&hex!==currentColor&&!editHex()){select.value=format;return;}format=next;channelValidity={};invalid=false;hex=currentColor;}
+  function changeFormat(event:Event){
+    const select=event.currentTarget as HTMLSelectElement,next=select.value as ColorFormat;
+    const panel=select.closest('.ui-color-popover'),active=document.activeElement;
+    if(active instanceof HTMLInputElement&&panel?.contains(active))select.focus({preventScroll:true});
+    if(!channelsValid||format==='hex'&&hex!==currentColor&&!editHex()){
+      select.value=format;
+      void tick().then(()=>{if(open)panel?.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus({preventScroll:true});});
+      return;
+    }
+    format=next;channelValidity={};invalid=false;hex=currentColor;
+  }
   function channelChange(index:number,model:Exclude<ColorFormat,'hex'>){return(value:number)=>{if(format!==model)return;const next=colorChannels(hsv,model);next[index]=value;publish(channelsToColor(next,model,hsv.a),true);};}
   function key(event:KeyboardEvent){
     if(event.isComposing||event.keyCode===229)return;
     if(event.key==='Escape'&&drag){event.preventDefault();event.stopPropagation();finish(true);}
+    else if(event.key==='Escape'&&event.target instanceof HTMLInputElement&&event.target.classList.contains('picker-hex-input')&&hex!==currentColor){
+      event.preventDefault();event.stopPropagation();hex=currentColor;invalid=false;
+    }
     else if(event.key==='Enter'&&event.target instanceof HTMLInputElement&&event.target.type==='text'){event.preventDefault();event.stopPropagation();if(editHex())surface?.close();}
   }
   async function pickScreen(){
