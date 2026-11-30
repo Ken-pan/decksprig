@@ -86,7 +86,7 @@
 .ai-compose .compose-foot { gap: 8px; align-items: center; }
 .ai-compose .compose-foot > button:first-child { min-width: 0; max-width: calc(100% - 108px); }
 .ai-compose .compose-foot > .primary { font-size: var(--ui-text); }
-.task-preview-caption { position: absolute; left: 16px; right: 16px; bottom: 20px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--info-text); font-size: var(--ui-meta); pointer-events: none; }
+.task-preview-caption { display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding-inline: 16px; color: var(--info-text); font-size: var(--ui-meta); }
 .editor-app[data-task='review'] .stage-canvas { outline: 1px solid var(--info); outline-offset: 4px; }
 @media (max-width: 760px) {
   .ai-review-actions button { min-height: 44px; }

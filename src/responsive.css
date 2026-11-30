@@ -177,11 +177,10 @@
 .canvas-overlay .canvas-group-navigation { position:static; min-width:0; flex:0 1 auto; }
 .canvas-overlay .canvas-group-navigation > .group-edit-bar { position:relative; top:auto; left:auto; max-width:100%; width:fit-content; pointer-events:auto; }
 .canvas-overlay-bottom { position:absolute; bottom:12px; left:16px; right:16px; display:flex; flex-direction:column; align-items:center; gap:8px; }
-.canvas-overlay-bottom > :is(.task-preview-caption,.insertion-status) { position:static; inset:auto; flex:none; width:fit-content; max-width:100%; margin:0; min-width:0; }
+.canvas-overlay-bottom > .insertion-status { position:static; inset:auto; flex:none; width:fit-content; max-width:100%; margin:0; min-width:0; }
 .canvas-overlay .insertion-status { pointer-events:auto; gap:12px; }
 .canvas-overlay .insertion-status > span { flex:1; flex-wrap:wrap; }
 .canvas-overlay .insertion-instructions { overflow-wrap:anywhere; }
-.canvas-overlay .task-preview-caption button { pointer-events:auto; }
 .canvas-overlay .canvas-drop-feedback { position:static; inset:auto; min-width:0; }
 /* Stable desk space frames the fitted page independently of transient chrome.
    Follow the canvas column width so resized panes keep balanced gutters. */

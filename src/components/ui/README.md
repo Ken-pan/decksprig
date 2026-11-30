@@ -183,7 +183,36 @@ editing in settings/dialog inputs retains its native keyboard behavior.
 
 Small screens expand the AI pane for readable changes. Previewing returns focus
 to the exposed canvas, with an explicit Review changes action to reopen the pane.
-The action footer remains visible while proposal text scrolls.
+The preview label sits outside the fitted artwork. Page navigation reflects the
+projected slides and keeps keyboard focus at the first and last page.
+The action footer remains visible while proposal text scrolls. If paging disables
+the focused control, focus moves to the new change details. Return from the pane's
+preview button keeps focus in the pane. Decision errors live with the change
+details while the originating action stays available for retry. If saving
+succeeds but updating the proposal status is still pending, the compose pane
+offers a status retry without applying the operations again.
+
+Transition categories use one keyboard stop and arrow selection. Effect
+cards use one keyboard stop and arrow browsing, then apply on activation.
+Inline previews run in the authored direction. Figma Smart animate uses the
+transition on the current slide and the next visible slide as its destination.
+Scrubbing and speed changes retain playback position. The editor's reduced
+motion preference settles inline previews to the destination.
+
+Motion preview keeps the editor's current slide and source view. Animation
+groups retain their expansion and keyboard position when their order changes,
+including across pages. Closing the Figma backup disclosure or dialog cancels
+its import request and discards any unfinished result. The file action remains
+focusable during reading and after an error. Review and application both bring
+the change summary into view.
+
+Presentation windows share neutral dark chrome and keep the artwork separate
+from its controls. Speaker view keeps navigation next to the notes, with a
+scroll region for each slide's notes and bounded current and next previews in
+the detached window. Notes size is shared for the presentation session.
+Closing the detached window returns to the audience window's speaker control.
+Closing a tool reached through another player panel returns to the player
+control that opened the panel.
 
 Foreground content does not imply a filled primary control. Contextual toolbars
 use quiet command buttons; their arrow keys move focus without invoking actions.

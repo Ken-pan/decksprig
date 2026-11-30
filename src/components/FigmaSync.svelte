@@ -31,7 +31,7 @@
   let pendingDirection=$state<'deck'|'figma'|'resume'>();
   let connectionPanel=$state<HTMLDivElement>(),connectionControls=$state<HTMLDivElement>();
   const canResume=$derived(Boolean(checkpoint&&checkpoint.deck.id===editor.deck?.id));
-  let quickOpen=$state(false);
+  let quickOpen=$state(false), moreOptionsOpen=$state(false), nativeMotionOpen=$state(false);
   const showing=$derived(open||quickOpen);
   const ownsConnection=$derived(Boolean(connection&&connectedId===editor.deck?.id));
   function close(){quickOpen=false;onclose();}
@@ -205,7 +205,7 @@
       {#if checkpointNote}<p>{checkpointNote}</p>{/if}
       {#if error}<p role="alert">{error}</p>{#if connection&&!reconnect}<Button onclick={retry}>Retry sync</Button>{/if}{#if lastRemote}<Button onclick={downloadRemote}>Download Figma copy</Button>{/if}{/if}
       {#if warnings.length}<details use:uiDisclosure class="sync-detail compatibility"><summary><span>{warnings.length} compatibility {warnings.length===1?'note':'notes'}</span><ChevronDown size={14} aria-hidden="true"/></summary>{#each warnings as warning}<p>{warning}</p>{/each}</details>{/if}
-      <details use:uiDisclosure class="sync-options">
+      <details use:uiDisclosure={open=>moreOptionsOpen=open} class="sync-options">
         <summary>More options<ChevronDown size={16} aria-hidden="true"/></summary>
         <div class="options-content">
           {#if !isBrowserEdition&&canResume&&!connection}
@@ -213,7 +213,7 @@
           {/if}
           <details use:uiDisclosure class="sync-detail"><summary><span>Plugin setup</span><ChevronDown size={14} aria-hidden="true"/></summary><p>In Figma, import the development plugin using <code>plugins/figma-export/manifest.json</code> from your local Deck Studio folder. Open it and paste the connection code.</p><p>Keep both editors and the plugin open. Each code works once, until the connection closes.</p></details>
           <details use:uiDisclosure class="sync-detail"><summary><span>Transfer a file</span><ChevronDown size={14} aria-hidden="true"/></summary><p>Export “Figma Slides” here, then choose “Open Deck file” in the plugin. To return, export a Deck file from the plugin and import it here.</p><p>Text, basic shapes, images and skipped slides are supported. Complex layers may use images. Keep the source to compare motion and interactive elements. Speaker notes stay in Deck Studio; native presenter notes depend on Figma support.</p></details>
-          {#if !isBrowserEdition}<details use:uiDisclosure class="sync-detail"><summary><span>Import motion from a Figma backup</span><ChevronDown size={14} aria-hidden="true"/></summary><FigmaNativeMotionImport/></details>{/if}
+          {#if !isBrowserEdition}<details use:uiDisclosure={open=>nativeMotionOpen=open} class="sync-detail"><summary><span>Import motion from a Figma backup</span><ChevronDown size={14} aria-hidden="true"/></summary><FigmaNativeMotionImport active={showing&&moreOptionsOpen&&nativeMotionOpen}/></details>{/if}
         </div>
       </details>
     </div>
