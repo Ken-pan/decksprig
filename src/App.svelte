@@ -295,9 +295,8 @@
   function openExport(){exportView=editor.sourceMode&&referenceComplete?'reference':'editable';modal='export';}
   let busy = $state(''), error = $state(''), cloudTab = $state('file'), cloudUrl = $state(''), cloudToken = $state('');
   let documentImportBusy = $state(false), exportKind = $state('');
-  type DocumentImportRequest = {id:number;modal:string;documentId?:string;revision?:number;navigation:number;activating?:boolean;controller?:AbortController};
+  type DocumentImportRequest = {modal:string;documentId?:string;revision?:number;navigation:number;activating?:boolean;controller?:AbortController};
   let documentImportRequest = $state.raw<DocumentImportRequest>();
-  let documentImportSequence = 0;
   function importCurrent(request:DocumentImportRequest) {
     return documentImportRequest === request && modal === request.modal && editor.deck?.id === request.documentId
       && editor.deck?.revision === request.revision && editor.navigationVersion === request.navigation;
@@ -307,7 +306,7 @@
     documentImportRequest.controller?.abort();documentImportRequest = undefined; documentImportBusy = false; busy = '';
   }
   function beginDocumentImport() {
-    const request:DocumentImportRequest = {id:++documentImportSequence,modal,documentId:editor.deck?.id,revision:editor.deck?.revision,navigation:editor.navigationVersion};
+    const request:DocumentImportRequest = {modal,documentId:editor.deck?.id,revision:editor.deck?.revision,navigation:editor.navigationVersion};
     documentImportRequest = request; documentImportBusy = true; error = ''; return request;
   }
   $effect(() => {
@@ -316,6 +315,7 @@
   });
   async function storeImportedDocument(deck:Deck,request:DocumentImportRequest) {
     const {createDocumentInBackground} = await import('./core/background-document-save');
+    if (!importCurrent(request)) return;
     const saved = await createDocumentInBackground<Pick<Deck,'id'|'revision'|'updatedAt'>>('/api/decks',deck,'receipt');
     if (!importCurrent(request)) return {opened:false};
     try {
@@ -408,18 +408,28 @@
     finally { modelsBusy = false; }
   }
   let workflowRequest=$state.raw<WorkflowRequest|null>(null),workflowQueue:WorkflowRequest[]=[];
-  let workflowBusy=$state(false),publishIncludeNotes=$state(false),hostingConnectOnly=$state(false);
+  let workflowBusy=$state<'run'|'dismiss'>(),publishIncludeNotes=$state(false),hostingConnectOnly=$state(false);
   async function workflowResult(status:'completed'|'waiting_for_user'|'failed'|'dismissed',result?:WorkflowReceipt,request=workflowRequest){if(!request)return;const resolved=await (await import('./core/workflow-client')).resolveWorkflow(request,status,result);if(workflowRequest?.id===request.id)workflowRequest=resolved;return resolved;}
   function receiveWorkflow(outcome:WorkflowOutcome){if(outcome.failures?.length)editor.notify('Some actions could not be prepared: '+outcome.failures.map(item=>item.error).join(' '),'warning');workflowRequest=outcome.request;workflowQueue=outcome.additionalRequests??[];showPanel('ai');}
-  async function dismissWorkflow(){if(!workflowRequest||workflowBusy)return;if(!['completed','dismissed'].includes(workflowRequest.status))await workflowResult('dismissed',{message:'Action dismissed'});workflowRequest=workflowQueue.shift()??null;}
+  async function dismissWorkflow(){
+    const request=workflowRequest;
+    if(!request||workflowBusy)return;
+    workflowBusy='dismiss';
+    try{
+      if(!['completed','dismissed'].includes(request.status))await workflowResult('dismissed',{message:'Action dismissed'},request);
+      if(workflowRequest?.id===request.id)workflowRequest=workflowQueue.shift()??null;
+    }finally{workflowBusy=undefined;}
+  }
   async function runWorkflow(){
     const request=workflowRequest;if(!request||workflowBusy||busy)return;
-    workflowBusy=true;error='';
+    workflowBusy='run';error='';let claimed=false;
     try{
       if(!editor.deck||editor.deck.id!==request.deckId||editor.deck.revision!==request.baseRevision)throw new Error('The document changed. Request this action again.');
       if(proposalDeck||editor.pending)throw new Error('Apply or discard the document proposal before running this action.');
       const {claimWorkflow,workflowLabel}=await import('./core/workflow-client');
-      workflowRequest=await claimWorkflow(request);const action=request.action;
+      const acquired=await claimWorkflow(request);
+      if(workflowRequest?.id!==request.id||editor.deck?.id!==request.deckId||editor.deck.revision!==request.baseRevision)return;
+      workflowRequest=acquired;claimed=true;const action=request.action;
       if(action.kind==='import'){cloudTab=action.source;cloudUrl=action.url??'';modal='import';await workflowResult('waiting_for_user',{message:action.source==='file'?'Choose a file to import.':'Complete source authorization and choose Import.',state:'awaiting_import'});}
       if(action.kind==='export'){
         exportView=action.version;const result=await exporting(action.format);
@@ -451,8 +461,11 @@
         if(name==='reference'){if(!editor.slide?.source?.render)throw new Error('This slide has no source reference.');editor.sourceMode=true;modal='fidelity';}if(name==='undo'){if(!editor.past.length)throw new Error('There are no changes to undo.');historyAction('undo');await editor.flush();}if(name==='redo'){if(!editor.future.length)throw new Error('There are no changes to redo.');historyAction('redo');await editor.flush();}if(name==='focus')await setCanvasFocus(true);if(name==='exit_focus')await setCanvasFocus(false);if(name==='settings')await openSettingsTab('appearance');if(name==='templates')modal='templates';if(name==='slide_details')openPageElements();
         if(error)throw new Error(error);await workflowResult('completed',{message:workflowLabel(action),state:'completed'});
       }
-    }catch(failure:any){error=failure.message;try{await workflowResult('failed',{message:failure.message,state:'failed'},request);}catch{} }
-    finally{workflowBusy=false;}
+    }catch(failure:any){
+      error=failure.message;
+      if(claimed)try{await workflowResult('failed',{message:failure.message,state:'failed'},request);error='';}catch{}
+    }
+    finally{workflowBusy=undefined;}
   }
   $effect(()=>{if(workflowRequest&&workflowRequest.deckId!==editor.deck?.id&&workflowRequest.action.kind!=='import')workflowRequest=null;});
   function reportEditorContext(){if(typeof document==='undefined')return;publishEditorContext({deckId:editor.deck?.id??null,revision:editor.deck?.revision??0,activeSlideId:editor.activeId||undefined,selectedIds:[...editor.selected],focused:document.hasFocus(),visible:!document.hidden,dirty:editor.dirty,sourceMode:editor.sourceMode,presenting,pendingProposal:Boolean(editor.pending)});}
@@ -492,7 +505,7 @@
   $effect(() => {
     document.title = editor.deck?.title ? `${editor.deck.title} · ${BRAND.name}` : `${BRAND.name} · ${BRAND.description}`;
   });
-  $effect(() => { notificationUI.busy = busy; notificationUI.busyIndicator = !(modal === 'import' && documentImportBusy || modal === 'export' && Boolean(exportKind)); notificationUI.error = error; notificationUI.recoveryBusy = recoveringDraft; notificationUI.recover = recoverDraft; notificationUI.exportRecovery = exportRecoveryDraft; notificationUI.exportCopy = async () => {await exporting('json');}; notificationUI.dismissError = () => error = ''; });
+  $effect(() => { notificationUI.busy = modal === 'export' && exportKind ? '' : busy; notificationUI.busyIndicator = !(modal === 'import' && documentImportBusy); notificationUI.error = error; notificationUI.recoveryBusy = recoveringDraft; notificationUI.recover = recoverDraft; notificationUI.exportRecovery = exportRecoveryDraft; notificationUI.exportCopy = async () => {await exporting('json');}; notificationUI.dismissError = () => error = ''; });
   let recoveringDraft = $state(false);
   async function recoverDraft() {
     if (recoveringDraft) return;
@@ -703,7 +716,9 @@
         if (documentImportRequest !== request) break;
         try {
           const deck = await importFile(file, text => { if (importCurrent(request)) busy = text; });
-          const result = await storeImportedDocument(deck,request); saved++; opened ||= result.opened;
+          const result = await storeImportedDocument(deck,request);
+          if (!result) break;
+          saved++; opened ||= result.opened;
           if (result.error) failures.push(`${file.name}: ${result.error}`);
         } catch (e:any) { failures.push(`${file.name}: ${e.message}`); }
       }
@@ -713,7 +728,7 @@
       }
       const summary = `Imported ${saved} of ${inputs.length} ${inputs.length === 1 ? 'file' : 'files'}.`;
       if (opened && importCurrent(request)) modal = hasImportReport ? 'fidelity' : '';
-      if (failures.length) error = `${summary} ${failures.join(' ')}`;
+      if (failures.length) error = (saved ? summary+' ' : '')+failures.join(' ');
       else if (saved && (!opened || !importCurrent(request))) editor.notify(`${countLabel(saved,'document')} imported into the document library`);
       if(actionRequest)await workflowResult(failures.length?'failed':'completed',{message:failures.length?`${summary} ${failures.join(' ')}`:opened?'Imported as a new document':'Imported into the document library',documentId:opened?editor.deck?.id:undefined,state:failures.length?'partially_imported':'imported'},actionRequest);
     } catch (e:any) { if (documentImportRequest === request) error = e.message; }
@@ -753,11 +768,14 @@
     if (busy) return;
     const actionRequest=workflowRequest?.status==='waiting_for_user'&&(workflowRequest.action.kind==='import'||workflowRequest.action.kind==='account'&&workflowRequest.action.provider==='figma'&&cloudTab==='figma')?workflowRequest:undefined;
     const provider = cloudTab, request = beginDocumentImport();
+    request.controller = new AbortController();
     busy = `Importing from ${provider === 'figma' ? 'Figma' : 'Google Slides'} …`;
     try {
-      const bundle = await api(`/api/import/${provider}`, 'POST', {url: cloudUrl, token: cloudToken});
+      const bundle = await api(`/api/import/${provider}`, 'POST', {url: cloudUrl, token: cloudToken}, request.controller.signal);
+      if (!importCurrent(request)) return;
       const d = provider === 'figma' ? await (await import('./importers/figma-fonts')).prepareFigmaFonts((await import('./importers/figma')).importFigma(bundle)) : await (await import('./importers/google-native')).importGoogleBundle(bundle);
       const result = await storeImportedDocument(d,request);
+      if (!result) return;
       if (documentImportRequest !== request) { editor.notify('Imported into the document library'); return; }
       if (result.opened && importCurrent(request)) { modal = 'fidelity'; cloudToken = ''; cloudUrl = ''; }
       else if (result.error) error = result.error;
@@ -1192,7 +1210,7 @@
         {/if}
         {#if notesOpen && !canvasFocus && !proposalDeck && editor.slide}<div class="notes-panel" transition:uiCollapse><label for="slide-notes">Speaker notes</label><textarea id="slide-notes" aria-label="Speaker notes" value={editor.slide.notes} oninput={(e) => editor.commit([{op: 'update_slide', slideId: editor.slide!.id, patch: {notes: e.currentTarget.value}}], 'notes')} placeholder="Add talking points, sources, or questions to resolve…"></textarea></div>{/if}
       </main>
-      <aside id="editing-panel" class="property-panel" tabindex="-1" data-panel={panel} aria-label="Editing panel" inert={!editor.deck || !rightOpen || canvasFocus}><div class="property-content">{#if viewportWidth<=760}<div class="editing-panel-header">{@render editingPanelPicker()}<button class="icon-btn editing-panel-size" aria-label="Focus on editing panel" aria-pressed={phoneInspectorExpanded} onclick={()=>phoneInspectorExpanded=!phoneInspectorExpanded}><Maximize2/></button><Button class="editing-panel-close" kind="icon" aria-label="Close editing panel" title="Return to canvas" onclick={closeEditingPanel}><X/></Button></div>{/if}{#each panelOptions as tab (tab.id)}{@const panelView = tab.id}<div id="editor-panel-{panelView}" class="panel-swap" role="region" aria-label={tab.label} hidden={panel !== panelView} inert={panel !== panelView} in:uiPresence={{x: 4, y: 0}}>{#if editor.deck && visitedPanels.includes(panelView)}{#if panelView === 'design'}<AsyncFeature feature="inspector" props={{ondraw:()=>{if(viewportWidth<=760)closeEditingPanel();if(insertTool!=='draw')insert('draw');},active:panel==='design'&&rightOpen&&!canvasFocus&&!presenting,view:inspectorView,onviewchange:(value:'properties'|'layers')=>inspectorView=value,ondeckstyles:openDocumentStyles,onpageelements:openPageElements,onreference:()=>modal='fidelity',onlayout:()=>modal='auto-layout',layoutDisabled:Boolean(proposalDeck),onresources:openResources,onfonts:()=>openFonts(),onprototype:openPrototype}} />{:else if panelView === 'motion'}<AsyncFeature feature="motion" props={{disabled:Boolean(proposalDeck),onexitpreview:returnCurrentVersion,active: panel === 'motion' && rightOpen && !canvasFocus && !presenting && !modal, onpreview: (fromId?: string) => { presentationStartId = fromId; editor.sourceMode = false; presenting = true; }}} />{:else}<AsyncFeature feature="ai" props={{workflow:workflowRequest,onworkflow:receiveWorkflow,onrunworkflow:()=>void runWorkflow(),ondismissworkflow:()=>void dismissWorkflow(),active:panel==='ai'&&rightOpen&&!canvasFocus&&!presenting&&!modal,settings: aiSettings, sessionVersion:aiSessionVersion, serverConfigured: Boolean(health?.ai?.configured), onpreview: toggleProposalPreview, preview: previewProposal, onsettings: () => void openSettingsTab('ai')}} />{/if}{/if}</div>{/each}</div><!-- Keyboard adjustable split-pane separator. -->
+      <aside id="editing-panel" class="property-panel" tabindex="-1" data-panel={panel} aria-label="Editing panel" inert={!editor.deck || !rightOpen || canvasFocus}><div class="property-content">{#if viewportWidth<=760}<div class="editing-panel-header">{@render editingPanelPicker()}<button class="icon-btn editing-panel-size" aria-label="Focus on editing panel" aria-pressed={phoneInspectorExpanded} onclick={()=>phoneInspectorExpanded=!phoneInspectorExpanded}><Maximize2/></button><Button class="editing-panel-close" kind="icon" aria-label="Close editing panel" title="Return to canvas" onclick={closeEditingPanel}><X/></Button></div>{/if}{#each panelOptions as tab (tab.id)}{@const panelView = tab.id}<div id="editor-panel-{panelView}" class="panel-swap" role="region" aria-label={tab.label} hidden={panel !== panelView} inert={panel !== panelView} in:uiPresence={{x: 4, y: 0}}>{#if editor.deck && visitedPanels.includes(panelView)}{#if panelView === 'design'}<AsyncFeature feature="inspector" props={{ondraw:()=>{if(viewportWidth<=760)closeEditingPanel();if(insertTool!=='draw')insert('draw');},active:panel==='design'&&rightOpen&&!canvasFocus&&!presenting,view:inspectorView,onviewchange:(value:'properties'|'layers')=>inspectorView=value,ondeckstyles:openDocumentStyles,onpageelements:openPageElements,onreference:()=>modal='fidelity',onlayout:()=>modal='auto-layout',layoutDisabled:Boolean(proposalDeck),onresources:openResources,onfonts:()=>openFonts(),onprototype:openPrototype}} />{:else if panelView === 'motion'}<AsyncFeature feature="motion" props={{disabled:Boolean(proposalDeck),onexitpreview:returnCurrentVersion,active: panel === 'motion' && rightOpen && !canvasFocus && !presenting && !modal, onpreview: (fromId?: string) => { presentationStartId = fromId; editor.sourceMode = false; presenting = true; }}} />{:else}<AsyncFeature feature="ai" props={{workflow:workflowRequest,workflowBusy,onworkflow:receiveWorkflow,onrunworkflow:runWorkflow,ondismissworkflow:dismissWorkflow,active:panel==='ai'&&rightOpen&&!canvasFocus&&!presenting&&!modal,settings: aiSettings, sessionVersion:aiSessionVersion, serverConfigured: Boolean(health?.ai?.configured), onpreview: toggleProposalPreview, preview: previewProposal, onsettings: () => void openSettingsTab('ai')}} />{/if}{/if}</div>{/each}</div><!-- Keyboard adjustable split-pane separator. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="pane-resizer right-resizer" class:gesture-pane={resizing&&paneGesture?.side==='right'} role="separator" tabindex="0" aria-label="Resize editing panel" aria-orientation="vertical" aria-valuemin="260" aria-valuemax={viewportWidth<=760?Math.min(304,Math.max(0,viewportWidth-24)):viewportWidth<=1100?320:440} aria-valuenow={displayedRightWidth()} onpointerdown={event=>resizePane(event,'right')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'right')}></div></aside>
 {#if !presenting}
@@ -1230,7 +1248,7 @@
     {@render settingsContent(false)}
   </Dialog>
 {:else if modal && modal !== 'auto-layout' && modal !== 'deck-styles' && modal !== 'page-elements' && modal !== 'chart' && modal !== 'blocks'}
-  <Dialog title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', 'ai-create':'Create with AI', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', rename:'Rename document', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search','ai-create'].includes(modal)} class={modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
+  <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', 'ai-create':'Create with AI', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', rename:'Rename document', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search','ai-create'].includes(modal)} class={modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
     {#if modal === 'ai-create'}
       <AsyncFeature feature="ai-create" props={{state:aiCreation,settings:aiSettings,serverConfigured:Boolean(health?.ai?.configured),onsettings:()=>{aiCreationSettingsReturn=true;void openSettingsTab('ai');},oncreate:acceptAICreation}} />
     {:else if modal === 'prototype'}
@@ -1255,7 +1273,7 @@
     {:else if modal === 'import'}
       <AsyncFeature feature="import-options" props={{cloudTab,cloudUrl,cloudToken,busy,documentImportBusy,onTab:(value:string)=>{cloudTab=value;error='';},onUrl:(value:string)=>cloudUrl=value,onToken:(value:string)=>cloudToken=value,onChooseFile:()=>fileInput.click(),onImport:cloudImport}} />
     {:else if modal === 'export'}
-      <AsyncFeature feature="export-options" props={{exportView,referenceComplete,hiddenCount:hiddenSlideCount,slideCount:editor.deck?.slides.length??0,hasGoogleSource:Boolean(editor.deck?.googleSource),hasKeynote:Boolean(health?.converters?.keynote),hasNativeSource:Boolean(editor.deck?.nativeSource),busy,exportKind,onCancel:cancelExport,onAttachSource:chooseSourcePdf,onView:(value:'editable'|'reference')=>exportView=value,onExport:exporting}} />
+      <AsyncFeature feature="export-options" props={{exportView,referenceComplete,hiddenCount:hiddenSlideCount,slideCount:editor.deck?.slides.length??0,hasGoogleSource:Boolean(editor.deck?.googleSource),hasKeynote:Boolean(health?.converters?.keynote),hasNativeSource:Boolean(editor.deck?.nativeSource),busy,exportKind,onAttachSource:chooseSourcePdf,onView:(value:'editable'|'reference')=>exportView=value,onExport:exporting}} />
     {:else if modal === 'fidelity'}
       {#if editor.deck}<AsyncFeature feature="fidelity" props={{deck: editor.deck, attach: chooseSourcePdf, fonts: () => { fontLibraryTab='document'; modal='fonts'; }}} />{/if}
     {:else if modal === 'help'}
@@ -1264,6 +1282,8 @@
     {#if modal === 'notifications'}<AsyncFeature feature="notification-history" props={{}}/>{/if}
     {#snippet footer()}{#if modal === 'prototype' && !prototypeTarget}<DialogFooter>
       {#snippet actions()}<Button variant="secondary" onclick={closeModal}>Cancel</Button><Button variant="primary" disabled={!prototypeUrl.trim() || !editor.deck} onclick={insertPrototype}><Plus />Insert prototype</Button>{/snippet}
-    </DialogFooter>{/if}{/snippet}
+    </DialogFooter>{:else if modal === 'export' && exportKind}
+      <AsyncFeature feature="export-progress" props={{message:busy,oncancel:cancelExport}}/>
+    {/if}{/snippet}
   </Dialog>
 {/if}

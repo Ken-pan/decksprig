@@ -353,6 +353,53 @@ and discards superseded responses during the debounce interval. Place the result
 count above the scrolling cards. When a compact result opens its preview, focus
 Back and restore the same card when returning.
 
+Font browsing keeps the specimen and Apply tied to the active source.
+Saved online fonts stay listed when the catalog is unavailable. Catalog retry
+returns focus to the search input in both font surfaces.
+
+## Document fonts and styles
+
+Keep the file input behind the visible font import button. Closing or leaving the
+Document tab cancels pending import. Show invalid weight beside the field and
+return focus there. Show a file error next to the chooser.
+
+Use the saved slide for an unchanged style preview. Clear pattern-spacing
+validation when the pattern no longer exposes that field.
+Keep Apply styles focusable while illustration colors are prepared. After removing
+a saved style, focus the remaining style picker or the active preset scope.
+
+## Document import and export
+
+Keep the active import action focusable and expose busy state without allowing a
+second import. Closing the dialog invalidates reads before the library write
+starts. A save already sent to the library can still finish there.
+
+Keep export status and Cancel in the dialog footer, outside the scrolling format
+list. Cancel returns focus to the active format or to More options when that
+format is hidden.
+
+## Publication and cloud delivery
+
+An HTML preview or download stays available when hosting package preparation
+fails. Offer an explicit preparation retry. If a publication may already have
+been submitted, use a read-only status check before offering another publish.
+Embedded presentation previews leave focus with the parent dialog.
+
+Keep the current Google export action focusable while it works. Connection
+lookup has a distinct recovery action. Move focus to the resulting link when
+the action that had focus leaves the dialog.
+
+## Notifications and workflow review
+
+Open Recent notifications without repeating the active toast. Clearing
+history moves focus to the empty state. A short dialog may defer a
+toast until there is room for the editing controls and the message.
+
+Treat claiming, running and dismissing as pending actions. Keep the
+active button focusable while preventing duplicate activation. Show
+dismissal errors in the review. On completion, return focus to the
+result link or Done, then to the request field when the review closes.
+
 ## Numeric fields
 
 Use `NumberField` for numeric properties and drafts, including compact chart

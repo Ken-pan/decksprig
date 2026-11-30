@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {fontFamilyKey,sameFontFamily} from '../core/font-stack';
+  import {sameFontFamily} from '../core/font-stack';
   import {canEditText} from '../core/shapes';
   import FeedbackState from './FeedbackState.svelte';
   import Notice from './ui/Notice.svelte';
@@ -15,7 +15,7 @@
   import { editor } from '../core/editor.svelte';
   import { uid } from '../core/model';
   import { FONT_CATEGORIES, findFont, fontStack, localFontChoices, nearestWeight, searchFonts, type FontChoice } from '../core/fonts';
-  import { onlineCatalog, onlineFontItem, onlineReference, loadOnlineFont } from '../core/online-fonts';
+  import { onlineCatalog, onlineFontItem, onlineFontChoices, onlineReference, loadOnlineFont } from '../core/online-fonts';
   import { fontSelectionOperations,documentFontSelectionOperations } from '../core/font-selection';
   import {documentFontChoices} from '../core/document-style-choices';
   import {TEXT_LABELS} from '../core/deck-design-system';
@@ -27,7 +27,7 @@
   let trigger = $state<HTMLButtonElement>(), popup = $state<HTMLDivElement>(), search = $state<HTMLInputElement>();
   let open = $state(false), busy = $state(false), query = $state(''), source = $state<'document'|'local' | 'online'>('document');
   let category = $state('all');
-  let local = $state<FontChoice[]>([]), online = $state<FontChoice[]>([]), catalogLoading = $state(false), catalogError = $state('');
+  let local = $state<FontChoice[]>([]), catalog = $state<FontChoice[]>([]), catalogLoading = $state(false), catalogError = $state('');
   let previewAttempt = $state(0);
   let preview = $state<FontChoice | null>(null), previewLoading = $state(false), previewError = $state(''), loaded = $state<string[]>([]);
   const pageSize=40;
@@ -47,6 +47,7 @@
   const documentChoices=$derived(documentFontChoices(editor.deck??{}));
   const documentItems=$derived(documentChoices.map(c=>local.find(f=>sameFontFamily(f.family,c.family))??(editor.deck?.onlineFonts?.find(f=>sameFontFamily(f.family,c.family))?onlineFontItem(editor.deck.onlineFonts.find(f=>sameFontFamily(f.family,c.family))!):{...localFontChoices(editor.deck,c.family)[0],id:`style:${c.family}`})));
   const fontLink=$derived(selected.length&&selected.every(e=>!e.design?.overrides?.includes('fontFamily')&&(e.design?.font??e.design?.text)===(selected[0].design?.font??selected[0].design?.text))?selected[0].design?.font??selected[0].design?.text:undefined);
+  const online = $derived(onlineFontChoices(catalog, editor.deck));
   const items = $derived.by(() => {
     const result = searchFonts(query, source==='document'?'all':category, 'all', undefined, source==='document'?documentItems:source === 'local' ? local : online) as FontChoice[];
     return query.trim() ? result : result.sort((a, b) => Number(sameFontFamily(b.family,currentFamily)) - Number(sameFontFamily(a.family,currentFamily)));
@@ -101,16 +102,17 @@
     if (catalogLoading) return;
     catalogLoading = true; catalogError = '';
     try {
-      const catalog = await onlineCatalog(refresh); if (disposed) return;
-      const imported = new Set(editor.deck?.fonts?.map(f => fontFamilyKey(f.family)));
-      const saved = editor.deck?.onlineFonts?.map(onlineFontItem) ?? [];
-      online = [...new Map([...catalog, ...saved].filter(f => !imported.has(fontFamilyKey(f.family))).map(f => [fontFamilyKey(f.family), f])).values()];
+      const result = await onlineCatalog(refresh); if (!disposed) catalog = result;
     } catch (e: any) { if (!disposed) catalogError = 'Online catalog unavailable'; }
     finally { if (!disposed) catalogLoading = false; }
   }
+  function retryCatalog() {
+    search?.focus();
+    void fetchCatalog(true);
+  }
   function focusSource(){if(source==='document')document.getElementById(activeId!)?.focus({preventScroll:true});else search?.focus();}
   function resetList(){active=0;start=0;navigated=false;typeahead='';const list=popup?.querySelector('[role="listbox"]');if(list)list.scrollTop=0;}
-  async function switchSource(next: typeof source) { source = next; resetList(); if(next==='document')query=''; if (next === 'online' && !online.length && !catalogLoading) void fetchCatalog(); await tick();position();focusSource(); }
+  async function switchSource(next: typeof source) { source = next; resetList(); if(next==='document')query=''; if (next === 'online' && !catalog.length && !catalogLoading) void fetchCatalog(); await tick();position();focusSource(); }
   function clearSearch() { query = ''; resetList(); search?.focus(); }
   function selectCategory(next: string) {
     category = category === next ? 'all' : next; resetList();
@@ -228,11 +230,11 @@
       </EmptyState>{/if}{/each}
     </div>
     </div>
-    {#if catalogFailed}<div class="font-dropdown-recovery"><Button variant="secondary" onclick={()=>{popup?.focus({preventScroll:true});void fetchCatalog(true);}} onkeydown={quietKey}>Try again</Button><Button onclick={()=>switchSource('local')} onkeydown={quietKey}>Local fonts</Button></div>{/if}
+    {#if catalogFailed}<div class="font-dropdown-recovery"><Button variant="secondary" onclick={retryCatalog} onkeydown={quietKey}>Try again</Button><Button onclick={()=>switchSource('local')} onkeydown={quietKey}>Local fonts</Button></div>{/if}
     {#if items.length>pageSize}<div class="font-dropdown-pagination"><span role="status">{start+1}–{Math.min(start+pageSize,items.length)} of {items.length}</span><button aria-label="Previous fonts" disabled={busy||start===0} onclick={()=>pageFonts(-1)} onkeydown={quietKey}><ChevronLeft size={16}/></button><button aria-label="Next fonts" disabled={busy||start+pageSize>=items.length} onclick={()=>pageFonts(1)} onkeydown={quietKey}><ChevronRight size={16}/></button></div>{/if}
-    {#if source!=='document' && preview && visible.length}<div class="font-dropdown-preview" aria-label="Font preview"><div><span>Preview · {fontDisplayName(preview)}</span><span role="status">{busy ? 'Applying…' : previewLoading ? 'Loading…' : ''}</span></div><p style:font-family={fontStack(preview.family, preview.category)} style:font-weight={nearestWeight(preview.weights, previewWeight)}>{sample}</p>{#if previewError}<Notice tone="error" title="Font preview unavailable" message="Try again or choose a local font.">{#snippet actions()}<Button variant="secondary" disabled={busy} onclick={()=>previewAttempt++} onkeydown={quietKey}>Try again</Button>{/snippet}</Notice>{:else if /[\u3400-\u9fff]/.test(sample) && !preview.chinese && !preview.origin}<small>Chinese text may use a fallback font.</small>{/if}</div>{/if}
+    {#if source!=='document' && preview && visible.some(font=>font.id===preview?.id)}<div class="font-dropdown-preview" aria-label="Font preview"><div><span>Preview · {fontDisplayName(preview)}</span><span role="status">{busy ? 'Applying…' : previewLoading ? 'Loading…' : ''}</span></div><p style:font-family={fontStack(preview.family, preview.category)} style:font-weight={nearestWeight(preview.weights, previewWeight)}>{sample}</p>{#if previewError}<Notice tone="error" title="Font preview unavailable" message="Try again or choose a local font.">{#snippet actions()}<Button variant="secondary" disabled={busy} onclick={()=>previewAttempt++} onkeydown={quietKey}>Try again</Button>{/snippet}</Notice>{:else if /[\u3400-\u9fff]/.test(sample) && !preview.chinese && !preview.origin}<small>Chinese text may use a fallback font.</small>{/if}</div>{/if}
     {#if !catalogFailed}<div class="font-dropdown-footer"><span role="status">{countLabel(items.length, source === 'document'?'document font':source === 'online' ? 'open-source font' : 'local font')}</span><button onclick={() => { close(true); onbrowse(); }} onkeydown={quietKey}>Font library<ArrowRight size={12} /></button></div>{/if}
-    {#if catalogError && source === 'online' && visible.length}<Notice tone="error" title="Font catalog unavailable" message={catalogError}>{#snippet actions()}<Button disabled={catalogLoading} onclick={() => fetchCatalog(true)} onkeydown={quietKey}>Try again</Button>{/snippet}</Notice>{/if}
+    {#if catalogError && source === 'online' && visible.length}<Notice tone="error" title="Font catalog unavailable" message={catalogError}>{#snippet actions()}<Button disabled={catalogLoading} onclick={retryCatalog} onkeydown={quietKey}>Try again</Button>{/snippet}</Notice>{/if}
     {#if error}<Notice tone="error" title="Font could not be applied" message={error}/>{/if}
   </div>
 </div>

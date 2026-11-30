@@ -7,7 +7,11 @@ import {importGoogleBundle} from './google-native';
 export async function importFile(file: File, progress = (_s: string) => {}): Promise<Deck> {
   if (file.size > 100_000_000) throw new Error('Import files smaller than 100 MB.');
   let deck: Deck;
-  if (/\.json$/i.test(file.name)) {const raw=JSON.parse(await file.text());
+  if (/\.json$/i.test(file.name)) {
+    const text=await file.text();
+    let raw;
+    try{raw=JSON.parse(text);}catch{throw new Error('Choose a valid Deck JSON file or export the file again from its source app.');}
+    if(!raw||typeof raw!=='object')throw new Error('This JSON file does not contain a supported document.');
     if(raw.kind==='google-rest'&&!raw.googleSource){const response=await fetch('/api/import/google/source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(raw)});const data=await response.json();if(!response.ok)throw new Error(data.error);raw.googleSource=data.googleSource;}
     deck=raw.kind==='google-rest'?await importGoogleBundle(raw):importJson(raw);}
   else if (/\.pdf$/i.test(file.name)) {

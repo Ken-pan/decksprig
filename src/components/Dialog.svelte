@@ -6,7 +6,7 @@
   import { modalFocus } from '../ui-modal-focus';
   import NotificationOutlet from './NotificationOutlet.svelte';
   import { registerNotificationDialog } from '../notification-ui.svelte';
-  let {title, onclose, returnFocus, children, footer, subtitle, descriptionId, wide = false, resource = false, review = false, workspace = false, closeLabel = 'Close', element = $bindable(), class: className = ''}: {title: string; onclose: () => void; returnFocus?: () => HTMLElement | undefined; children: Snippet; footer?: Snippet; subtitle?: string; descriptionId?: string; wide?: boolean; resource?: boolean; review?: boolean; workspace?: boolean; closeLabel?: string; element?: HTMLDialogElement; class?: string} = $props();
+  let {title, onclose, returnFocus, children, footer, subtitle, descriptionId, wide = false, resource = false, review = false, workspace = false, showToast = true, closeLabel = 'Close', element = $bindable(), class: className = ''}: {title: string; onclose: () => void; returnFocus?: () => HTMLElement | undefined; children: Snippet; footer?: Snippet; subtitle?: string; descriptionId?: string; wide?: boolean; resource?: boolean; review?: boolean; workspace?: boolean; showToast?: boolean; closeLabel?: string; element?: HTMLDialogElement; class?: string} = $props();
   const featureReturnFocus=getContext<(()=>HTMLElement|null)|undefined>('deck-studio-feature-focus');
   setContext('deck-studio-feature-focus',undefined);
   const returnTarget=()=>returnFocus?.()??featureReturnFocus?.()??undefined;
@@ -74,6 +74,6 @@
   <!-- Scrollable dialog prose has a keyboard reading position. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div tabindex={scrollable?0:undefined} role={scrollable?'region':undefined} aria-label={scrollable?`${title} content`:undefined} class="modal-body" class:dialog-workspace-body={workspace} bind:this={body} use:uiChange={title}><NotificationOutlet kind="feedback" owner={element}/>{@render children()}</div>
-  <NotificationOutlet kind="toast" owner={element}/>
+  {#if showToast}<NotificationOutlet kind="toast" owner={element}/>{/if}
   {#if footer}{@render footer()}{/if}
 </dialog>

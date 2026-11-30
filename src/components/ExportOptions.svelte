@@ -1,9 +1,10 @@
 <script lang="ts">
   import { ChevronDown, FileText, Presentation, Globe, EyeOff } from '@lucide/svelte';
   import { Button, SegmentedControl } from './ui';
-  let {exportView, hiddenCount = 0, slideCount, referenceComplete, hasGoogleSource, hasKeynote, hasNativeSource, busy, exportKind, onView, onExport, onCancel, onAttachSource}: {
+  import {uiDisclosure} from '../ui-motion';
+  let {exportView, hiddenCount = 0, slideCount, referenceComplete, hasGoogleSource, hasKeynote, hasNativeSource, busy, exportKind, onView, onExport, onAttachSource}: {
     exportView: 'editable' | 'reference'; hiddenCount?: number; slideCount?: number; referenceComplete: boolean; hasGoogleSource: boolean; hasKeynote: boolean; hasNativeSource: boolean;
-    busy: string; exportKind: string; onView: (value: 'editable' | 'reference') => void; onExport: (kind: string) => void; onCancel: () => void; onAttachSource: () => void;
+    busy: string; exportKind: string; onView: (value: 'editable' | 'reference') => void; onExport: (kind: string) => void; onAttachSource: () => void;
   } = $props();
   type Format = {id: string; title: string; detail: string; suffix: string; logo?: string};
   const reference = $derived(exportView === 'reference');
@@ -27,7 +28,6 @@
 </script>
 
 <div class="export-options ui-control-surface ui-property-surface">
-  {#if exportKind}<Button variant="secondary" onclick={onCancel}>Cancel export</Button>{/if}
   {#if referenceComplete}
     <div class="export-version">
       <SegmentedControl label="Slide content" value={exportView} disabled={Boolean(busy)} options={[
@@ -55,7 +55,7 @@
   {@render formatGroup('Share or print', reference ? ['pptx','keynote','pdf','html'] : ['pdf','html'])}
   {@render formatGroup('Back up your work', ['json'])}
 
-  <details class="export-more ui-control-disclosure">
+  <details class="export-more ui-control-disclosure" use:uiDisclosure>
     <summary><span>More options</span><ChevronDown size={14} aria-hidden="true" /></summary>
     <div class="export-formats" role="group" aria-label="More export formats">
       {#each formats.filter(format => ['potx','figma'].includes(format.id)) as format (format.id)}{@render formatButton(format)}{/each}

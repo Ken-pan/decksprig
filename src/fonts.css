@@ -5,6 +5,7 @@
 .font-query:focus-within{outline:2px solid var(--accent-line);outline-offset:2px}.font-query input{border:0;background:none;padding:8px 0;outline:none;font-size:var(--ui-label)}.font-query input:focus-visible{outline:none}.font-query>span{font-size:var(--ui-meta);color:var(--text-tertiary);font-variant-numeric:tabular-nums}
 .font-filters{display:flex;gap:8px;margin-bottom:16px}.font-filters select{flex:1;font-size:var(--ui-label)}.font-filters button{flex:none;font-size:var(--ui-label)}
 .font-workspace{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:24px;min-height:0}
+.font-workspace-solo{grid-template-columns:1fr;align-items:center;min-height:min(320px,40dvh)}
 .font-results{height:320px;max-height:40dvh;overflow:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-gutter:stable;}
 .font-row{display:flex;align-items:center;border-radius:var(--r-sm);min-height:52px;transition:background var(--dur-fast)}.font-row:hover{background:var(--state-hover)}.font-row.chosen{background:var(--state-selected)}
 .font-choice{flex:1;min-width:0;position:relative;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:52px;padding:8px 24px 8px 12px;text-align:left;overflow:hidden}

@@ -10,7 +10,7 @@
 <div class="import-options ui-control-surface ui-property-surface">
       <SegmentedControl class="import-tabs" label="Import source" options={[{value:'file',label:'Local file'},{value:'figma',label:'Figma'},{value:'google',label:'Google Slides'}]} value={cloudTab} disabled={Boolean(busy)} onchange={onTab}/>
       {#if cloudTab === 'file'}
-        <button class="import-drop" aria-busy={documentImportBusy || undefined} onclick={onChooseFile} disabled={Boolean(busy)}>{#if documentImportBusy}<span class="spinner" aria-hidden="true"></span>{:else}<Upload size={16} />{/if}<strong>Choose file</strong><span>{isBrowserEdition?'PowerPoint .pptx · PDF · Deck .deck.json':'PowerPoint .pptx · Keynote .key · PDF · Deck .deck.json'}</span></button>
+        <button class="import-drop" aria-busy={documentImportBusy || undefined} aria-disabled={documentImportBusy || undefined} onclick={()=>{if(!busy)onChooseFile();}} disabled={Boolean(busy) && !documentImportBusy}>{#if documentImportBusy}<span class="spinner" aria-hidden="true"></span>{:else}<Upload size={16} />{/if}<strong>Choose file</strong><span>{isBrowserEdition?'PowerPoint .pptx · PDF · Deck .deck.json':'PowerPoint .pptx · Keynote .key · PDF · Deck .deck.json'}</span></button>
         <details class="import-help ui-control-disclosure"><summary><span>Import help</span><ChevronDown size={14}/></summary>
           <p>PowerPoint imports editable content. PDF keeps page images and extracts text.</p>
           <p>{isBrowserEdition?'Export Keynote to PowerPoint or PDF first.':'Keynote files require Keynote on this Mac.'}</p>
@@ -22,7 +22,7 @@
         <label class="field-label">Access token<input class="ui-property-input" aria-label={cloudTab === 'figma' ? 'Figma access token' : 'Google OAuth access token'} type="password" disabled={Boolean(busy)} value={cloudToken} oninput={event=>onToken(event.currentTarget.value)} autocomplete="off" /></label>
         <p class="hint">Used for this import only. Cleared on success or close.</p>
         <details class="import-help ui-control-disclosure"><summary><span>Token help</span><ChevronDown size={14}/></summary><p>{cloudTab === 'figma' ? 'Use a Figma token with read access to this file.' : 'Use an OAuth token with presentations.readonly access.'}</p></details>
-        <Button variant="primary" busy={documentImportBusy} disabled={Boolean(busy) || !cloudUrl.trim() || !cloudToken.trim()} onclick={onImport}><Upload size={16} />Import {cloudTab === 'figma' ? 'Figma' : 'Google Slides'}</Button>
+        <Button variant="primary" busy={documentImportBusy} disabled={(Boolean(busy) && !documentImportBusy) || !cloudUrl.trim() || !cloudToken.trim()} onclick={onImport}>{#if !documentImportBusy}<Upload size={16} aria-hidden="true" />{/if}Import {cloudTab === 'figma' ? 'Figma' : 'Google Slides'}</Button>
       {/if}
 </div>
 <style>
