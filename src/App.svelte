@@ -295,9 +295,8 @@
   function openExport(){exportView=editor.sourceMode&&referenceComplete?'reference':'editable';modal='export';}
   let busy = $state(''), error = $state(''), cloudTab = $state('file'), cloudUrl = $state(''), cloudToken = $state('');
   let documentImportBusy = $state(false), exportKind = $state('');
-  type DocumentImportRequest = {id:number;modal:string;documentId?:string;revision?:number;navigation:number;activating?:boolean;controller?:AbortController};
+  type DocumentImportRequest = {modal:string;documentId?:string;revision?:number;navigation:number;activating?:boolean;controller?:AbortController};
   let documentImportRequest = $state.raw<DocumentImportRequest>();
-  let documentImportSequence = 0;
   function importCurrent(request:DocumentImportRequest) {
     return documentImportRequest === request && modal === request.modal && editor.deck?.id === request.documentId
       && editor.deck?.revision === request.revision && editor.navigationVersion === request.navigation;
@@ -307,7 +306,7 @@
     documentImportRequest.controller?.abort();documentImportRequest = undefined; documentImportBusy = false; busy = '';
   }
   function beginDocumentImport() {
-    const request:DocumentImportRequest = {id:++documentImportSequence,modal,documentId:editor.deck?.id,revision:editor.deck?.revision,navigation:editor.navigationVersion};
+    const request:DocumentImportRequest = {modal,documentId:editor.deck?.id,revision:editor.deck?.revision,navigation:editor.navigationVersion};
     documentImportRequest = request; documentImportBusy = true; error = ''; return request;
   }
   $effect(() => {
@@ -316,6 +315,7 @@
   });
   async function storeImportedDocument(deck:Deck,request:DocumentImportRequest) {
     const {createDocumentInBackground} = await import('./core/background-document-save');
+    if (!importCurrent(request)) return;
     const saved = await createDocumentInBackground<Pick<Deck,'id'|'revision'|'updatedAt'>>('/api/decks',deck,'receipt');
     if (!importCurrent(request)) return {opened:false};
     try {
@@ -492,7 +492,7 @@
   $effect(() => {
     document.title = editor.deck?.title ? `${editor.deck.title} · ${BRAND.name}` : `${BRAND.name} · ${BRAND.description}`;
   });
-  $effect(() => { notificationUI.busy = busy; notificationUI.busyIndicator = !(modal === 'import' && documentImportBusy || modal === 'export' && Boolean(exportKind)); notificationUI.error = error; notificationUI.recoveryBusy = recoveringDraft; notificationUI.recover = recoverDraft; notificationUI.exportRecovery = exportRecoveryDraft; notificationUI.exportCopy = async () => {await exporting('json');}; notificationUI.dismissError = () => error = ''; });
+  $effect(() => { notificationUI.busy = modal === 'export' && exportKind ? '' : busy; notificationUI.busyIndicator = !(modal === 'import' && documentImportBusy); notificationUI.error = error; notificationUI.recoveryBusy = recoveringDraft; notificationUI.recover = recoverDraft; notificationUI.exportRecovery = exportRecoveryDraft; notificationUI.exportCopy = async () => {await exporting('json');}; notificationUI.dismissError = () => error = ''; });
   let recoveringDraft = $state(false);
   async function recoverDraft() {
     if (recoveringDraft) return;
@@ -703,7 +703,9 @@
         if (documentImportRequest !== request) break;
         try {
           const deck = await importFile(file, text => { if (importCurrent(request)) busy = text; });
-          const result = await storeImportedDocument(deck,request); saved++; opened ||= result.opened;
+          const result = await storeImportedDocument(deck,request);
+          if (!result) break;
+          saved++; opened ||= result.opened;
           if (result.error) failures.push(`${file.name}: ${result.error}`);
         } catch (e:any) { failures.push(`${file.name}: ${e.message}`); }
       }
@@ -713,7 +715,7 @@
       }
       const summary = `Imported ${saved} of ${inputs.length} ${inputs.length === 1 ? 'file' : 'files'}.`;
       if (opened && importCurrent(request)) modal = hasImportReport ? 'fidelity' : '';
-      if (failures.length) error = `${summary} ${failures.join(' ')}`;
+      if (failures.length) error = (saved ? summary+' ' : '')+failures.join(' ');
       else if (saved && (!opened || !importCurrent(request))) editor.notify(`${countLabel(saved,'document')} imported into the document library`);
       if(actionRequest)await workflowResult(failures.length?'failed':'completed',{message:failures.length?`${summary} ${failures.join(' ')}`:opened?'Imported as a new document':'Imported into the document library',documentId:opened?editor.deck?.id:undefined,state:failures.length?'partially_imported':'imported'},actionRequest);
     } catch (e:any) { if (documentImportRequest === request) error = e.message; }
@@ -753,11 +755,14 @@
     if (busy) return;
     const actionRequest=workflowRequest?.status==='waiting_for_user'&&(workflowRequest.action.kind==='import'||workflowRequest.action.kind==='account'&&workflowRequest.action.provider==='figma'&&cloudTab==='figma')?workflowRequest:undefined;
     const provider = cloudTab, request = beginDocumentImport();
+    request.controller = new AbortController();
     busy = `Importing from ${provider === 'figma' ? 'Figma' : 'Google Slides'} …`;
     try {
-      const bundle = await api(`/api/import/${provider}`, 'POST', {url: cloudUrl, token: cloudToken});
+      const bundle = await api(`/api/import/${provider}`, 'POST', {url: cloudUrl, token: cloudToken}, request.controller.signal);
+      if (!importCurrent(request)) return;
       const d = provider === 'figma' ? await (await import('./importers/figma-fonts')).prepareFigmaFonts((await import('./importers/figma')).importFigma(bundle)) : await (await import('./importers/google-native')).importGoogleBundle(bundle);
       const result = await storeImportedDocument(d,request);
+      if (!result) return;
       if (documentImportRequest !== request) { editor.notify('Imported into the document library'); return; }
       if (result.opened && importCurrent(request)) { modal = 'fidelity'; cloudToken = ''; cloudUrl = ''; }
       else if (result.error) error = result.error;
@@ -1255,7 +1260,7 @@
     {:else if modal === 'import'}
       <AsyncFeature feature="import-options" props={{cloudTab,cloudUrl,cloudToken,busy,documentImportBusy,onTab:(value:string)=>{cloudTab=value;error='';},onUrl:(value:string)=>cloudUrl=value,onToken:(value:string)=>cloudToken=value,onChooseFile:()=>fileInput.click(),onImport:cloudImport}} />
     {:else if modal === 'export'}
-      <AsyncFeature feature="export-options" props={{exportView,referenceComplete,hiddenCount:hiddenSlideCount,slideCount:editor.deck?.slides.length??0,hasGoogleSource:Boolean(editor.deck?.googleSource),hasKeynote:Boolean(health?.converters?.keynote),hasNativeSource:Boolean(editor.deck?.nativeSource),busy,exportKind,onCancel:cancelExport,onAttachSource:chooseSourcePdf,onView:(value:'editable'|'reference')=>exportView=value,onExport:exporting}} />
+      <AsyncFeature feature="export-options" props={{exportView,referenceComplete,hiddenCount:hiddenSlideCount,slideCount:editor.deck?.slides.length??0,hasGoogleSource:Boolean(editor.deck?.googleSource),hasKeynote:Boolean(health?.converters?.keynote),hasNativeSource:Boolean(editor.deck?.nativeSource),busy,exportKind,onAttachSource:chooseSourcePdf,onView:(value:'editable'|'reference')=>exportView=value,onExport:exporting}} />
     {:else if modal === 'fidelity'}
       {#if editor.deck}<AsyncFeature feature="fidelity" props={{deck: editor.deck, attach: chooseSourcePdf, fonts: () => { fontLibraryTab='document'; modal='fonts'; }}} />{/if}
     {:else if modal === 'help'}
@@ -1264,6 +1269,8 @@
     {#if modal === 'notifications'}<AsyncFeature feature="notification-history" props={{}}/>{/if}
     {#snippet footer()}{#if modal === 'prototype' && !prototypeTarget}<DialogFooter>
       {#snippet actions()}<Button variant="secondary" onclick={closeModal}>Cancel</Button><Button variant="primary" disabled={!prototypeUrl.trim() || !editor.deck} onclick={insertPrototype}><Plus />Insert prototype</Button>{/snippet}
-    </DialogFooter>{/if}{/snippet}
+    </DialogFooter>{:else if modal === 'export' && exportKind}
+      <AsyncFeature feature="export-progress" props={{message:busy,oncancel:cancelExport}}/>
+    {/if}{/snippet}
   </Dialog>
 {/if}

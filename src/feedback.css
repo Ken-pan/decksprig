@@ -38,7 +38,7 @@
 :root button[aria-disabled='true']:not([aria-busy='true']) { color: var(--text-disabled); }
 :root .text-btn:is(.primary, .danger):is(:disabled, [aria-disabled='true']):not([aria-busy='true']) { --feedback-rest: var(--field-surface); background: var(--field-surface); border-color: var(--field-border); color: var(--text-disabled); }
 :root :is(.icon-btn.on, .icon-btn.active, .text-btn.active, .icon-btn[aria-pressed='true'], .text-btn[aria-pressed='true'], .ui-filter-chip[aria-pressed='true']):not(:disabled):not([aria-disabled='true']):active { background: var(--state-selected-active); }
-:root .import-drop:disabled:hover { background: var(--field-surface); }
+:root .import-drop:is(:disabled,[aria-disabled='true']):hover { background: var(--field-surface); }
 /* One indicator replaces an existing leading glyph; the action name stays visible. */
 .ui-button[aria-busy='true'] > .lucide-icon:first-of-type { display: none; }
 :root .spinner { animation-duration: 900ms; }

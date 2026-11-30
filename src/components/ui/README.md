@@ -368,6 +368,16 @@ validation when the pattern no longer exposes that field.
 Keep Apply styles focusable while illustration colors are prepared. After removing
 a saved style, focus the remaining style picker or the active preset scope.
 
+## Document import and export
+
+Keep the active import action focusable and expose busy state without allowing a
+second import. Closing the dialog invalidates reads before the library write
+starts. A save already sent to the library can still finish there.
+
+Keep export status and Cancel in the dialog footer, outside the scrolling format
+list. Cancel returns focus to the active format or to More options when that
+format is hidden.
+
 ## Numeric fields
 
 Use `NumberField` for numeric properties and drafts, including compact chart
