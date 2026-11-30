@@ -342,6 +342,17 @@ Explain the state in a short heading and one sentence, then provide a supported 
 
 Regional loading and failure views use FeedbackState over EmptyState densities. Inline action feedback uses Notice. Put live copy outside busy result containers; recovery actions stay outside live copy. Use one spinner per action and retain the action label. Set Notice indicator=false when its action button already shows progress. Failed module imports offer Refresh app because browsers may cache a failed module request. A render failure in a loaded optional view offers Try again within that view. Dialog recovery keeps the existing close action and focus return. Preserve entered values after recoverable failures.
 
+## Library results
+
+Open the document library with its loading state. Use a retry action when
+the list cannot load, and keep existing results available during refresh.
+Retry returns focus to search after the recovery button leaves the view.
+
+Typing a new resource query retains the current cards while it loads
+and discards superseded responses during the debounce interval. Place the result
+count above the scrolling cards. When a compact result opens its preview, focus
+Back and restore the same card when returning.
+
 ## Numeric fields
 
 Use `NumberField` for numeric properties and drafts, including compact chart

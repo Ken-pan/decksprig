@@ -211,7 +211,15 @@
       if (current === request && e.name !== 'AbortError') { errorRecovery = 'search'; failedSearch = {page: nextPage, append}; error = e.message === 'Failed to fetch' ? 'Could not connect to the local resource service. Try again.' : e.message; if (!append) { items = []; total = 0; } hasMore = false; }
     } finally { if (current === request) { loading = false; includeCurrentResource(); } }
   }
-  function queryInput(value: string) { selectCurrentOnOpen = false; queries[queryKey] = value.slice(0, 120); loading = true; clearTimeout(searchTimer); searchTimer = setTimeout(() => void search(), kind === 'photo' && scope === 'browse' ? 650 : 180); }
+  function queryInput(value: string) {
+    selectCurrentOnOpen = false;
+    // Invalidate the previous request now, including the debounce interval.
+    request++; controller?.abort();
+    queries[queryKey] = value.slice(0, 120); loading = true;
+    if (errorRecovery === 'search') error = '';
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => void search(), kind === 'photo' && scope === 'browse' ? 650 : 180);
+  }
   async function toggleSearch() {
     if (importing) return;
     searchOpen = !searchOpen;
@@ -257,7 +265,10 @@
   function resetSearch() { queries[queryKey]=''; category=''; family=''; if(graphicsBrowse)void search();else clearFilter(); }
   async function toggleBatch() { batchMode = !batchMode; if (!batchMode) picked = []; await back(); }
   function undoImport() { if (editor.deck?.revision !== lastImportRevision) return; editor.undo(); success = replacing ? 'Original image restored' : 'Change undone. The resource was removed from this slide.'; lastImportRevision = undefined; }
-  function retryError() { if (errorRecovery === 'import' && lastImport) void importItems(lastImport.items, lastImport.replace, lastImport.fillSlide); else if (errorRecovery === 'search') { responseCache.clear(); void search(failedSearch.page, failedSearch.append); } }
+  function retryError() { if (errorRecovery === 'import' && lastImport) void importItems(lastImport.items, lastImport.replace, lastImport.fillSlide); else if (errorRecovery === 'search') {
+    (searchInput ?? libraryNode?.querySelector<HTMLButtonElement>('.resource-search-toggle'))?.focus({preventScroll: true});
+    responseCache.clear(); void search(failedSearch.page, failedSearch.append);
+  } }
   function tabKey(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return;
     const order = ['photo', 'icon', 'illustration', 'graphics', 'used'] as const;
@@ -269,6 +280,7 @@
   }
   function pick(item: ResourceItem, currentOnOpen = false) {
     if (!currentOnOpen) selectCurrentOnOpen = false;
+    const enteringDetail = !showDetail;
     rememberDraft(); resultScroll = resultsNode?.scrollTop ?? 0; selected = item; previewAttempt = 0;
     if(isGraphic(item)){const draft=graphicDrafts.get(viewKey(item));recipe=normalizeGraphicRecipe(draft?.recipe||item.graphicRecipe||{});renderedRecipe={...recipe};}
     const themed = isThemedIllustration(item);
@@ -276,7 +288,10 @@
     color = remembered || (themed ? illustrationColor : item.id.startsWith('deck-graphics:') ? graphicColor : item.kind === 'icon' ? iconColor : '#73856e');
     void tick().then(() => {
       const detail = libraryNode?.querySelector<HTMLElement>('.resource-detail'); if (detail) detail.scrollTop = 0;
-      if ((!compact || !replacing || replacementDetails) && window.matchMedia('(max-width: 600px)').matches) detail?.querySelector<HTMLButtonElement>('.resource-back')?.focus({preventScroll: true});
+      if (enteringDetail && showDetail && selected?.id === item.id &&
+        (compact && !currentOnOpen || window.matchMedia('(max-width: 600px)').matches)) {
+        detail?.querySelector<HTMLButtonElement>('.resource-back')?.focus({preventScroll: true});
+      }
     });
   }
   function itemColor(item: ResourceItem) {
@@ -530,8 +545,9 @@
   </Notice>{/if}
   {#if success}<div class="resource-success" transition:uiPresence role="status"><span><Check size={16} />{success}</span>{#if editor.deck?.revision === lastImportRevision}<button class="text-btn" onclick={undoImport}><Undo2 size={16} />Undo</button>{/if}</div>{/if}
   <div class="resource-workspace" class:has-selection={showDetail}>
-    <div class="resource-results" use:uiChange={`${kind}:${scope}:${favoriteView}:${Boolean(selected)}`} bind:this={resultsNode} id="resource-results" role={compact || favoriteView ? 'region' : 'tabpanel'} aria-label={favoriteView ? 'Favorite resources' : compact ? 'Resource results' : undefined} aria-labelledby={compact || favoriteView ? undefined : `resource-tab-${graphicsBrowse ? 'graphics' : kind}`}>
-      {#if !compact}<div class="resource-result-head" role={loading ? undefined : 'status'}><span>{loading ? 'Searching…' : countLabel(total, "resource")}{#if graphicsBrowse && family} · {GRAPHIC_FAMILIES.find(f=>f.id===family)?.label}{/if}</span><span>{replacing ? 'Select to preview replacement' : batchMode ? 'Select resources to place together' : 'Preview, then place on canvas'}</span></div>{/if}
+    <div class="resource-result-panel" id="resource-results" role={compact || favoriteView ? 'region' : 'tabpanel'} aria-label={favoriteView ? 'Favorite resources' : compact ? 'Resource results' : undefined} aria-labelledby={compact || favoriteView ? undefined : `resource-tab-${graphicsBrowse ? 'graphics' : kind}`}>
+      {#if !compact}<div class="resource-result-head"><span role={!loading || items.length ? 'status' : undefined}>{loading ? 'Searching…' : countLabel(total, "resource")}{#if graphicsBrowse && family} · {GRAPHIC_FAMILIES.find(f=>f.id===family)?.label}{/if}</span><span>{replacing ? 'Select to preview replacement' : batchMode ? 'Select resources to place together' : 'Preview, then place on canvas'}</span></div>{/if}
+    <div class="resource-results" use:uiChange={`${kind}:${scope}:${favoriteView}:${Boolean(selected)}`} bind:this={resultsNode}>
       {#if loading && !items.length}<FeedbackState state="loading" density={compact ? 'compact' : 'roomy'} title="Loading resources…" description=""/>
       {:else if error && !items.length && !needsConnection && errorRecovery !== 'none'}<FeedbackState state="error" density={compact ? 'compact' : 'roomy'} title="Resources unavailable" description={error}>
         <Button variant="secondary" disabled={importing} onclick={retryError}>Try again</Button><Button variant="quiet" onclick={()=>{error='';resetSearch();searchInput?.focus();}}>Reset search</Button>
@@ -567,6 +583,7 @@
         </div>{/each}
       </div>{/if}
       {#if hasMore}<div class="resource-pagination"><Button variant="secondary" busy={loading} disabled={importing} onclick={() => search(page + 1, true)}>Load more{items.length < total ? ` · Showing ${items.length}` : ''}</Button></div>{/if}
+    </div>
     </div>
     {#if selected && showDetail}<aside class="resource-detail" in:uiPresence={{x: 6, y: 0}} use:uiChange={selected.id} aria-label="Resource preview and import">
       <div class="resource-detail-head"><button class="resource-back text-btn" aria-label="Back to resources" title="Back to resources" onclick={back} disabled={importing}><ArrowLeft size={16} />Back</button><div><button class="icon-btn" aria-label="Preview previous resource" disabled={importing || selectedIndex <= 0} onclick={() => pick(items[selectedIndex - 1])}><ArrowLeft size={16} /></button><button class="icon-btn" aria-label="Preview next resource" disabled={importing || selectedIndex < 0 || selectedIndex >= items.length - 1} onclick={() => pick(items[selectedIndex + 1])}><ArrowRight size={16} /></button><button class="icon-btn" aria-label="Close resource details" disabled={importing} onclick={back}><X size={16} /></button></div></div>
