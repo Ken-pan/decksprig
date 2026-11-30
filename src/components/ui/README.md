@@ -357,6 +357,17 @@ Font browsing keeps the specimen and Apply tied to the active source.
 Saved online fonts stay listed when the catalog is unavailable. Catalog retry
 returns focus to the search input in both font surfaces.
 
+## Document fonts and styles
+
+Keep the file input behind the visible font import button. Closing or leaving the
+Document tab cancels pending import. Show invalid weight beside the field and
+return focus there. Show a file error next to the chooser.
+
+Use the saved slide for an unchanged style preview. Clear pattern-spacing
+validation when the pattern no longer exposes that field.
+Keep Apply styles focusable while illustration colors are prepared. After removing
+a saved style, focus the remaining style picker or the active preset scope.
+
 ## Numeric fields
 
 Use `NumberField` for numeric properties and drafts, including compact chart

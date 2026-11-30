@@ -47,7 +47,23 @@
   onMount(()=>{editingRole=initialRole??'title';advancedOpen=Boolean(initialRole);savedStyles=readDeckStyleLibrary(localStorage);for(const family of new Set(DOCUMENT_STYLE_PRESETS.flatMap(s=>TEXT_ROLES.map(role=>s.typography[role].fontFamily))))void loadLibraryFont(family,base.fonts).catch(()=>{});});
   onMount(()=>{const media=matchMedia('(max-width:760px)'),resize=()=>compact=media.matches;resize();media.addEventListener('change',resize);return()=>media.removeEventListener('change',resize);});
   function saveStyle(){libraryAction='save';try{savedStyles=saveDeckStyle(localStorage,savedStyles,draft);savedId=savedStyles.at(-1)!.id;libraryNotice=`${draft.name} saved in this browser.`;libraryError='';}catch{libraryError=savedStyles.length>=24?'Your library has 24 styles. Remove a saved style or download this one.':'Could not save the style. Download a style file to keep a copy.';}}
-  function removeStyle(){libraryAction='remove';try{savedStyles=removeDeckStyle(localStorage,savedStyles,savedId);savedId='';libraryNotice='Saved style removed. Your document is unchanged.';libraryError='';}catch{libraryError='Could not remove the saved style. Try again.';}}
+  let presetSection:HTMLElement;
+  let savedStylePicker=$state<HTMLSelectElement>();
+  async function removeStyle(){
+    libraryAction='remove';
+    try{
+      savedStyles=removeDeckStyle(localStorage,savedStyles,savedId);
+      savedId='';libraryNotice='Saved style removed.';libraryError='';
+    }catch{
+      libraryError='Could not remove the saved style. Try again.';
+      return;
+    }
+    await tick();
+    if(!active)return;
+    const target=savedStylePicker??presetSection.querySelector<HTMLElement>('[role="radio"][tabindex="0"]');
+    restoreFocus(target);
+    if(target&&document.activeElement===target)target.scrollIntoView({block:'nearest'});
+  }
   const fonts=[...localFontChoices(base),...(base.onlineFonts??[]).map(f=>({family:f.family}))];
   const unavailableFamilies=$derived([...new Set(TEXT_ROLES.map(role=>draft.typography[role].fontFamily))].filter(family=>!fonts.some(font=>font.family.toLowerCase()===family.toLowerCase())));
   const headingMixed=$derived(draft.typography.title.fontFamily!==draft.typography.heading.fontFamily);
@@ -67,15 +83,28 @@
     const path=issue.path;return path[0]==='colors'?`${COLOR_LABELS[path[1] as keyof typeof COLOR_LABELS]}: use a six-digit hex color.`:path[0]==='typography'?`${TEXT_LABELS[path[1] as keyof typeof TEXT_LABELS]} ${({fontFamily:'font',fontSize:'size',fontWeight:'weight',lineHeight:'line height',letterSpacing:'tracking'} as Record<string,string>)[String(path[2])]??'value'}: ${issue.code==='invalid_type'?'Enter a valid value.':issue.message}`:path[0]==='name'?'Enter a style name.':`Pattern: ${issue.message}`;
   }).slice(0,2).join(' '));
   const linkedBase=$derived(adopt?applyDeckDesignSystem(base,deckDesignSystem(base),true):base);
-  const preview=$derived.by(()=>{if(!validation.success)return {deck:base,error:inputError};try{return {deck:documentStylePreview(linkedBase,validation.data,previewIndex),error:''};}catch{return {deck:base,error:'These styles could not be previewed. Reduce the values and try again.'};}});
   const coverage=$derived(designSystemCoverage(linkedBase));
   const stale=$derived(editor.deck?.id!==base.id||editor.deck?.revision!==base.revision);
   // Text measurement may settle after opening; only authored rules or new links enable Apply.
   const links=(deck:typeof base)=>deck.slides.map(slide=>({background:slide.backgroundStyle,objects:slide.elements.filter(e=>!e.designPattern).map(e=>e.design)}));
   const changed=$derived(!sameDocumentData(base.designSystem,draft)||(adopt&&!sameDocumentData(links(base),links(linkedBase))));
+  const preview=$derived.by(()=>{
+    if(!validation.success)return {deck:base,error:inputError};
+    if(!changed)return {deck:base,error:''};
+    try{
+      return {deck:documentStylePreview(linkedBase,validation.data,previewIndex),error:''};
+    }catch{
+      return {deck:base,error:'These styles could not be previewed. Reduce the values and try again.'};
+    }
+  });
   const contrasts=$derived([{label:'Text',value:contrastRatio(draft.colors.ink,draft.colors.background)},{label:'Secondary text',value:contrastRatio(draft.colors.muted,draft.colors.background)},{label:'Text on dark',value:contrastRatio(draft.colors.onDark,draft.colors.dark)}].filter(c=>c.value<4.5));
   function preset(system:DesignSystem,id=''){draft=mergeStylePreset(draft,system,presetScope);savedId=id;libraryNotice='';fileError='';resetFields();}
   function custom(){draft.name=customizeStyleName(draft.name);savedId='';}
+  function changePattern(kind:DesignSystem['pattern']['kind']){
+    draft.pattern.kind=kind;
+    if(kind==='none')fieldValidity('Pattern spacing',true);
+    custom();
+  }
   function setFont(roles:(typeof TEXT_ROLES[number])[],family:string){if(family==='__mixed__')return;for(const role of roles){draft.typography[role].fontFamily=family;draft.typography[role].fontWeight=nearestWeight(fontWeights(family,base.fonts,base.onlineFonts),draft.typography[role].fontWeight);}custom();}
   const previewStatus=$derived(changed ? `Preview · Applies to all ${base.slides.length} ${base.slides.length===1?'slide':'slides'}` : 'Current style · No changes');
   const scopeSummary=$derived(`${coverage.objects} linked ${coverage.objects===1?'object':'objects'} · ${coverage.slides} of ${base.slides.length} ${base.slides.length===1?'background':'backgrounds'}`);
@@ -102,11 +131,11 @@
 <Dialog title="Document styles" subtitle="Fonts, colors, and backgrounds for all slides" workspace {onclose} {returnFocus}>
   <div class="deck-style-workspace" class:mobile-preview={compact&&mobilePreview}>
     <div class="style-controls" inert={compact&&mobilePreview} onfocusin={event=>{editOrigin=event.target as HTMLElement;}}>
-      <section class="style-section">
+      <section class="style-section" bind:this={presetSection}>
         <h3>Start with a style</h3>
         <PropertyChoice label="Preset changes" options={[{value:'all',label:'Style'},{value:'colors',label:'Colors'},{value:'fonts',label:'Fonts'}]} value={presetScope} onchange={value=>{presetScope=value as PresetScope;savedId='';}}/>
         {#if presetScope!=='all'}<p class="hint">{presetScope==='fonts'?'Sizes, spacing, colors, and patterns':'Fonts and patterns'} stay as they are.</p>{/if}
-        {#if savedStyles.length}<div class="saved-style-row"><label class="field-label">Saved styles<select aria-label="Saved style" value={savedId} onchange={ev=>{savedId=ev.currentTarget.value;const item=savedStyles.find(s=>s.id===savedId);if(item)preset(item.system,item.id);}}><option value="">Choose a saved style</option>{#each savedStyles as item}<option value={item.id}>{item.system.name}</option>{/each}</select></label><button class="icon-btn" data-tone="danger" disabled={!savedId} aria-label="Remove saved style" title="Remove saved style from this browser" onclick={removeStyle}><Trash2 size={16}/></button></div>{/if}
+        {#if savedStyles.length}<div class="saved-style-row"><label class="field-label">Saved styles<select aria-label="Saved style" bind:this={savedStylePicker} value={savedId} onchange={ev=>{savedId=ev.currentTarget.value;const item=savedStyles.find(s=>s.id===savedId);if(item)preset(item.system,item.id);}}><option value="">Choose a saved style</option>{#each savedStyles as item}<option value={item.id}>{item.system.name}</option>{/each}</select></label><button class="icon-btn" data-tone="danger" disabled={!savedId} aria-label="Remove saved style" title="Remove saved style from this browser" onclick={removeStyle}><Trash2 size={16}/></button></div>{/if}
         {#if libraryAction==='remove'}{#if libraryNotice}<p class="hint" role="status">{libraryNotice}</p>{/if}{#if libraryError}<Notice tone="error" title="Style library could not update" message={libraryError}/>{/if}{/if}
         <div class="style-presets">
           {#each visiblePresets as system}
@@ -133,7 +162,7 @@
       </section>
       <section class="style-section">
         <h3>Background pattern</h3>
-        <PropertyChoice label="Document background pattern" options={[{value:'none',label:'Plain'},{value:'dots',label:'Dots'},{value:'grid',label:'Grid'}]} value={draft.pattern.kind} onchange={value=>{draft.pattern.kind=value as DesignSystem['pattern']['kind'];custom();}} />
+        <PropertyChoice label="Document background pattern" options={[{value:'none',label:'Plain'},{value:'dots',label:'Dots'},{value:'grid',label:'Grid'}]} value={draft.pattern.kind} onchange={value=>changePattern(value as DesignSystem['pattern']['kind'])} />
         {#if draft.pattern.kind!=='none'}<label class="field-label pattern-strength"><span>Strength <output>{Math.round(draft.pattern.opacity*100)}%</output></span><input type="range" aria-label="Pattern strength" min="0" max="0.3" step="0.01" bind:value={draft.pattern.opacity} oninput={custom}/></label>{/if}
       </section>
       <details class="style-section advanced" bind:open={advancedOpen} use:uiDisclosure>
@@ -182,7 +211,7 @@
   </div>
   {#snippet footer()}<DialogFooter>
     {#snippet info()}<div class="style-footer-info"><p role={artworkError?'alert':'status'}>{artworkError?artworkError:preparingArtwork?'Preparing illustration colors…':preview.error||invalidDraft?'Check style values':stale?'Document changed':'All slides · One undo step'}</p><span class="mobile-preview-action"><Button variant="quiet" onclick={showPreview}>{mobilePreview?'Edit styles':'Preview'}</Button></span></div>{/snippet}
-    {#snippet actions()}<Button variant="secondary" onclick={onclose}>Cancel</Button><Button variant="primary" disabled={!changed||stale||Boolean(preview.error)||invalidDraft||preparingArtwork} onclick={apply}>Apply styles</Button>{/snippet}
+    {#snippet actions()}<Button variant="secondary" onclick={onclose}>Cancel</Button><Button variant="primary" disabled={!changed||stale||Boolean(preview.error)||invalidDraft} busy={preparingArtwork} onclick={apply}>Apply styles</Button>{/snippet}
   </DialogFooter>{/snippet}
 </Dialog>
 <style>
