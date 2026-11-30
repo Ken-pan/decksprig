@@ -52,8 +52,8 @@
 <Dialog bind:element={dialog} title="Merge in an editable copy" subtitle={`Cells ${review.rangeLabel}`} onclose={dismiss} {returnFocus}>
   <p>Your original table stays unchanged. The copy uses editable cell layers when sent to Figma, without native table tools or animations. Some text styling may differ.</p>
   {#if review.hiddenValueCount}<p>{review.hiddenValueCount} {review.hiddenValueCount===1?'value is':'values are'} covered by the merge. Split the cells to restore them.</p>{/if}
-  <div class="merge-copy-preview" bind:this={host} role="img" aria-label={`Merged table preview, cells ${review.rangeLabel}`} style:background={background}>
-    <div class="merge-copy-extent" style:height={`${review.preview.h*scale}px`}>
+  <div class="merge-copy-preview" bind:this={host} role="img" aria-label={`Merged table preview, cells ${review.rangeLabel}`}>
+    <div class="merge-copy-extent" style:background={background} style:height={`${review.preview.h*scale}px`}>
       <div class="merge-copy-table" style:width={`${review.preview.w}px`} style:height={`${review.preview.h}px`} style:transform={`scale(${scale})`} style:line-height={review.preview.lineHeight} style:letter-spacing={`${review.preview.letterSpacing}px`}><TableVisual onlineFonts={editor.deck?.onlineFonts} element={review.preview} {system}/></div>
     </div>
   </div>
@@ -64,5 +64,7 @@
 {/if}
 </div>
 <style>
-  p{margin:0 0 12px;line-height:1.6}.merge-copy-preview{width:100%;overflow:hidden;border:1px solid var(--component-border);box-sizing:border-box;border-radius:var(--r-item);color-scheme:light;forced-color-adjust:none}.merge-copy-extent{position:relative;min-height:1px}.merge-copy-table{position:absolute;top:0;left:0;transform-origin:top left}
+  p{margin:0 0 12px;line-height:1.6}.merge-copy-preview{width:100%;overflow:hidden;border:1px solid var(--border-default);box-sizing:border-box;border-radius:var(--r-item)}.merge-copy-extent{position:relative;min-height:1px;color-scheme:light;forced-color-adjust:none}.merge-copy-table{position:absolute;top:0;left:0;transform-origin:top left}
+
+  @media(forced-colors:active){.merge-copy-preview{border-color:CanvasText}}
 </style>
