@@ -185,7 +185,9 @@ Foreground content does not imply a filled primary control. Contextual toolbars
 use quiet command buttons; their arrow keys move focus without invoking actions.
 `editorToolbar` uses one Tab stop for three or more controls and ordinary grouped
 buttons for smaller sets. Only real toggles expose `aria-pressed` and persistent
-state. Tabs are reserved for switching associated content panels, not commands.
+state. F6 switches between a selected chart or table cell and its toolbar.
+Closing a formatting panel restores focus to its launcher. Floating chart and
+inline cell controls use the visible canvas bounds. Tabs switch content panels.
 The editor has no global header. Document navigation occupies the top of the slide rail, with workspace tools and presentation at the top of the inspector. The canvas reaches the top edge. On compact screens or with hidden panes, these controls remain in small floating surfaces; source/editable switching lives beside Notes. Toolbar-end panel
 visibility toggles live in Settings > Appearance > Workspace panels, with native
 checkboxes and browser-local preferences. Presentation uses an outline icon. Scrollbar thumbs reveal on hover/focus for fine

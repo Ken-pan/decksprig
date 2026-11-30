@@ -1,5 +1,5 @@
 import {intersectRect, type ScreenRect} from './selection-toolbar-position';
-import {visualBounds} from './ui-viewport';
+import {visualBounds, type ViewportBounds} from './ui-viewport';
 
 // Stage-wide UI and selection tools share the same unobscured screen rectangle.
 export function canvasOverlayBounds(stage: HTMLElement): ScreenRect | null {
@@ -16,6 +16,12 @@ export function canvasOverlayBounds(stage: HTMLElement): ScreenRect | null {
   const footer = stage.closest('.stage-column')?.querySelector<HTMLElement>('.stage-footer');
   if (footer && getComputedStyle(footer).position === 'absolute') bounds.bottom = Math.min(bounds.bottom, footer.getBoundingClientRect().top - 8);
   return bounds.right > bounds.left && bounds.bottom > bounds.top ? bounds : null;
+}
+
+export function canvasViewportBounds(anchor: Element): ViewportBounds {
+  const stage = anchor.closest<HTMLElement>('.canvas-stage');
+  const bounds = stage && canvasOverlayBounds(stage);
+  return bounds ? {left: bounds.left, top: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top} : visualBounds();
 }
 
 export function canvasOverlay(node: HTMLElement) {

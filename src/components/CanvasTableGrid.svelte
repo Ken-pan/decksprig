@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,tick,untrack} from 'svelte';
+  import {editorToolbar,focusToolbar} from '../editor-toolbar';
   import TableVisual from './TableVisual.svelte';
   import {tablePresentation,tableCellStyle} from '../core/table-rendering';
   import {Button} from './ui';
@@ -119,11 +120,21 @@
     if(cmd&&['Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();void select({row:e.key==='Home'?0:rows-1,column:e.key==='Home'?0:columns-1},e.shiftKey);return;}
     if(!cmd&&!e.altKey&&(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')){e.preventDefault();e.stopPropagation();openMenu(undefined,node(c)??root!);return;}
     if(cmd||e.altKey)return;
+    if(e.key==='F6'&&!e.shiftKey&&range){e.preventDefault();e.stopPropagation();focusToolbar(tools);return;}
     if(['Enter','F2'].includes(e.key)){e.preventDefault();e.stopPropagation();editCell(c);return;}
     if(e.key.length===1&&!cmd&&!e.altKey){e.preventDefault();e.stopPropagation();editCell(c,e.key);return;}
     if(['Delete','Backspace'].includes(e.key)&&range){e.preventDefault();e.stopPropagation();if(axisSelection)structure(axisSelection,false);else clearCells();return;}
     if(e.key==='Tab'){const next=tableTabNavigation(live(),c,e.shiftKey);if(next.kind==='edge')return;e.preventDefault();e.stopPropagation();if(next.kind==='limit'){status='Use up to 100 rows.';node(next.cell)?.focus({preventScroll:true});}else if(next.kind==='move')void select(next.cell);else if(applyPatch(next.patch))void tick().then(()=>select(next.cell)).then(()=>status='Added row · Undo available');return;}
     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();const m=cellMerge(element.tableStyle,c.row,c.column);void select({row:c.row+(e.key==='ArrowDown'?(m?.rowSpan??1):e.key==='ArrowUp'?-1:0),column:e.key==='Home'?0:e.key==='End'?columns-1:c.column+(e.key==='ArrowRight'?(m?.columnSpan??1):e.key==='ArrowLeft'?-1:0)},e.shiftKey);}
+  }
+  function toolKey(e:KeyboardEvent){
+    if(e.defaultPrevented||e.isComposing||e.keyCode===229)return;
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z')cancelClipboard();
+    const returnToGrid=e.key==='F6'&&!e.shiftKey&&!e.altKey&&!e.metaKey&&!e.ctrlKey;
+    if(e.key!=='Escape'&&!returnToGrid)return;
+    e.preventDefault();e.stopPropagation();
+    if(e.key==='Escape'){cancelClipboard();movingTable=false;resizingTable=false;extend=false;}
+    node(tabTarget)?.focus({preventScroll:true});
   }
   function position(){
     if(!root||!tools)return;
@@ -150,7 +161,7 @@
   <TableVisual onlineFonts={editor.deck?.onlineFonts} element={draft??element} {system} {style} editable managed {activeCell} {tabTarget} selection={bounds} oncell={(row,column)=>editCell({row,column})}/>
 {#if root&&!activeCell&&!movingTable&&!resizingTable}<CanvasTableManipulation {element} {root} {range} onrange={(next,axis)=>{cancelClipboard();axisSelection=axis;range=next;tabTarget=cellOwner(element.tableStyle,next.anchor);styleOpen=false;schedule();}} onapply={applyPatch} onstatus={value=>status=value} onpreview={value=>draft=value} onmenu={openMenu} {scale}/>{/if}
 </div>
-<div bind:this={tools} use:portal class="cell-tools ui-floating-toolbar" class:formatting={styleOpen} inert={styleOpen} role="toolbar" tabindex="-1" aria-label="Selected cells" style:display={range&&!activeCell?'flex':'none'} onkeydown={e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z')cancelClipboard();if(e.key==='Escape'){cancelClipboard();e.preventDefault();movingTable=false;resizingTable=false;extend=false;node(tabTarget)?.focus();}}} oncopy={e=>copy(e)} oncut={e=>copy(e,true)} onpaste={paste}>
+<div bind:this={tools} use:portal use:editorToolbar class="cell-tools ui-floating-toolbar" class:formatting={styleOpen} inert={styleOpen} role="toolbar" tabindex="-1" aria-label="Selected cells" aria-keyshortcuts="F6" style:display={range&&!activeCell?'flex':'none'} onkeydown={toolKey} oncopy={e=>copy(e)} oncut={e=>copy(e,true)} onpaste={paste}>
   {#if movingTable||resizingTable}<span class="move-instruction">{resizingTable?'Drag a corner to resize':'Drag the table to move'}</span><Button variant="quiet" aria-label={resizingTable?'Cancel resizing table':'Cancel moving table'} onclick={()=>{movingTable=false;resizingTable=false;}}>Cancel</Button>{:else}
   <span class="range-label" title="Drag to select · Shift extends · Esc returns to the object">{label}</span>
   <Button class="range-toggle" variant="quiet" aria-label="Range selection" aria-pressed={extend} title="Tap another cell to extend the range" onclick={()=>extend=!extend}><Expand size={16}/><span class="range-mode">Range</span></Button>
@@ -166,7 +177,7 @@
 {#if styleOpen&&range&&!activeCell}<CanvasTableStyleEditor element={live()} {system} {range} anchor={()=>styleTrigger} onapply={patch=>applyPatch(patch,editor.deck!.revision,`cell-style:${element.id}:${label}`)} onclose={()=>{styleOpen=false;void tick().then(()=>styleTrigger?.focus());}}/>{/if}
 {#if mergeReview}<CanvasTableMergeReview review={mergeReview} {system} onclose={()=>mergeReview=undefined}/>{/if}
 <style>
-  .canvas-cell-grid.table-moving{cursor:grab}.move-instruction{font-size:var(--ui-label);padding-inline:4px}.canvas-cell-grid{position:relative;width:100%;height:100%;touch-action:none;user-select:none}.cell-tools{position:fixed;z-index:160;align-items:center;gap:4px;flex-wrap:wrap;max-width:calc(100vw - 24px);box-sizing:border-box}.cell-tools :global(button[aria-label="Move table"]){order:0}.cell-tools.formatting{visibility:hidden}.cell-status{order:2;overflow-wrap:anywhere}.range-mode{display:none}.cell-tools :global(.range-toggle){display:none}.range-label{font:var(--ui-meta)/1.4 var(--font-ui);font-variant-numeric:tabular-nums;min-width:42px}.cell-status{flex-basis:100%;font:var(--ui-meta)/1.5 var(--font-ui);max-width:310px;padding:4px}.cell-tools :global(button[aria-pressed=true]){background:var(--state-selected);color:var(--text-link)}@media(pointer:coarse),(max-width:760px){.cell-tools :global(.range-toggle){display:inline-flex}.cell-tools :global(button){min-width:44px;min-height:44px}.range-label{min-width:36px}.range-mode{display:inline}.cell-tools :global(.range-toggle svg),.cell-tools :global(.cell-secondary-label){display:none}.cell-tools{gap:0;padding-inline:6px}.cell-status{flex:1;flex-basis:auto;min-width:120px;max-width:none;padding-inline:8px}}
+  .canvas-cell-grid.table-moving{cursor:grab}.move-instruction{font-size:var(--ui-label);padding-inline:4px}.canvas-cell-grid{position:relative;width:100%;height:100%;touch-action:none;user-select:none}.cell-tools{position:fixed;z-index:160;align-items:center;gap:4px;flex-wrap:wrap;max-width:calc(100vw - 24px);box-sizing:border-box}.cell-tools :global(button[aria-label="Move table"]){order:0}.cell-tools.formatting{opacity:0}.cell-status{order:2;overflow-wrap:anywhere}.range-mode{display:none}.cell-tools :global(.range-toggle){display:none}.range-label{font:var(--ui-meta)/1.4 var(--font-ui);font-variant-numeric:tabular-nums;min-width:42px}.cell-status{flex-basis:100%;font:var(--ui-meta)/1.5 var(--font-ui);max-width:310px;padding:4px}.cell-tools :global(button[aria-pressed=true]){background:var(--state-selected);color:var(--text-link)}@media(pointer:coarse),(max-width:760px){.cell-tools :global(.range-toggle){display:inline-flex}.cell-tools :global(button){min-width:44px;min-height:44px}.range-label{min-width:36px}.range-mode{display:inline}.cell-tools :global(.range-toggle svg),.cell-tools :global(.cell-secondary-label){display:none}.cell-tools{gap:0;padding-inline:6px}.cell-status{flex:1;flex-basis:auto;min-width:120px;max-width:none;padding-inline:8px}}
 
 @media(pointer:coarse),(max-width:760px){.cell-tools :global(button){padding-inline:6px}.cell-tools :global(.cell-move-action){display:none}.cell-tools :global(.cell-edit-action svg),.cell-tools :global(button[aria-label="Done selecting cells"] svg){display:none}}
 .cell-tools{width:max-content}.cell-tools:global([data-ui-placement='dock']){position:relative;inset:auto;width:100%;max-width:100%;max-height:none;flex:none}.cell-tools:global([data-ui-placement='dock']) :global(button[aria-label='Done selecting cells']){margin-left:auto}

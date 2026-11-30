@@ -1,6 +1,8 @@
 <script lang="ts">
   import {fontFamilyKey,sameFontFamily} from '../core/font-stack';
  import {portalToBody} from '../ui-portal';
+ import {editorToolbar,focusToolbar} from '../editor-toolbar';
+ import {canvasViewportBounds} from '../canvas-overlay-layout';
  import {onMount,tick,untrack} from 'svelte';
  import {Check,X} from '@lucide/svelte';
  import {Button} from './ui';
@@ -17,7 +19,7 @@
  import {fontStack} from '../core/font-stack';
  import {readTextRange,restoreTextRange} from '../text-range-dom';
  import {restoreFocus} from '../ui-focus';
- import {positionFloating,floatingPlacement,visualBounds} from '../ui-viewport';
+ import {positionFloating,floatingPlacement} from '../ui-viewport';
  import type {SlideElement} from '../core/model';
  let {elementId,initialRow=0,initialColumn=0,initialValue,anchor,onpreview,onclose,onfull}:{elementId:string;initialRow?:number;initialColumn?:number;initialValue?:string;anchor:(row:number,column:number)=>HTMLElement|undefined;onpreview:(row:number,column:number,patch:TableCellTextPatch|null)=>void;onclose:()=>void;onfull:()=>void}=$props();
  const deckId=editor.deck!.id,slideId=editor.slide!.id,origin=untrack(()=>document.activeElement as HTMLElement|null),clearPreview=untrack(()=>onpreview),history=cellTextHistory();
@@ -55,11 +57,31 @@
  function position(){
   if(!popup?.matches(':popover-open'))return;const node=anchor(row,column);if(!node||!draft)return;
   const r=node.getBoundingClientRect(),css=getComputedStyle(node),paper=node.closest<HTMLElement>('.slide-render'),scale=Number(paper?.style.getPropertyValue('--canvas-scale'))||1,coarse=matchMedia('(pointer:coarse),(max-width:760px)').matches,rotated=Math.abs(element?.rotation??0)>.01;
-  const bounds=visualBounds(),availableHeight=Math.max(1,bounds.height-24),width=rotated?node.offsetWidth*scale:r.width,height=rotated?node.offsetHeight*scale:r.height,compact=width<260||height<(coarse?72:44)||height>availableHeight-160,table=node.closest('table')?.getBoundingClientRect()??r;
+  const bounds=canvasViewportBounds(node),availableHeight=Math.max(1,bounds.height-24),width=rotated?node.offsetWidth*scale:r.width,height=rotated?node.offsetHeight*scale:r.height,compact=width<260||height<(coarse?72:44)||height>availableHeight-160,table=node.closest('table')?.getBoundingClientRect()??r;
   if(hint){hint.style.width=`${Math.max(1,Math.min(480,bounds.width-24))}px`;hint.style.maxHeight=`${Math.max(44,availableHeight-88)}px`;}
   popup.style.transform=compact?'':rotated?`rotate(${element!.rotation}deg) scale(${element!.flipX?-1:1},${element!.flipY?-1:1})`:'';
-  if(compact){const w=Math.max(1,Math.min(420,bounds.width-24)),hintHeight=hint?.offsetHeight??80,h=Math.max(1,Math.min(160,Math.max(72,height),availableHeight-hintHeight-8)),total=h+hintHeight+8,placement=floatingPlacement(table,{width:Math.max(w,hint?.offsetWidth??0),height:total},bounds,{preferredHeight:total,minHeight:total});popup.style.width=`${w}px`;popup.style.height=`${h}px`;popup.style.left=`${placement.left}px`;popup.style.top=`${placement.top}px`;if(hint){hint.style.left=`${placement.left}px`;hint.style.top=`${placement.top+h+8}px`;}}
-  else{const w=Math.min(width,bounds.width-24),h=Math.max(coarse?72:44,Math.min(height,availableHeight-160));popup.style.left=`${Math.max(bounds.left+12,Math.min(bounds.left+bounds.width-w-12,rotated?r.left+r.width/2-w/2:r.left))}px`;popup.style.top=`${Math.max(bounds.top+12,Math.min(bounds.top+bounds.height-h-12,r.top))}px`;popup.style.width=`${w}px`;popup.style.height=`${h}px`;if(hint)positionFloating(hint,table,{preferredHeight:hint.offsetHeight,minHeight:hint.offsetHeight});}
+  if(compact){
+   const w=Math.max(1,Math.min(420,bounds.width-24));
+   const hintHeight=hint?.offsetHeight??80;
+   const h=Math.max(1,Math.min(160,Math.max(72,height),availableHeight-hintHeight-8));
+   const total=h+hintHeight+8;
+   const size={width:Math.max(w,hint?.offsetWidth??0),height:total};
+   const options={preferredHeight:total,minHeight:total};
+   const outsideTable=floatingPlacement(table,size,bounds,options);
+   const placement=outsideTable.placement==='overlay'?floatingPlacement(r,size,bounds,options):outsideTable;
+   popup.style.width=`${w}px`;
+   popup.style.height=`${h}px`;
+   popup.style.left=`${placement.left}px`;
+   popup.style.top=`${placement.top}px`;
+   if(hint){hint.style.left=`${placement.left}px`;hint.style.top=`${placement.top+h+8}px`;}
+  }else{
+   const w=Math.min(width,bounds.width-24),h=Math.max(coarse?72:44,Math.min(height,availableHeight-160));
+   popup.style.left=`${Math.max(bounds.left+12,Math.min(bounds.left+bounds.width-w-12,rotated?r.left+r.width/2-w/2:r.left))}px`;
+   popup.style.top=`${Math.max(bounds.top+12,Math.min(bounds.top+bounds.height-h-12,r.top))}px`;
+   popup.style.width=`${w}px`;
+   popup.style.height=`${h}px`;
+   if(hint)positionFloating(hint,table,{preferredHeight:hint.offsetHeight,minHeight:hint.offsetHeight},bounds);
+  }
   const nextScale=Math.max(coarse?16:14,draft.fontSize*scale)/draft.fontSize;
   if(!composing&&Math.abs(nextScale-viewScale)>.00001){const top=input?.scrollTop??0,left=input?.scrollLeft??0;viewScale=nextScale;version++;void tick().then(()=>{if(!closing){position();restoring=true;input?.focus({preventScroll:true});if(input){restoreTextRange(input,saved);input.scrollTop=top;input.scrollLeft=left;}restoring=false;revealCaret();}});}
   if(input){const cellFill=(css.getPropertyValue('--table-cell-fill')||css.backgroundColor).trim(),transparent=(value:string)=>!value||value==='transparent'||/rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(value),paperFill=paper?getComputedStyle(paper).backgroundColor:'';input.style.background=transparent(cellFill)?transparent(paperFill)?'var(--field-surface)':paperFill:cellFill;input.style.color=transparent(cellFill)&&transparent(paperFill)?'var(--text-primary)':draft.fill;input.style.fontFamily=fontStack(draft.fontFamily,editor.deck?.onlineFonts?.find(f=>sameFontFamily(f.family,draft!.fontFamily))?.category);input.style.fontSize=`${draft.fontSize*viewScale}px`;input.style.fontWeight=String(draft.fontWeight);input.style.fontStyle=draft.italic?'italic':'normal';input.style.textAlign=draft.align;input.style.letterSpacing=`${draft.letterSpacing*viewScale}px`;input.style.padding=[css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft].map(value=>`${Math.max(6,parseFloat(value)*scale)}px`).join(' ');}
@@ -95,7 +117,7 @@
   else if(command&&['z','y'].includes(key)){event.preventDefault();if(history.canUndo||history.canRedo)void undo(event.shiftKey||key==='y');else if(!Object.keys(pending).length){close(true);if(event.shiftKey||key==='y')editor.redo();else editor.undo();}}
   else if(event.key==='Escape'){event.preventDefault();close(true);}
   else if(event.key==='Enter'){event.preventDefault();if(event.altKey||command)void insert('\n');else{const next=row+(event.shiftKey?-1:cellMerge(element?.tableStyle,row,column)?.rowSpan??1);if(next<0||next>=rowCount)close();else{const c=tabOrigin??column;tabOrigin=undefined;void move(next,c);}}}
-  else if(event.key==='F6'){event.preventDefault();hint?.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});}
+  else if(event.key==='F6'){event.preventDefault();focusToolbar(hint);}
   else if(event.key==='Tab'){event.preventDefault();tabOrigin??=column;void tab(event.shiftKey);}
  }
  function copy(event:ClipboardEvent,cut=false){
@@ -121,7 +143,7 @@
  }
 
  $effect(()=>{if(stale)untrack(()=>clearPreview(row,column,null));});
- onMount(()=>{const p=popup!;p.showPopover();hint?.showPopover();void activate();const observer=new ResizeObserver(schedule);observer.observe(p);if(hint)observer.observe(hint);const surface=anchor(row,column)?.closest('.slide-render'),layout=new MutationObserver(schedule);if(surface)layout.observe(surface,{attributes:true,attributeFilter:['style']});window.addEventListener('resize',schedule);document.addEventListener('scroll',schedule,true);window.visualViewport?.addEventListener('resize',schedule);window.visualViewport?.addEventListener('scroll',schedule);document.addEventListener('selectionchange',selection);
+ onMount(()=>{const p=popup!;p.showPopover();hint?.showPopover();void activate();const observer=new ResizeObserver(schedule);observer.observe(p);if(hint)observer.observe(hint);const surface=anchor(row,column)?.closest('.slide-render'),layout=new MutationObserver(schedule);const stage=surface?.closest('.canvas-stage');if(stage)observer.observe(stage);if(surface)layout.observe(surface,{attributes:true,attributeFilter:['style']});window.addEventListener('resize',schedule);document.addEventListener('scroll',schedule,true);window.visualViewport?.addEventListener('resize',schedule);window.visualViewport?.addEventListener('scroll',schedule);document.addEventListener('selectionchange',selection);
   const outside=(event:PointerEvent)=>{if(event.button!==0||!(event.target instanceof Node)||p.contains(event.target)||hint?.contains(event.target))return;if(anchor(row,column)?.contains(event.target)){event.preventDefault();event.stopPropagation();input?.focus({preventScroll:true});return;}close(false,false);if(!closing){event.preventDefault();event.stopPropagation();input?.focus({preventScroll:true});}};document.addEventListener('pointerdown',outside,true);
   return()=>{closing=true;clearPreview(row,column,null);document.removeEventListener('pointerdown',outside,true);document.removeEventListener('selectionchange',selection);observer.disconnect();layout.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',schedule);document.removeEventListener('scroll',schedule,true);window.visualViewport?.removeEventListener('resize',schedule);window.visualViewport?.removeEventListener('scroll',schedule);hint?.hidePopover();p.hidePopover();};
  });
@@ -129,12 +151,12 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div bind:this={popup} popover="manual" role="dialog" aria-label="Edit table cell" tabindex="-1" class="cell-editor" onfocusout={leaving} onkeydown={event=>{if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();close(true);}}}>
  {#key version}<div bind:this={input} role="textbox" tabindex="0" aria-label={name} aria-multiline="true" aria-describedby="cell-text-help" contenteditable={!stale} spellcheck="false" class="cell-text" onbeforeinput={before} oninput={()=>void sync()} onkeydown={key} onpaste={paste} oncopy={event=>copy(event)} oncut={event=>copy(event,true)} oncompositionstart={composingStart} oncompositionend={()=>void composingEnd()} ondrop={event=>{event.preventDefault();const text=event.dataTransfer?.getData('text/plain');if(text)void insert(text);}}>{#if view}{#each view.runs??[{text:view.text}] as run}<span style={runStyle(run,view)}>{run.text}</span>{/each}{/if}</div>{/key}
- <div bind:this={hint} role="toolbar" aria-label="Table cell actions" tabindex="-1" use:portalToBody popover="manual" class="inline-hint" onfocusout={leaving} onkeydown={event=>{if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();close(true);}else if(event.key==='F6'){event.preventDefault();event.stopPropagation();input?.focus({preventScroll:true});if(input)restoreTextRange(input,saved);}else if((event.metaKey||event.ctrlKey)&&['b','i','u','x','z','y'].includes(event.key.toLowerCase())&&!(event.target as HTMLElement).closest('input,select,textarea'))key(event);}}>
+ <div bind:this={hint} role="toolbar" aria-label="Table cell actions" aria-keyshortcuts="F6" tabindex="-1" use:portalToBody use:editorToolbar popover="manual" class="inline-hint" onfocusout={leaving} onkeydown={event=>{if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();close(true);}else if(event.key==='F6'){event.preventDefault();event.stopPropagation();input?.focus({preventScroll:true});if(input)restoreTextRange(input,saved);}else if((event.metaKey||event.ctrlKey)&&['b','i','u','x','z','y'].includes(event.key.toLowerCase())&&!(event.target as HTMLElement).closest('input,select,textarea'))key(event);}}>
   <div class="cell-tools"><span class="cell-address">{String.fromCharCode(65+column)}{row+1}</span><TextFormattingTools inline allowCaret alignmentLabel="Cell alignment" readInline={readInline} onformat={format}/><CellTextDetails readInline={readInline} onformat={format}/><span class="cell-actions"><Button kind="icon" variant="quiet" aria-label="Cancel cell edit" onpointerdown={event=>event.preventDefault()} onclick={()=>close(true)}><X size={16}/></Button><Button kind="icon" variant="quiet" aria-label="Save cell" onpointerdown={event=>event.preventDefault()} onclick={()=>close()}><Check size={16}/></Button></span></div>
   <small id="cell-text-help"><span class="cell-keyboard-help">Enter ↓ · Tab → · Alt + Enter for a new line · F6 for formatting</span><span class="cell-touch-help">{String.fromCharCode(65+column)}{row+1} · Select text to format. Save to apply.</span></small>
   {#if stale||error}<p class="error" role="alert">{error||'The document changed. Reopen this cell.'}</p>{/if}<span class="sr-only" role="status">{status}</span>
  </div>
 </div>
 <style>
- .cell-editor{position:fixed;inset:auto;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--text-primary);overflow:visible;box-sizing:border-box}.cell-text{display:block;width:100%;height:100%;min-height:44px;overflow:auto;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;outline:2px solid var(--canvas-selection);outline-offset:-1px;box-shadow:var(--shadow-floating);line-height:1.4;text-decoration:none}.inline-hint{display:none;position:fixed;inset:auto;margin:0;box-sizing:border-box;background:var(--surface-overlay);border:1px solid var(--component-border);border-radius:var(--r-control);padding:8px;box-shadow:var(--shadow-floating);font:var(--ui-meta)/1.4 var(--font-ui);color:var(--text-secondary);overflow:auto}.inline-hint:popover-open{display:flex;flex-direction:column;gap:4px}.cell-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}.cell-address{font-weight:500;color:var(--text-primary);padding-inline:4px}.cell-actions{display:flex;margin-left:auto;gap:4px}.cell-tools :global(button){min-width:36px;min-height:36px}.inline-hint small{font-size:var(--ui-meta);white-space:normal}.cell-touch-help{display:none}.error{color:var(--danger-text);margin:4px 0;white-space:normal}@media(pointer:coarse),(max-width:760px){.cell-text{min-height:72px}.cell-keyboard-help,.cell-tools>.cell-address{display:none}.cell-touch-help{display:inline}.cell-tools :global(button){min-width:44px;min-height:44px}}
+ .cell-editor{position:fixed;inset:auto;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--text-primary);overflow:visible;box-sizing:border-box}.cell-text{display:block;width:100%;height:100%;min-height:44px;overflow:auto;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;outline:2px solid var(--canvas-selection);outline-offset:-1px;box-shadow:var(--shadow-floating);line-height:1.4;text-decoration:none}.inline-hint{display:none;position:fixed;inset:auto;margin:0;box-sizing:border-box;background:var(--surface-overlay);border:1px solid var(--dialog-border);border-radius:var(--r-popover);padding:8px;box-shadow:var(--shadow-floating);font:var(--ui-meta)/1.4 var(--font-ui);color:var(--text-secondary);overflow:auto}.inline-hint:popover-open{display:flex;flex-direction:column;gap:4px}.cell-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}.cell-address{font-weight:500;color:var(--text-primary);padding-inline:4px}.cell-actions{display:flex;margin-left:auto;gap:4px}.cell-tools :global(button){min-width:36px;min-height:36px}.inline-hint small{font-size:var(--ui-meta);white-space:normal}.cell-touch-help{display:none}.error{color:var(--danger-text);margin:4px 0;white-space:normal}@media(pointer:coarse),(max-width:760px){.cell-text{min-height:72px}.cell-tools :global(button){min-width:44px;min-height:44px}}@media(pointer:coarse){.cell-keyboard-help,.cell-tools>.cell-address{display:none}.cell-touch-help{display:inline}}
 </style>

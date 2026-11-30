@@ -39,8 +39,7 @@ export function workspaceViewport(layoutHeight:number, viewport:ViewportBounds, 
   return {height:magnified?layoutHeight:Math.min(layoutHeight,viewport.height),top:magnified?0:viewport.top};
 }
 
-export function positionFloating(node: HTMLElement, anchor: DOMRect, options: PlacementOptions = {}) {
-  const viewport = visualBounds();
+export function positionFloating(node: HTMLElement, anchor: DOMRect, options: PlacementOptions = {}, viewport = visualBounds()) {
   node.style.maxWidth = `${Math.max(1, viewport.width - 24)}px`;
   const result = floatingPlacement(anchor, {width: node.offsetWidth, height: node.offsetHeight}, viewport, options);
   node.style.maxHeight = `${result.maxHeight}px`;
