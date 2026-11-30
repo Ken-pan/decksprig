@@ -60,7 +60,7 @@
   box-shadow: 0 1px 3px var(--border-subtle);
   transition: translate var(--ui-motion-reveal) var(--ui-ease-out), width var(--ui-motion-reveal) var(--ui-ease-out), opacity var(--ui-motion-feedback) ease;
 }
-.seg[data-ui-indicator] button[aria-pressed='true'] { background: transparent; box-shadow: none; }
+.seg[data-ui-indicator] button:is([aria-pressed='true'],[aria-checked='true']) { background: transparent; box-shadow: none; }
 .seg[data-ui-indicator]::before { background: var(--control-selected-surface); }
 :is(.panel-tabs, .resource-tabs, .character-tabs)[data-ui-indicator]::before { top: auto; bottom: 0; translate: var(--ui-marker-x, 0px) 0; height: 2px; border-radius: 0; background: var(--accent); box-shadow: none; }
 :is(.panel-tabs, .resource-tabs, .character-tabs)[data-ui-indicator] button { border-bottom-color: transparent; }

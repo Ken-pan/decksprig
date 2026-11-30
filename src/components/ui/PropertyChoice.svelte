@@ -1,22 +1,16 @@
 <script lang="ts">
   import type { Component } from 'svelte';
+  import { choiceTabStop, navigateChoice } from './exclusive-choice';
   type Option = {value:string;label:string;icon?:Component<any>;description?:string;disabled?:boolean};
   let {label,options,value='',disabled=false,icons=false,onchange}: {label:string;options:readonly Option[];value?:string;disabled?:boolean;icons?:boolean;onchange:(value:string)=>void}=$props();
   const id=$props.id();
-  const first=$derived(options.find(option=>!option.disabled)?.value);
-  function choose(next:string){if(!disabled&&next!==value)onchange(next);}
-  function key(event:KeyboardEvent,index:number){
-    if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.isComposing||event.keyCode===229||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
-    const available=options.map((option,i)=>({option,i})).filter(({option})=>!option.disabled);
-    if(disabled||!available.length)return;
-    event.preventDefault();event.stopPropagation();
-    const at=available.findIndex(item=>item.i===index),next=event.key==='Home'?available[0]:event.key==='End'?available.at(-1)!:available[(at+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)+available.length)%available.length];
-    (event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('button')[next.i]?.focus();
-    choose(next.option.value);
+  const tabStop = $derived(choiceTabStop(options, value));
+  function choose(next: string) {
+    if (!disabled && next !== value) onchange(next);
   }
 </script>
 <div class="property-choice" class:icon-choices={icons} role="radiogroup" aria-label={label} aria-disabled={disabled}>
-  {#each options as option,index}<button type="button" role="radio" aria-checked={value===option.value} aria-label={option.label} aria-describedby={option.description?`${id}-${index}-help`:undefined} disabled={disabled||option.disabled} tabindex={(options.some(o=>o.value===value&&!o.disabled)?value===option.value:option.value===first)?0:-1} onclick={()=>choose(option.value)} onkeydown={event=>key(event,index)}>
+  {#each options as option,index (option.value)}<button type="button" role="radio" aria-checked={value===option.value} aria-label={option.label} aria-describedby={option.description?`${id}-${index}-help`:undefined} disabled={disabled||option.disabled} tabindex={tabStop === option.value ? 0 : -1} onclick={()=>choose(option.value)} onkeydown={navigateChoice}>
     {#if option.icon}<option.icon size={16} aria-hidden="true" />{/if}<span>{option.label}</span>
   </button>{#if option.description}<span id={`${id}-${index}-help`} class="sr-only">{option.description}</span>{/if}{/each}
 </div>

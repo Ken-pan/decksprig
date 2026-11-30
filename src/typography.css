@@ -39,7 +39,7 @@ kbd { height: auto; min-height: 20px; padding-block: 2px; font-size: var(--ui-me
 .property-panel h3 { font-weight:var(--ui-weight-medium); }
 .property-panel h3>svg { width:16px; height:16px; }
 .thumb-number { font-weight:var(--ui-weight-normal); font-variant-numeric:tabular-nums; }
-.seg button[aria-pressed='true'],.ui-button.primary,.ui-button[aria-pressed='true'] { font-weight:var(--ui-weight-medium); }
+.seg button:is([aria-pressed='true'],[aria-checked='true']),.ui-button.primary,.ui-button:is([aria-pressed='true'],[aria-checked='true']) { font-weight:var(--ui-weight-medium); }
 
 /* Native paragraph end styles also participate in cold text measurement. */
 .text-paragraph::after{content:var(--deck-end-content,none);font-size:var(--deck-end-size,inherit);font-family:var(--deck-end-font,inherit);pointer-events:none}

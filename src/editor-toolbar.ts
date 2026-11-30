@@ -1,18 +1,36 @@
+function ownedButtons(node: HTMLElement) {
+  const surface = node.closest('[popover],dialog');
+  return [...node.querySelectorAll<HTMLButtonElement>('button')]
+    .filter(button => button.closest('[popover],dialog') === surface);
+}
+
+function usable(button: HTMLButtonElement) {
+  return !button.matches(':disabled') && !button.closest('[inert]') &&
+    button.getClientRects().length > 0 && getComputedStyle(button).visibility !== 'hidden';
+}
+
+export function focusToolbar(node?: HTMLElement) {
+  if (!node) return;
+  const controls = ownedButtons(node).filter(usable);
+  (controls.find(button => button.tabIndex === 0) ?? controls[0])?.focus({preventScroll: true});
+}
+
 // One Tab stop per toolbar; native popovers and fields retain their own key handling.
 export function editorToolbar(node: HTMLElement) {
   let current: HTMLButtonElement | undefined;
   let ownsFocus = false, previousIndex = 0;
-  const controls = () => Array.from(node.querySelectorAll<HTMLButtonElement>('button')).filter(button =>
-    !button.disabled && !button.closest('[popover],dialog,[inert]') && button.getClientRects().length > 0 && getComputedStyle(button).visibility !== 'hidden');
+  const controls = () => ownedButtons(node).filter(usable);
   function sync() {
-    const buttons = controls(), composite = buttons.length >= 3;
+    const buttons = controls();
+    if (!buttons.length) return;
+    const composite = buttons.length >= 3;
     node.setAttribute('role', composite ? 'toolbar' : 'group');
     const active = document.activeElement;
     const repairFocus = ownsFocus && current && !buttons.includes(current) && (active === document.body || active === current);
     if (!current || !buttons.includes(current)) current = buttons[Math.min(previousIndex, buttons.length - 1)];
     previousIndex = Math.max(0, buttons.indexOf(current!));
-    for (const button of node.querySelectorAll<HTMLButtonElement>('button')) {
-      if (!button.closest('[popover],dialog')) button.tabIndex = !composite || button === current ? 0 : -1;
+    for (const button of ownedButtons(node)) {
+      button.tabIndex = !composite || button === current ? 0 : -1;
     }
     if (repairFocus) (current ?? node.closest<HTMLElement>('.canvas-stage'))?.focus({preventScroll: true});
   }

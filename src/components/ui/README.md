@@ -21,7 +21,8 @@ Numeric inputs and their drag labels do not show tooltips.
 | PopoverPanel | native non-modal top layer; shared header/close target, scrolling body, anchored placement and focus return; fixed or content-driven height | quick settings, search and resource library |
 | DialogHeader | common title, caption and close target | editor dialogs and the focused prototype viewer |
 | SearchField | bound text; one container focus ring; optional result count | full font library |
-| SegmentedControl | labeled native button group; pressed state; Left/Right/Home/End navigation; disabled options skipped | font source and UI motion preferences |
+| SegmentedControl | labeled radio group for one choice; equal-width compact variant; shared keyboard navigation and animated selection | Settings, import, search scope, font and document libraries, motion |
+| PropertyChoice | labeled radio group for one property value; inline or icon variants; supports unset and mixed values | object inspector, slide appearance, AI scope, chart and table formatting |
 | DialogFooter | status on the left, actions on the right; common divider, spacing and surface; inset and stacked variants | font library, resource library, automatic layout, prototype form |
 | Dialog | shared native top layer, title, header, close control, scrolling body and optional footer; standard, wide, resource, review and workspace layouts | every editor dialog, including automatic layout |
 
@@ -91,6 +92,13 @@ Overlay keyboard and focus details:
   the normal Tab route back to them.
 
 Desktop/mobile evidence and limitations: `output/overlays-20261016/README.md`.
+
+Use SegmentedControl for peer modes and PropertyChoice for a property value.
+Both expose a single Tab stop on the checked option, or the first enabled
+option when the value is unset or mixed. Arrow keys move and select within the
+group, Home and End select the first and last enabled choices, and Space or
+Enter selects the focused choice. Disabled options are skipped. Focus and the
+checked state remain independently visible. [W3C radio group guidance](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)
 
 Use native controls inside a shared primitive when the interaction is specialized
 (a font listbox, color swatch, slide thumbnail or canvas handle). Preserve their
@@ -177,7 +185,9 @@ Foreground content does not imply a filled primary control. Contextual toolbars
 use quiet command buttons; their arrow keys move focus without invoking actions.
 `editorToolbar` uses one Tab stop for three or more controls and ordinary grouped
 buttons for smaller sets. Only real toggles expose `aria-pressed` and persistent
-state. Tabs are reserved for switching associated content panels, not commands.
+state. F6 switches between a selected chart or table cell and its toolbar.
+Closing a formatting panel restores focus to its launcher. Floating chart and
+inline cell controls use the visible canvas bounds. Tabs switch content panels.
 The editor has no global header. Document navigation occupies the top of the slide rail, with workspace tools and presentation at the top of the inspector. The canvas reaches the top edge. On compact screens or with hidden panes, these controls remain in small floating surfaces; source/editable switching lives beside Notes. Toolbar-end panel
 visibility toggles live in Settings > Appearance > Workspace panels, with native
 checkboxes and browser-local preferences. Presentation uses an outline icon. Scrollbar thumbs reveal on hover/focus for fine

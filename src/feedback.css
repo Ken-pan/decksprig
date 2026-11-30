@@ -14,7 +14,7 @@
 :root .text-btn.ghost:not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
 :root :is(.ui-action-menu button, .ui-command-results > button, .canvas-layer-picker button):not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
 /* The selected marker owns segmented fills, even when its button is hovered. */
-:root .seg[data-ui-indicator] button[aria-pressed='true']:not(:disabled):is(:hover,:active) { background: transparent; color: var(--control-selected-text); }
+:root .seg[data-ui-indicator] button:is([aria-pressed='true'],[aria-checked='true']):not(:disabled):is(:hover,:active) { background: transparent; color: var(--control-selected-text); }
 
 /* A layer is one surface; its name never adds a second rounded fill. */
 :root :is(.layer-row, .layer-group) :is(.layer-name, .layer-group-name):is(:hover, :active) { background: transparent; }
@@ -51,7 +51,7 @@
 :root :is(.appearance-options, .palette-options, .quick-palette, .settings-layout nav) > button:not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
 :root :is(.appearance-options, .palette-options, .quick-palette, .settings-layout nav) > button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):active { background: var(--state-selected-active); }
 :root .seg button:not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
-:root .seg:not([data-ui-indicator]) button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):active { background: var(--state-selected-active); }
+:root .seg:not([data-ui-indicator]) button:is([aria-pressed='true'],[aria-checked='true']):not(:disabled):not([aria-disabled='true']):active { background: var(--state-selected-active); }
 :root :is(.doc-library-open, .welcome-template):not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
 :root .font-row:has(.font-choice:not(:disabled):active) { background: var(--state-active); }
 :root .font-row.chosen:has(.font-choice:not(:disabled):active) { background: var(--state-selected-active); }
@@ -119,7 +119,7 @@
   /* Touch retains pressed, selected and keyboard feedback without sticky hover. */
   :root :is(.icon-btn, .text-btn, .ui-button):hover:not(:active) { background: var(--feedback-rest); }
   :root .seg[data-ui-indicator] button:hover:not(:active) { background: transparent; }
-  :root .seg:not([data-ui-indicator]) button:hover:not([aria-pressed='true']):not(:active) { background: transparent; }
+  :root .seg:not([data-ui-indicator]) button:hover:not([aria-pressed='true'],[aria-checked='true']):not(:active) { background: transparent; }
   :root :is(.ui-action-menu button, .ui-command-results > button, .canvas-layer-picker button):hover:not(:active):not(:focus-visible):not([aria-pressed='true']):not([aria-checked='true']):not([aria-expanded='true']) { background: transparent; }
   :root .layer-row:not(.chosen):not(:has(:focus-visible)):not(:has(:active)) { background: transparent; }
   :root .font-row:not(.chosen):not(:has(:focus-visible)):not(:has(:active)) { background: transparent; }
@@ -175,11 +175,12 @@
 :root :is(.layer-row.chosen,.layer-group.chosen,.font-row.chosen,.font-dropdown-list>[aria-selected='true']) { --text-secondary:var(--text-primary); }
 :root :is(.editor-app,.modal,[popover]) button:not(:disabled):not([aria-disabled='true']):active { --text-secondary:currentColor; }
 /* A locked selection still describes its value without imitating an enabled choice. */
-.seg:has(>button[aria-pressed='true']:disabled) { --control-selected-surface:var(--state-selected); }
+.seg:has(>button:is([aria-pressed='true'],[aria-checked='true']):disabled) { --control-selected-surface:var(--state-selected); }
 :root :is(.editor-app,.modal,[popover]) :is(.seg,.property-choice) button:is([aria-pressed='true'],[aria-checked='true']):disabled { color:var(--text-primary); }
 @media(forced-colors:active) {
   :root :is(.editor-app,.modal,[popover]) svg.lucide-icon { color:inherit; }
-  .seg[data-ui-indicator]::before { background:Highlight; forced-color-adjust:none; }
+  :root .seg[data-ui-indicator]::before { background:Highlight; forced-color-adjust:none; }
+  :is(.palette-swatch,.quick-palette>button>span) { --palette-swatch-edge:CanvasText; forced-color-adjust:none; }
   :root :is(.seg,.property-choice,.picker-modes) button:is([aria-pressed='true'],[aria-checked='true'],[aria-selected='true']) { color:HighlightText; background:Highlight; forced-color-adjust:none; }
 }
 

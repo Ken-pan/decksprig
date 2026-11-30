@@ -1,5 +1,7 @@
 <script lang="ts">
   import {portalToBody} from '../ui-portal';
+  import {editorToolbar,focusToolbar} from '../editor-toolbar';
+  import {canvasViewportBounds} from '../canvas-overlay-layout';
   import {numericFieldValidity} from './ui/numeric-validity.svelte';
   const numericFields=numericFieldValidity();
   import NumberField from './ui/NumberField.svelte';
@@ -23,11 +25,17 @@
   const errorId=$props.id();
   let objectMode=$state(false);
   let marker=$state<HTMLDivElement>(),tools=$state<HTMLDivElement>(),popup=$state<HTMLDivElement>(),section=$state<Section|null>(null),draft=$state<Chart>(),error=$state(''),origin=$state<HTMLElement|SVGElement>(),revision=0,deckId='',slideId='',root:HTMLElement|undefined;
+  let toolbarOrigin:HTMLElement|SVGElement|undefined;
   const chart=$derived(chartFromElement(element)),round=$derived(['pie','donut'].includes(chart.type));
   const stale=$derived(section&&(editor.deck?.id!==deckId||editor.slide?.id!==slideId||editor.deck?.revision!==revision||element.locked));
   const defaults=$derived(readableChartRange((draft??chart).series.flatMap(s=>s.values)));
   function portal(node:HTMLElement){document.body.append(node);return {destroy(){node.remove();}};}
-  function position(){if(!root)return;const r=root.getBoundingClientRect();if(tools&&!disabled)positionFloating(tools,r,{preferredHeight:tools.scrollHeight,minHeight:44});if(popup?.matches(':popover-open'))positionFloating(popup,origin?.isConnected?origin.getBoundingClientRect():r,{preferredHeight:popup.scrollHeight,minHeight:180,avoid:r});}
+  function position(){
+    if(!root)return;
+    const bounds=canvasViewportBounds(root),r=root.getBoundingClientRect();
+    if(tools&&!disabled)positionFloating(tools,r,{preferredHeight:tools.scrollHeight,minHeight:44},bounds);
+    if(popup?.matches(':popover-open'))positionFloating(popup,origin?.isConnected?origin.getBoundingClientRect():r,{preferredHeight:popup.scrollHeight,minHeight:180,avoid:r},bounds);
+  }
   async function open(next:Section,target:HTMLElement|SVGElement){objectMode=false;onselection?.(true);section=next;origin=target;draft=structuredClone(chartFromElement(editor.slide?.elements.find(e=>e.id===element.id)??element));revision=editor.deck!.revision;deckId=editor.deck!.id;slideId=editor.slide!.id;error='';await tick();popup?.showPopover();position();popup?.querySelector<HTMLElement>('input,select,button')?.focus({preventScroll:true});}
   function update(patch:Partial<Chart>){if(!draft||stale)return;draft={...draft,...patch};try{validateChart(draft);error='';onpreview(draft);}catch(e){error=validationMessage(e);onpreview(null);}void tick().then(position);}
   const invalidRange=$derived(Boolean(draft?.axisRange?.min!==undefined&&draft.axisRange.max!==undefined&&draft.axisRange.max<=draft.axisRange.min));
@@ -39,12 +47,24 @@
   function down(event:PointerEvent){const node=formatTarget(event);if(!node||disabled)return;event.preventDefault();event.stopPropagation();node.focus({preventScroll:true});}
   function click(event:MouseEvent){const node=formatTarget(event);if(!node||disabled)return;event.preventDefault();event.stopPropagation();void open(node.dataset.chartFormat as Section,node);}
   function showObjects(){objectMode=true;onselection?.(false);void tick().then(()=>{(document.querySelector<HTMLElement>('.selection-context button')??root)?.focus({preventScroll:true});});}
-  function key(event:KeyboardEvent){if(event.key==='Escape'&&!section){event.preventDefault();event.stopPropagation();showObjects();return;}const node=formatTarget(event);if(node&&!disabled&&!event.isComposing&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();void open(node.dataset.chartFormat as Section,node);}}
+  function key(event:KeyboardEvent){
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
+    if(event.key==='Escape'&&!section){event.preventDefault();event.stopPropagation();showObjects();return;}
+    if(event.key==='F6'&&!section&&!disabled&&!objectMode&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&
+        (event.target instanceof HTMLElement||event.target instanceof SVGElement)){
+      event.preventDefault();event.stopPropagation();
+      if(tools?.contains(event.target))focusAfterChartRedraw(toolbarOrigin,root);
+      else {toolbarOrigin=event.target;focusToolbar(tools);}
+      return;
+    }
+    const node=formatTarget(event);
+    if(node&&!disabled&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();void open(node.dataset.chartFormat as Section,node);}
+  }
   $effect(()=>{disabled;if(disabled&&section)close(true,false);});
-  onMount(()=>{root=marker?.parentElement??undefined;onselection?.(true);root?.addEventListener('pointerdown',down,true);root?.addEventListener('click',click,true);root?.addEventListener('keydown',key,true);const observer=new ResizeObserver(position);if(root)observer.observe(root);if(tools)observer.observe(tools);window.addEventListener('resize',position);window.addEventListener('scroll',position,true);window.addEventListener('deck-studio-chart-rendered',position);window.visualViewport?.addEventListener('resize',position);void tick().then(position);return()=>{onselection?.(false);onpreview(null);root?.removeEventListener('pointerdown',down,true);root?.removeEventListener('click',click,true);root?.removeEventListener('keydown',key,true);observer.disconnect();window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.removeEventListener('deck-studio-chart-rendered',position);window.visualViewport?.removeEventListener('resize',position);popup?.hidePopover();};});
+  onMount(()=>{root=marker?.parentElement??undefined;onselection?.(true);root?.addEventListener('pointerdown',down,true);root?.addEventListener('click',click,true);root?.addEventListener('keydown',key,true);const observer=new ResizeObserver(position);if(root){observer.observe(root);const stage=root.closest('.canvas-stage');if(stage)observer.observe(stage);}if(tools)observer.observe(tools);window.addEventListener('resize',position);window.addEventListener('scroll',position,true);window.addEventListener('deck-studio-chart-rendered',position);window.visualViewport?.addEventListener('resize',position);void tick().then(position);return()=>{onselection?.(false);onpreview(null);root?.removeEventListener('pointerdown',down,true);root?.removeEventListener('click',click,true);root?.removeEventListener('keydown',key,true);observer.disconnect();window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.removeEventListener('deck-studio-chart-rendered',position);window.visualViewport?.removeEventListener('resize',position);popup?.hidePopover();};});
 </script>
 <div bind:this={marker} class="format-hook"></div>
-<div bind:this={tools} use:portal class="chart-quick-tools ui-floating-toolbar" role="toolbar" tabindex="-1" aria-label="Chart appearance" style:display={disabled||objectMode?'none':'flex'} onkeydown={key}>
+<div bind:this={tools} use:portal use:editorToolbar class="chart-quick-tools ui-floating-toolbar" role="toolbar" tabindex="-1" aria-label="Chart appearance" aria-keyshortcuts="F6" style:display={disabled||objectMode?'none':'flex'} onkeydown={key}>
   {#if !round}<Button variant="quiet" aria-label="Format chart axes" onclick={e=>open('axis',e.currentTarget)}>Axes</Button>{/if}
   <Button variant="quiet" aria-label="Format data labels" onclick={e=>open('labels',e.currentTarget)}>Labels</Button>
   <Button variant="quiet" aria-label="Position chart legend" onclick={e=>open('legend',e.currentTarget)}>Legend</Button>
@@ -79,5 +99,5 @@
 {/if}
 </div>
 <style>
-.format-hook{display:none}.chart-quick-tools{position:fixed;z-index:150;max-width:calc(100vw - 24px);flex-wrap:wrap}.chart-format-popup{position:fixed;inset:auto;margin:0;padding:12px;width:min(300px,calc(100vw - 24px));border:1px solid var(--component-border);border-radius:var(--r-popover);background:var(--dialog-surface);color:var(--text-primary);box-shadow:var(--shadow-popover);box-sizing:border-box;display:none;flex-direction:column;gap:12px;overflow:hidden}.chart-format-popup:popover-open{display:flex}.chart-format-popup strong{font-size:var(--ui-label)}.format-body{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0;scrollbar-gutter:stable;}.chart-format-popup label:not(.ui-property-check){margin:0;font:var(--ui-label)/1.4 var(--font-ui);display:flex;flex-direction:column;gap:4px}.pair{display:flex;flex-direction:column;gap:8px}.pair label,.pair :global(.number-property){flex:1;min-width:0}.pair select{width:100%;box-sizing:border-box;min-height:var(--property-control-height)}footer{display:flex;justify-content:space-between;gap:8px}.error{color:var(--danger-text);font-size:var(--ui-meta);margin:0}@media(pointer:coarse),(max-width:760px){footer :global(button){min-height:44px}.pair select{min-height:var(--property-control-height);font-size:16px}}
+.format-hook{display:none}.chart-quick-tools{position:fixed;z-index:150;max-width:calc(100vw - 24px);flex-wrap:wrap}.chart-format-popup{position:fixed;inset:auto;margin:0;padding:12px;width:min(300px,calc(100vw - 24px));border:1px solid var(--dialog-border);border-radius:var(--r-popover);background:var(--surface-overlay);color:var(--text-primary);box-shadow:var(--shadow-popover);box-sizing:border-box;display:none;flex-direction:column;gap:12px;overflow:hidden}.chart-format-popup:popover-open{display:flex}.chart-format-popup strong{font-size:var(--ui-label)}.format-body{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0;scrollbar-gutter:stable;}.chart-format-popup label:not(.ui-property-check){margin:0;font:var(--ui-label)/1.4 var(--font-ui);display:flex;flex-direction:column;gap:4px}.pair{display:flex;flex-direction:column;gap:8px}.pair label,.pair :global(.number-property){flex:1;min-width:0}.pair select{width:100%;box-sizing:border-box;min-height:var(--property-control-height)}footer{display:flex;justify-content:space-between;gap:8px}.error{color:var(--danger-text);font-size:var(--ui-meta);margin:0}@media(pointer:coarse),(max-width:760px){footer :global(button){min-height:44px}.pair select{min-height:var(--property-control-height);font-size:16px}}
 </style>
