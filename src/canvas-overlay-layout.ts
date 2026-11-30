@@ -27,16 +27,21 @@ export function canvasViewportBounds(anchor: Element): ViewportBounds {
 export function canvasOverlay(node: HTMLElement) {
   const surface = node.parentElement!, stage = surface.querySelector<HTMLElement>('.canvas-stage')!;
   const workspace = surface.closest('.workspace')!;
+  const overlayTop = node.querySelector<HTMLElement>('.canvas-overlay-top');
   let frame = 0;
   const observed = new WeakSet<Element>();
   const resize = new ResizeObserver(schedule);
   function layout() {
     frame = 0;
-    for (const element of [stage, surface, ...workspace.querySelectorAll('.stage-footer,.property-panel,.canvas-overlay-top,.canvas-overlay-bottom')]) {
+    for (const element of [stage, surface, ...workspace.querySelectorAll('.stage-footer,.property-panel,.canvas-overlay-top')]) {
       if (!observed.has(element)) { observed.add(element); resize.observe(element); }
     }
     const bounds = canvasOverlayBounds(stage), origin = surface.getBoundingClientRect();
     node.hidden = !bounds || bounds.right - bounds.left < 120;
+    const headerHeight = `${node.hidden ? 0 : overlayTop?.offsetHeight ?? 0}px`;
+    if (stage.style.getPropertyValue('--canvas-overlay-top-height') !== headerHeight) {
+      stage.style.setProperty('--canvas-overlay-top-height', headerHeight);
+    }
     if (!bounds) return;
     for (const [key, value] of Object.entries({left: bounds.left - origin.left, top: bounds.top - origin.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top})) {
       const next = `${value}px`;
@@ -56,6 +61,7 @@ export function canvasOverlay(node: HTMLElement) {
   layout();
   return {destroy() {
     cancelAnimationFrame(frame); resize.disconnect(); mutations.disconnect();
+    stage.style.removeProperty('--canvas-overlay-top-height');
     window.removeEventListener('resize', schedule);
     window.visualViewport?.removeEventListener('resize', schedule);
     window.visualViewport?.removeEventListener('scroll', schedule);
