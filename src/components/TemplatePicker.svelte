@@ -18,7 +18,7 @@
   import {countLabel} from '../core/ui-copy';
   import {loadFeature} from '../features';
   import {loadLibraryTypography} from '../core/font-loading';
-  import {Plus,ArrowLeft,ArrowRight,Check,Play,Square,ChevronDown} from '@lucide/svelte';
+  import {Plus,ArrowLeft,ArrowRight,Check,Play,ChevronDown} from '@lucide/svelte';
   import {uiDisclosure} from '../ui-motion';
   import {Button} from './ui';
   import SlideCanvas from './SlideCanvas.svelte';
@@ -43,6 +43,7 @@
   const availableFonts=$derived(localFontChoices(previews[0].deck).map(f=>f.family.toLowerCase()));
   const unavailable=$derived(chosenSystem?[...new Set(TEXT_ROLES.map(role=>chosenSystem.typography[role].fontFamily))].filter(family=>!availableFonts.includes(family.toLowerCase())&&!deck?.onlineFonts?.some(f=>sameFontFamily(f.family,family))):[]);
   let previewHeading=$state<HTMLHeadingElement>();
+  let story=$state<HTMLDivElement>();
   let galleryScroll=0;
   let active=$derived(previews.find(p=>p.collection.id===selected));
   $effect(() => {
@@ -105,7 +106,7 @@
     const card=document.getElementById(`template-${id}`),body=card?.closest('.modal-body');
     if(body)body.scrollTop=galleryScroll;card?.focus({preventScroll:true});
   }
-  async function stopMotion(){motion=false;await tick();document.getElementById('template-motion-toggle')?.focus({preventScroll:true});}
+  async function stopMotion(){motion=false;await tick();story?.querySelector<HTMLButtonElement>('[data-template-play]')?.focus({preventScroll:true});}
   function previewPage(index:number){
     page=index;
     const body=previewHeading?.closest('.modal-body');if(body)body.scrollTop=0;
@@ -123,12 +124,16 @@
       <Button variant="primary" busy={creating} onclick={()=>createDocument(active!.collection.id)}><Check size={16}/>Use template</Button>
     </div>
     <div class="template-detail-title"><h3 bind:this={previewHeading} tabindex="-1">{active.collection.name}<span>{active.collection.category}</span></h3><p>{active.collection.caption}</p><small>{countLabel(active.deck.slides.length,'slide')} · {active.deck.designSystem!.typography.title.fontFamily}{active.deck.designSystem!.typography.body.fontFamily!==active.deck.designSystem!.typography.title.fontFamily?` + ${active.deck.designSystem!.typography.body.fontFamily}`:''} · Customize after selection</small></div>
-    {#if motion}<TemplatePlayback deck={active.deck} bind:index={page} onstop={stopMotion}/>{:else}
-      <div class="template-preview template-story-preview" style:--preview-aspect={active.deck.width/active.deck.height} aria-label={`Preview: ${slideLabel(page)}`}><SlideCanvas deck={active.deck} slide={active.deck.slides[page]}/></div>
-    {/if}
-    <div class="template-page-bar">
-      {#if !motion}<div class="template-page-steps"><Button variant="quiet" kind="icon" disabled={page===0} aria-label="Previous preview slide" onclick={()=>page--}><ArrowLeft size={16}/></Button><span aria-live="polite">{String(page+1).padStart(2,'0')} / {String(active.deck.slides.length).padStart(2,'0')}</span><Button variant="quiet" kind="icon" disabled={page===active.deck.slides.length-1} aria-label="Next preview slide" onclick={()=>page++}><ArrowRight size={16}/></Button></div>{:else}<span></span>{/if}
-      <Button id="template-motion-toggle" variant="secondary" aria-pressed={motion} onclick={()=>motion?stopMotion():motion=true}>{#if motion}<Square size={14}/>Stop motion{:else}<Play size={14}/>Play motion{/if}</Button>
+    <div class="template-story" style:--preview-aspect={active.deck.width/active.deck.height} bind:this={story}>
+      {#if motion}
+        <TemplatePlayback deck={active.deck} bind:index={page} onstop={stopMotion}/>
+      {:else}
+        <div class="template-preview template-story-preview" aria-label={`Preview: ${slideLabel(page)}`}><SlideCanvas deck={active.deck} slide={active.deck.slides[page]}/></div>
+        <div class="template-page-bar">
+          <div class="template-page-steps"><Button variant="quiet" kind="icon" disabled={page===0} aria-label="Previous preview slide" onclick={()=>page--}><ArrowLeft size={16}/></Button><span aria-live="polite">{String(page+1).padStart(2,'0')} / {String(active.deck.slides.length).padStart(2,'0')}</span><Button variant="quiet" kind="icon" disabled={page===active.deck.slides.length-1} aria-label="Next preview slide" onclick={()=>page++}><ArrowRight size={16}/></Button></div>
+          <Button variant="secondary" data-template-play onclick={()=>motion=true}><Play size={14}/>Play motion</Button>
+        </div>
+      {/if}
     </div>
     <span id="template-pages-help" class="sr-only">Use Left and Right arrow keys to preview slides. Home and End go to the first and last slide.</span>
     <div class="template-pages" role="group" aria-label="Template slides" aria-describedby="template-pages-help" use:templatePreviewNavigation={{page,onselect:index=>page=index}}>{#each active.deck.slides as slide,i (slide.id)}<button class:chosen={page===i} aria-pressed={page===i} aria-label={`Preview slide ${String(i+1).padStart(2,'0')}`} data-preview-page={i} tabindex={page===i?0:-1} onclick={()=>previewPage(i)}><div class="template-page-image" aria-hidden="true"><SlideThumbnail deck={active.deck} {slide} active={page===i}/></div><span class="template-page-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span></button>{/each}</div>
@@ -184,7 +189,7 @@
   .template-collection:focus-visible,.template-pages button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .template-cover,.template-preview{overflow:hidden;border-radius:var(--r-control);border:1px solid var(--border-subtle);background:var(--surface-chrome)}
   .template-cover :global(.canvas-wrap),.template-preview :global(.canvas-wrap){width:100%}
-  .template-story-preview{width:100%;max-width:min(100%,max(320px,calc((100dvh - 520px) * var(--preview-aspect))));margin-inline:auto}
+  .template-story-preview,.template-story :global(.template-motion-preview){width:100%;max-width:min(100%,max(320px,calc((100dvh - 520px) * var(--preview-aspect))));margin-inline:auto}
   .template-collection-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-inline:4px}
   .template-collection-heading strong{font-size:var(--ui-body);font-weight:500;color:var(--text-primary)}
   .template-collection-heading span{font-size:var(--ui-label);color:var(--text-secondary)}
