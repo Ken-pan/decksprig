@@ -336,7 +336,7 @@ Use EmptyState for missing content, search misses and unmet setup prerequisites.
 
 Explain the state in a short heading and one sentence, then provide a supported next step. Clear or reset search for no matches, browse for empty favorites/recent lists, and settings for missing configuration. Keep data-loss errors distinct from empty results. Loading exposes busy status and one spinner. Status contains only the title and description; recovery buttons remain outside it. Preserve component-specific keyboard and focus-return behavior, touch targets, document provenance and storage contracts.
 
-Regional loading and failure views use FeedbackState over EmptyState densities. Inline action feedback uses Notice. Put live copy outside busy result containers; recovery actions stay outside live copy. Use one spinner per action and retain the action label. Set Notice indicator=false when its action button already shows progress. Failed module imports offer Refresh app because browsers may cache a failed module request. Preserve entered values after recoverable failures.
+Regional loading and failure views use FeedbackState over EmptyState densities. Inline action feedback uses Notice. Put live copy outside busy result containers; recovery actions stay outside live copy. Use one spinner per action and retain the action label. Set Notice indicator=false when its action button already shows progress. Failed module imports offer Refresh app because browsers may cache a failed module request. A render failure in a loaded optional view offers Try again within that view. Dialog recovery keeps the existing close action and focus return. Preserve entered values after recoverable failures.
 
 ## Numeric fields
 

@@ -1248,7 +1248,7 @@
     {:else if modal === 'library'}
       <AsyncFeature feature="document-library" props={{documents:library, currentId:editor.deck?.id, busy, onopen:(id:string) => void openDeck(id), onrename:beginRename, onduplicate:(id:string) => void duplicateDocument(id), onimport:() => modal = 'import', oncreate:() => modal = 'templates'}} />
     {:else if modal === 'templates'||modal==='layout'}
-      <AsyncFeature feature="templates" props={{mode:modal==='templates'?'document':'slide',deck:editor.deck,initialCollection:templateStart,oncreate:create,onlayout:addLayout,onlibrary:openLibrary}}/>
+      <AsyncFeature feature="templates" onclose={closeModal} props={{mode:modal==='templates'?'document':'slide',deck:editor.deck,initialCollection:templateStart,oncreate:create,onlayout:addLayout,onlibrary:openLibrary}}/>
     {:else if modal === 'import'}
       <AsyncFeature feature="import-options" props={{cloudTab,cloudUrl,cloudToken,busy,documentImportBusy,onTab:(value:string)=>{cloudTab=value;error='';},onUrl:(value:string)=>cloudUrl=value,onToken:(value:string)=>cloudToken=value,onChooseFile:()=>fileInput.click(),onImport:cloudImport}} />
     {:else if modal === 'export'}

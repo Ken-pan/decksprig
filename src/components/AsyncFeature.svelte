@@ -3,8 +3,7 @@
   import { loadFeature, type Feature, type FeatureProps } from '../features';
   import Dialog from './LazyDialog.svelte';
   import Button from './ui/Button.svelte';
-  import EmptyState from './ui/EmptyState.svelte';
-  import { CircleAlert } from '@lucide/svelte';
+  import FeedbackState from './FeedbackState.svelte';
   import InsertToolsFrame from './InsertToolsFrame.svelte';
   let { feature, props = {} as FeatureProps[T], onclose, modalTitle, focusOrigin:providedFocusOrigin }: {feature: T; props?: FeatureProps[T]; onclose?: () => void; modalTitle?: string;focusOrigin?:HTMLElement|null} = $props();
   // Retain the real invoker across the loading dialog and the loaded feature.
@@ -25,33 +24,43 @@
   const toolbarFeature = $derived(['text-formatting', 'element-formatting', 'selection-actions'].includes(feature));
   const toolbarName = $derived(feature === 'text-formatting' ? 'Text controls' : feature === 'element-formatting' ? 'Object controls' : 'Object actions');
   const request = $derived(loadFeature(feature));
+  const refresh = () => window.location.reload();
 </script>
 
-{#snippet status(state:'loading'|'error')}
+{#snippet status(state:'loading'|'error', retry?:()=>void)}
+  {@const recovery = retry ? 'Try again' : 'Refresh app'}
   {#if feature==='canvas-zoom'}
-    <Button variant="quiet" disabled={state==='loading'} aria-label={state==='loading'?'Loading zoom controls':'Refresh app to reload zoom controls'} onclick={()=>window.location.reload()}><span class="zoom-value">{state==='loading'?`${Math.round((props as FeatureProps['canvas-zoom']).scale*100)}%`:'Refresh app'}</span></Button>
+    <Button variant="quiet" disabled={state==='loading'} aria-label={state==='loading'?'Loading zoom controls':retry?'Try again to load zoom controls':'Refresh app to reload zoom controls'} onclick={retry??refresh}><span class="zoom-value">{state==='loading'?`${Math.round((props as FeatureProps['canvas-zoom']).scale*100)}%`:recovery}</span></Button>
   {:else if feature==='insert-tools'}
-    <InsertToolsFrame failed={state==='error'} compact={Boolean((props as FeatureProps['insert-tools']).compact)}/>
+    <InsertToolsFrame failed={state==='error'} {retry} compact={Boolean((props as FeatureProps['insert-tools']).compact)}/>
   {:else if toolbarFeature}
     <div class="feature-status feature-compact">
       <span role={state==='error'?'alert':'status'}>{#if state==='loading'}<span class="spinner" aria-hidden="true"></span>Loading controls…{:else}{toolbarName} could not load{/if}</span>
-      {#if state==='error'}<Button variant="secondary" size="sm" onclick={() => window.location.reload()}>Refresh app</Button>{/if}
+      {#if state==='error'}<Button variant="secondary" size="sm" onclick={retry??refresh}>{recovery}</Button>{/if}
     </div>
   {:else}
-    <EmptyState density={feature==='notifications'?'inline':'compact'} busy={state==='loading'} icon={state==='error'?CircleAlert:undefined} tone={state==='error'?'error':'neutral'} role={state==='error'?'alert':'status'} title={state==='loading'?`Opening ${featureName}…`:'This view could not load'} description={state==='error'?'Refresh the app to reload this view.':''}>
-      {#if state==='error'}<Button variant="secondary" onclick={()=>window.location.reload()}>Refresh app</Button>{#if onclose}<Button onclick={onclose}>Back to editor</Button>{/if}{/if}
-    </EmptyState>
+    <FeedbackState {state} density={feature==='notifications'?'inline':'compact'} title={state==='loading'?`Opening ${featureName}…`:'This view could not load'} description={state==='error'&&!retry?'Refresh the app to reload this view.':''}>
+      {#if state==='error'}<Button variant="secondary" onclick={retry??refresh}>{recovery}</Button>{#if onclose}<Button onclick={onclose}>Close view</Button>{/if}{/if}
+    </FeedbackState>
   {/if}
 {/snippet}
 
+{#snippet frame(state:'loading'|'error', retry?:()=>void)}
+  {#if modalTitle && onclose}<Dialog title={modalTitle} wide workspace={feature === 'layout' || feature === 'deck-styles'} {onclose}>{@render status(state,retry)}</Dialog>
+  {:else}{@render status(state,retry)}{/if}
+{/snippet}
+
 {#await request}
-  {#if modalTitle && onclose}<Dialog title={modalTitle} wide workspace={feature === 'layout' || feature === 'deck-styles'} {onclose}>{@render status('loading')}</Dialog>
-  {:else if !feature.startsWith('figma-sync')||(props as FeatureProps['figma-sync']).open}{@render status('loading')}{/if}
+  {#if !feature.startsWith('figma-sync')||(props as FeatureProps['figma-sync']).open}{@render frame('loading')}{/if}
 {:then View}
-  <View {...props} />
+  <svelte:boundary>
+    {#snippet failed(_error, reset)}
+      {@render frame('error',reset)}
+    {/snippet}
+    <View {...props} />
+  </svelte:boundary>
 {:catch}
-  {#if modalTitle && onclose}<Dialog title={modalTitle} wide workspace={feature === 'layout' || feature === 'deck-styles'} {onclose}>{@render status('error')}</Dialog>
-  {:else}{@render status('error')}{/if}
+  {@render frame('error')}
 {/await}
 
 <style>
