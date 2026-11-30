@@ -36,7 +36,15 @@
   let externalAnchor:DOMRect|undefined,externalOrigin:HTMLElement|undefined;
   export function openAt(rect:DOMRect){externalAnchor=rect;externalOrigin=document.activeElement instanceof HTMLElement?document.activeElement:undefined;popup?.showPopover();}
   function close(){popup?.hidePopover();restoreFocus(externalOrigin,trigger);externalAnchor=undefined;externalOrigin=undefined;}
-  function position(){if(popup?.matches(':popover-open')&&trigger)positionFloating(popup,externalOrigin?.isConnected?externalOrigin.getBoundingClientRect():externalAnchor??trigger.getBoundingClientRect(),{preferredHeight:popup.scrollHeight,minHeight:160});}
+  function position(){if(open&&popup&&trigger)positionFloating(popup,externalOrigin?.isConnected?externalOrigin.getBoundingClientRect():externalAnchor??trigger.getBoundingClientRect(),{preferredHeight:popup.scrollHeight,minHeight:160});}
+  function beforeToggle(event:ToggleEvent){
+    open=event.newState==='open';
+    if(!open||!popup)return;
+    const display=popup.style.display;
+    popup.style.display='flex';
+    position();
+    popup.style.display=display;
+  }
   async function toggled(event:ToggleEvent){open=event.newState==='open';if(open){error='';await tick();if(!popup?.matches(':popover-open'))return;position();(matchMedia('(pointer:coarse)').matches?popup:popup.querySelector<HTMLElement>('select,[role="radio"][tabindex="0"]')??popup)?.focus({preventScroll:true});}}
   onMount(()=>{let frame=0;const schedule=(event?:Event)=>{if(event?.target instanceof Node&&popup?.contains(event.target))return;cancelAnimationFrame(frame);frame=requestAnimationFrame(position);};const observer=new ResizeObserver(()=>schedule());if(popup)observer.observe(popup);window.addEventListener('resize',schedule);window.addEventListener('scroll',schedule,true);window.visualViewport?.addEventListener('resize',schedule);window.visualViewport?.addEventListener('scroll',schedule);return()=>{observer.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule,true);window.visualViewport?.removeEventListener('resize',schedule);window.visualViewport?.removeEventListener('scroll',schedule);};});
   function apply(direction:AlignmentDirection|'x'|'y',event:MouseEvent){if(!editor.deck||!editor.slide)return;error='';try{const ops=direction==='x'||direction==='y'?distributeElements(editor.operationDocument(),editor.slide.id,editor.selected,direction,editor.selectionScope):alignElements(editor.operationDocument(),editor.slide.id,editor.selected,direction,reference,editor.selectionScope);if(compact)close();void objectAction(()=>editor.commit(ops),event);}catch(e:any){error=e.message;}}
@@ -66,7 +74,7 @@
 {#if compact}
   <button bind:this={trigger} style:display={hiddenTrigger?'none':undefined} class="text-btn" aria-label="Object alignment and distribution" title="Align and distribute" aria-haspopup="dialog" aria-controls={id} aria-expanded={open} popovertarget={id} disabled={!units.length}><AlignHorizontalJustifyCenter size={16}/>Align</button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div bind:this={popup} {id} use:popoverFocus={{close:()=>popup?.hidePopover(), origin:()=>externalOrigin??trigger}} popover="auto" inert={!open} class="alignment-popover selection-tools-popover ui-property-surface canvas-controls-popover" role="dialog" tabindex="-1" aria-label="Object alignment and distribution" onbeforetoggle={event=>open=event.newState==='open'} ontoggle={toggled} onkeydown={key}>
+  <div bind:this={popup} {id} use:popoverFocus={{close:()=>popup?.hidePopover(), origin:()=>externalOrigin??trigger}} popover="auto" inert={!open} class="alignment-popover selection-tools-popover ui-property-surface canvas-controls-popover" role="dialog" tabindex="-1" aria-label="Object alignment and distribution" onbeforetoggle={beforeToggle} ontoggle={toggled} onkeydown={key}>
     <header><strong>Alignment</strong><button class="icon-btn" aria-label="Close alignment settings" onclick={close}><X size={16}/></button></header>
     <div class="selection-format-body">{@render content()}</div>
   </div>
@@ -78,7 +86,7 @@
   .alignment-help summary{padding-block:8px;cursor:pointer;font-size:var(--ui-meta);color:var(--text-secondary)}
   .distribution-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:4px;margin-top:6px}.distribution-buttons button{font-size:var(--ui-label);border:1px solid var(--border-default);padding:0 6px;min-height:32px}
   .alignment-note{margin-top:8px;color:var(--text-secondary);font-size:var(--ui-label);line-height:var(--ui-line-body)}
-  .alignment-popover{width:min(284px,calc(100vw - 24px))}
+  .alignment-popover{width:min(284px,calc(100vw - 24px));flex-direction:column;overflow:hidden}
   .alignment-popover .alignment-reference,.alignment-popover .alignment-note{margin:0}
   @media(max-width:760px),(pointer:coarse){.alignment-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}.alignment-buttons button,.distribution-buttons button,.alignment-options>summary{min-height:44px}}
 </style>

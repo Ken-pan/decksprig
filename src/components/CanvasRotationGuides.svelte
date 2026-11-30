@@ -11,13 +11,15 @@
   const name=$derived(reference?.name&&reference.name!=='Element'?reference.name:reference?elementLabel(reference):'');
   const detail=$derived(snap?.kind==='object'?`${gesture.single?'Match angle':`Match ${formatRotation(snap.angle)}`} · ${name}`:snap?.kind==='common'?'Common angle':snap?.kind==='step'?'15° steps':free?'Free rotation':'Rotate');
   let feedbackSize=$state({w:0,h:0});
-  const maxWidth=$derived(Math.min(220,page.width*scale-16)/scale);
+  const compact=$derived(page.width*scale<160||page.height*scale<90);
+  const pad=$derived(Math.min(8/scale,page.width/4,page.height/4));
+  const maxWidth=$derived(Math.min(220/scale,page.width-2*pad));
   function measure(node:HTMLElement){
     const update=()=>{feedbackSize={w:node.offsetWidth,h:node.offsetHeight};};
     const observer=new ResizeObserver(update);observer.observe(node);update();return{destroy:()=>observer.disconnect()};
   }
   const badge=$derived.by(()=>{
-    const b=moving??{x:gesture.center.x,y:gesture.center.y,w:0,h:0},w=feedbackSize.w||maxWidth,h=feedbackSize.h||44/scale,pad=8/scale,gap=14/scale;
+    const b=moving??{x:gesture.center.x,y:gesture.center.y,w:0,h:0},w=feedbackSize.w||maxWidth,h=feedbackSize.h||44/scale,gap=14/scale;
     const x=b.x+b.w/2-w/2,y=b.y+b.h/2-h/2;
     const candidates=[{x,y:b.y+b.h+gap},{x,y:b.y-h-gap},{x:b.x+b.w+gap,y},{x:b.x-w-gap,y}].map(p=>({x:Math.max(pad,Math.min(p.x,page.width-w-pad)),y:Math.max(pad,Math.min(p.y,page.height-h-pad))}));
     const overlap=(p:{x:number;y:number},box:Bounds)=>Math.max(0,Math.min(p.x+w,box.x+box.w)-Math.max(p.x,box.x))*Math.max(0,Math.min(p.y+h,box.y+box.h)-Math.max(p.y,box.y));
@@ -42,12 +44,19 @@
       <path d={movingAxis} fill="none" stroke="currentColor" stroke-width={1.5/scale}/>
     </svg>
   {/if}
-  <div class="rotation-feedback" class:snapped={Boolean(snap)} data-rotation-angle={gesture.single?formatRotation(gesture.members[0].rotation+gesture.angle):formatRotation(gesture.angle,true)} use:measure style:left="{badge.x}px" style:top="{badge.y}px" style:max-width="{maxWidth}px"><span class="angle-value">{value}</span><span class="angle-detail">{detail}</span></div>
+  <div class="rotation-feedback" class:compact class:snapped={Boolean(snap)} data-rotation-angle={gesture.single?formatRotation(gesture.members[0].rotation+gesture.angle):formatRotation(gesture.angle,true)} use:measure style:left="{badge.x}px" style:top="{badge.y}px" style:max-width="{maxWidth}px" style:max-height="{page.height-2*pad}px"><span class="angle-value">{value}</span>{#if !compact}<span class="angle-detail">{detail}</span>{/if}</div>
 </div>
 <style>
   .rotation-feedback-layer{position:absolute;inset:0;pointer-events:none;z-index:35;color:var(--canvas-snap)}
   svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
-  .rotation-feedback{position:absolute;max-width:calc(220*var(--u));padding:calc(4*var(--u)) calc(7*var(--u));border:var(--u) solid var(--border-default);border-radius:calc(4*var(--u));background:var(--surface-overlay);color:var(--text-primary);box-shadow:0 calc(2*var(--u)) calc(8*var(--u)) var(--border-subtle);font:calc(11*var(--u))/1.4 var(--font-ui);font-variant-numeric:tabular-nums}
+  .rotation-feedback{position:absolute;box-sizing:border-box;overflow:hidden;padding:calc(4*var(--u)) calc(7*var(--u));border:var(--u) solid var(--border-default);border-radius:calc(4*var(--u));background:var(--surface-overlay);color:var(--text-primary);box-shadow:0 calc(2*var(--u)) calc(8*var(--u)) var(--border-subtle);font:calc(11*var(--u))/1.4 var(--font-ui);font-variant-numeric:tabular-nums}
   .snapped{border-color:color-mix(in srgb,var(--canvas-snap) 45%,transparent)}
-  span{display:block}.angle-value{font-weight:600;white-space:nowrap}.angle-detail{color:var(--text-secondary);overflow-wrap:anywhere}
+  .compact{padding:calc(2*var(--u)) calc(5*var(--u))}
+  span{display:block}.angle-value{font-weight:600;white-space:nowrap}
+  .angle-detail{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;color:var(--text-secondary);overflow-wrap:anywhere}
+  @media(forced-colors:active){
+    svg{filter:drop-shadow(calc(.75*var(--u)) calc(.75*var(--u)) Canvas)}
+    .rotation-feedback{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}
+    .angle-detail{color:CanvasText}
+  }
 </style>

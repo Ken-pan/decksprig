@@ -8,7 +8,7 @@
   function patch(next:Partial<ElementShadow>){if(onpatch)onpatch(next);else onchange({...current,...next});}
 </script>
 <fieldset class="shape-effects" aria-label="Shape shadow" {disabled}>
-  <label class="ui-property-check"><input type="checkbox" aria-label="Shadow" checked={Boolean(value)} indeterminate={mixed} {disabled} onchange={event=>onchange(event.currentTarget.checked?{...current}:undefined)}/><span>Shadow</span></label>
+  <label class="ui-property-check"><input type="checkbox" aria-label="Shadow" checked={Boolean(value)&&!mixed} indeterminate={mixed} {disabled} onchange={event=>onchange(event.currentTarget.checked?{...current}:undefined)}/><span>Shadow</span></label>
   {#if value || mixed}
     <div class="shadow-settings">
       <PropertyRow label="Color"><ColorField label="Shadow color" value={current.color} mixed={mixedFields.color??mixed} allowClear={false} onchange={color=>patch(shadowColorPatch(color))}/></PropertyRow>

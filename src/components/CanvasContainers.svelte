@@ -28,12 +28,20 @@
     return {x,y:Math.max(0,Math.min(y,page.height-20/scale)),room:page.width-x,width:Math.min(240/scale,page.width)};
   }
   function enter(id:string){editor.enterGroup(id);void focusCanvasSelection();}
+  function groupKey(event:KeyboardEvent,id:string){
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.metaKey||event.ctrlKey||event.repeat)return;
+    if(event.key!==' '&&(event.key!=='Enter'||event.shiftKey))return;
+    event.preventDefault();
+    event.stopPropagation();
+    if(event.key==='Enter')enter(id);
+    else editor.chooseGroup(id,event.shiftKey||editor.additiveSelection);
+  }
 </script>
 {#if mode==='hit'}
   {#each regions as group(group.id)}
-    <div class="canvas-container-hit" class:is-movable={!group.locked} style:left="{group.x}px" style:top="{group.y}px" style:width="{group.w}px" style:height="{group.h}px" data-container-id={group.id} role="button" tabindex="-1" aria-label={`Select group: ${group.name}`} aria-pressed={selected.includes(group.id)}
+    <div class="canvas-container-hit" class:is-movable={!group.locked} style:left="{group.x}px" style:top="{group.y}px" style:width="{group.w}px" style:height="{group.h}px" data-container-id={group.id} role="button" tabindex={editor.selectedContainer===group.id?0:-1} aria-label={`Select group: ${group.name}`} aria-keyshortcuts="Space Enter" aria-pressed={selected.includes(group.id)}
       onpointerenter={event=>onhover?.(event,group.id)} onpointermove={event=>onhover?.(event,group.id)} onpointerleave={()=>onleave?.(group.id)} onpointerdown={event=>onstart?.(event,group.id)}
-      ondblclick={event=>{event.stopPropagation();enter(group.id);}} onkeydown={event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();enter(group.id);}}}></div>
+      ondblclick={event=>{event.stopPropagation();enter(group.id);}} onkeydown={event=>groupKey(event,group.id)}></div>
   {/each}
 {:else}
   {#each frames as box(box.id)}
@@ -45,6 +53,7 @@
 {/if}
 <style>
   .canvas-container-hit{position:absolute;cursor:default;touch-action:none;outline:none}
+  .canvas-container-hit:focus-visible{--group-focus-width:calc(2px / var(--canvas-scale));outline:var(--group-focus-width) solid var(--canvas-selection);outline-offset:calc(-1 * var(--group-focus-width))}
   .canvas-container-hit.is-movable{cursor:grab}
   .container-outline{position:absolute;border:solid var(--canvas-selection);pointer-events:none}
   .scope-outline{border-style:dashed;opacity:.7}

@@ -9,7 +9,7 @@
   import { X, ArrowLeft, ArrowRight, Check, LockKeyhole, AlertCircle, RefreshCw, LayoutTemplate, Maximize2, Minimize2, Plus, Minus } from '@lucide/svelte';
   import SlideCanvas from './SlideCanvas.svelte';
   import Dialog from './Dialog.svelte';
-  import { Button, DialogFooter , EmptyState} from './ui';
+  import { Button, DialogFooter, EmptyState, SegmentedControl } from './ui';
   import { editor } from '../core/editor.svelte';
   import type { SlideElement } from '../core/model';
   import { fontStack } from '../core/fonts';
@@ -43,9 +43,30 @@
   measure.aspect = e => imageAspects.get(e.src ?? '');
   measure.imageStatus = e => imageStates.get(e.src ?? '') ?? 'loading';
   let expanded = $state(false), previewZoom = $state(1);
-  function expandPreview() { inspectedImage = null; expanded = !expanded; previewZoom = expanded && window.innerWidth < 760 ? 2 : 1; }
-  async function inspectImage(image: SlideElement) { inspectedImage = image; expanded = true; previewZoom = 1; await tick(); dialog?.querySelector<HTMLButtonElement>('.return-layout')?.focus(); }
-  function returnToLayout() { inspectedImage = null; previewZoom = window.innerWidth < 760 ? 2 : 1; }
+  const comparison = [{value: 'before', label: 'Before'}, {value: 'after', label: 'After'}];
+  let layoutView = {expanded: false, zoom: 1, left: 0, top: 0};
+  function expandPreview() {
+    expanded = !expanded;
+    previewZoom = 1;
+    previewHost.scrollTo({top: 0, left: 0});
+  }
+  async function inspectImage(image: SlideElement) {
+    layoutView = {expanded, zoom: previewZoom, left: previewHost.scrollLeft, top: previewHost.scrollTop};
+    inspectedImage = image;
+    expanded = true;
+    previewZoom = 1;
+    await tick();
+    previewHost.scrollTo({top: 0, left: 0});
+    dialog?.querySelector<HTMLButtonElement>('.return-layout')?.focus({preventScroll: true});
+  }
+  async function returnToLayout() {
+    inspectedImage = null;
+    expanded = layoutView.expanded;
+    previewZoom = layoutView.zoom;
+    await tick();
+    previewHost.scrollTo({left: layoutView.left, top: layoutView.top});
+    dialog?.querySelector<HTMLElement>('.preview-image-picker, .preview-expand')?.focus();
+  }
   function inspectPointer(event: PointerEvent) { if (!(event.target instanceof HTMLImageElement)) return; const id = event.target.closest<HTMLElement>('[data-element-id]')?.dataset.elementId; const image = (before ? slide : candidate.slide).elements.find(e => e.id === id && e.type === 'image'); if (image) void inspectImage(image); }
   let slide = $derived(base.slides.find(s => s.id === slideId) ?? base.slides[0]);
   let info = $derived(analyzeLayout(base, slide));
@@ -55,6 +76,7 @@
   let currentId = $derived(chosen[slide.id] ?? candidates.find(c => c.recommended)?.id ?? info.recommended);
   let selectedCandidate = $derived(candidates.find(c => c.id === currentId) ?? review.rejected.find(c => c.id === currentId)!);
   let candidate: LayoutSuggestion = $derived(keepPage ? {...selectedCandidate, slide, operations: [], issues: [], moved: 0, fitted: 0} : selectedCandidate);
+  let previewImages = $derived((before ? slide : candidate.slide).elements.filter(e => e.type === 'image' && !e.hidden && e.opacity > 0 && e.src));
   let batch = $derived(scope === 'slide' ? [candidate] : plans.flatMap((plan, i) => retained[base.slides[i].id] ? [] : [plan.suggestions.find(c => c.id === chosen[base.slides[i].id]) ?? plan.rejected.find(c => c.id === chosen[base.slides[i].id]) ?? plan.suggestions.find(c => c.recommended)!]));
   let issues = $derived(batch.flatMap(c => c.issues));
   let changedPages = $derived(batch.filter(c => c.operations.length).length);
@@ -132,9 +154,9 @@
 </script>
 
 <Dialog title="Layout suggestions" subtitle="Runs locally · Preview before applying" class="auto-layout-dialog" workspace bind:element={dialog} descriptionId="layout-description" closeLabel="Close layout suggestions" {onclose}>
-  <div class="auto-layout-workspace">
+  <div class="auto-layout-workspace" class:preview-expanded={expanded}>
     <section class="layout-preview" class:expanded aria-label="Layout preview">
-      <div class="layout-preview-head"><span>{slideLabel(index)}</span>{#if inspectedImage}<button class="text-btn return-layout" onclick={returnToLayout}><ArrowLeft size={14} />Back to layout</button>{:else}<div class="seg" use:uiIndicator aria-label="Compare layouts"><button aria-pressed={before} onclick={() => before = true}>Before</button><button aria-pressed={!before} onclick={() => before = false}>After</button></div>{/if}</div>
+      <div class="layout-preview-head"><span>{slideLabel(index)}</span>{#if inspectedImage}<Button variant="secondary" class="return-layout" onclick={returnToLayout}><ArrowLeft size={14} />Back to layout</Button>{:else}<SegmentedControl class="seg-compact" label="Compare layouts" options={comparison} value={before ? 'before' : 'after'} onchange={value => before = value === 'before'} />{/if}</div>
       <!-- The scroll region is focusable for keyboard panning in expanded mode. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="layout-preview-canvas" bind:this={previewHost} role="region" aria-label="Scrollable preview" tabindex={expanded ? 0 : undefined}><!-- Pointer shortcut; the image picker is the keyboard equivalent. -->
@@ -143,13 +165,15 @@
       {#if expanded}<div class="preview-zoom-tools" aria-label="Preview zoom"><button class="icon-btn" aria-label="Zoom out layout preview" disabled={previewZoom <= 1} onclick={() => previewZoom = Math.max(1, previewZoom - .5)}><Minus size={15} /></button><span>{Math.round(previewZoom * 100)}%</span><button class="icon-btn" aria-label="Zoom in layout preview" disabled={previewZoom >= 4} onclick={() => previewZoom = Math.min(4, previewZoom + .5)}><Plus size={15} /></button></div>{/if}
       <div class="layout-preview-foot" class:batch-preview={scope === 'deck'}>
         <span>{inspectedImage ? 'Original size · Scroll to inspect details' : before ? 'Current editable version' : suggestionName(candidate)} <small>{base.width} × {base.height}</small></span>
-        {#if !inspectedImage && candidate.slide.elements.some(e => e.type === 'image' && !e.hidden)}<select class="preview-image-picker" value="" aria-label="View original image" onchange={(e) => { const image = candidate.slide.elements.find(image => image.id === e.currentTarget.value); if (image) void inspectImage(image); e.currentTarget.value = ''; }}><option value="" disabled>Image</option>{#each candidate.slide.elements.filter(e => e.type === 'image' && !e.hidden) as image}<option value={image.id}>{image.name}</option>{/each}</select>{/if}
-        <button class="text-btn preview-expand" onclick={expandPreview} title={expanded ? 'Collapse layout preview' : 'Expand layout preview'} aria-label={expanded ? 'Collapse layout preview' : 'Expand layout preview'}>{#if expanded}<Minimize2 size={14} />Collapse{:else}<Maximize2 size={14} />Expand{/if}</button>
-        {#if scope === 'deck'}<div class="layout-page-nav"><button class="icon-btn" onclick={() => go(-1)} disabled={index === 0} aria-label="Preview previous slide"><ArrowLeft size={15} /></button><span>{index + 1} / {base.slides.length}</span><button class="icon-btn" onclick={() => go(1)} disabled={index === base.slides.length - 1} aria-label="Preview next slide"><ArrowRight size={15} /></button></div>{:else}<span class="layout-local-label">Local layout</span>{/if}
+        {#if !inspectedImage}
+          {#if previewImages.length}<select class="preview-image-picker" value="" aria-label="View original image" onchange={(e) => { const image = previewImages.find(image => image.id === e.currentTarget.value); if (image) void inspectImage(image); e.currentTarget.value = ''; }}><option value="" disabled>Original image</option>{#each previewImages as image}<option value={image.id}>{image.name}</option>{/each}</select>{/if}
+          <button class="text-btn preview-expand" onclick={expandPreview} title={expanded ? 'Collapse layout preview' : 'Expand layout preview'} aria-label={expanded ? 'Collapse layout preview' : 'Expand layout preview'}>{#if expanded}<Minimize2 size={14} />Collapse{:else}<Maximize2 size={14} />Expand{/if}</button>
+          {#if scope === 'deck'}<div class="layout-page-nav"><button class="icon-btn" onclick={() => go(-1)} disabled={index === 0} aria-label="Preview previous slide"><ArrowLeft size={15} /></button><span>{index + 1} / {base.slides.length}</span><button class="icon-btn" onclick={() => go(1)} disabled={index === base.slides.length - 1} aria-label="Preview next slide"><ArrowRight size={15} /></button></div>{:else}<span class="layout-local-label">Local layout</span>{/if}
+        {/if}
       </div>
       {#if !expanded}<div class="layout-insight" role="status"><span>{keepPage ? 'Keep unchanged' : candidate.id === 'original' ? 'Current layout' : candidate.recommended ? 'Recommended composition' : 'Your selection'}</span><p>{feedback}</p></div>{/if}
     </section>
-    <section class="layout-controls" aria-label="Layout options">
+    <section class="layout-controls" aria-label="Layout options" hidden={expanded}>
       <div class="layout-controls-scroll">
         <div class="layout-section layout-scope"><h3>Apply to</h3><div class="seg" use:uiIndicator><button aria-pressed={scope === 'slide'} onclick={() => changeScope('slide')}>This slide</button><button aria-pressed={scope === 'deck'} onclick={() => changeScope('deck')}>All slides <small>{base.slides.length}</small></button></div><p id="layout-description">{scope === 'deck' ? 'Review each slide before applying.' : ''}</p></div>
         {#if scope === 'deck'}<div class="layout-page-control"><div><label><input type="checkbox" checked={!!localOptions} disabled={keepPage} onchange={(e) => setLocal(e.currentTarget.checked)} />Custom settings</label><button class="text-btn keep-page" aria-label={keepPage ? "Skipped slide: click to include in layout changes" : "Skip slide in document-wide layout changes"} title={keepPage ? "Include this slide in layout changes" : "Keep this slide unchanged when applying to all slides"} aria-pressed={keepPage} onclick={() => { retained = {...retained, [slideId]: !keepPage}; before = false; }}>{keepPage ? 'Skipped' : 'Skip slide'}</button></div><small>{keepPage ? 'This slide stays unchanged.' : localOptions ? 'Settings for this slide only' : 'Settings for all slides'}</small></div>{/if}
@@ -182,7 +206,7 @@
   
   
   .auto-layout-workspace{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 356px}.layout-preview{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface-sunken)}
-  .layout-preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:24px 24px;flex:none}.layout-preview-head>span{display:flex;align-items:center;gap:12px;font-size:var(--ui-meta);color:var(--text-tertiary);min-width:0}.layout-preview-head .seg{flex:none}
+  .layout-preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:24px 24px;flex:none}.layout-preview-head>span{display:flex;align-items:center;gap:12px;font-size:var(--ui-meta);color:var(--text-tertiary);min-width:0}.layout-preview-head :global(.seg){flex:none}
   .layout-preview-canvas{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 30px 16px}.layout-preview-page{width:100%;max-height:100%;box-shadow:var(--slide-shadow);transition:opacity 150ms var(--ease-out)}
   .layout-preview-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:16px 24px;font-size:var(--ui-label);color:var(--text-secondary);flex:none}.layout-preview-foot small{margin-left:8px;font-size:var(--ui-meta)}.layout-local-label{font-size:var(--ui-meta);color:var(--text-tertiary)}.layout-page-nav{display:flex;align-items:center;gap:8px;font-size:var(--ui-meta);font-variant-numeric:tabular-nums}
   .layout-controls{min-height:0;border-left:1px solid var(--border-default);display:flex;flex-direction:column}.layout-controls-scroll{overflow:auto;min-height:0;overscroll-behavior:contain;padding-bottom:16px;scrollbar-gutter:stable;}
@@ -192,16 +216,16 @@
   .layout-spacing button{flex:1;height:30px}.layout-toggle{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:var(--ui-label);cursor:pointer;padding-top:4px}.layout-toggle small{display:block;font-size:var(--ui-meta);line-height:var(--ui-line-body);margin-top:4px;color:var(--text-secondary)}.layout-toggle input{width:16px;height:16px;accent-color:var(--accent);flex:none;cursor:pointer}.layout-preservation{display:flex;gap:8px;padding:16px 20px 0;color:var(--text-secondary)}.layout-preservation :global(svg){flex:none;margin-top:2px}.layout-preservation p{font-size:var(--ui-meta);line-height:var(--ui-line-reading)}
   .layout-issues{display:flex;gap:8px;padding:16px 20px 0;color:var(--warning-text)}.layout-issues>:global(svg){flex:none;margin-top:2px}.layout-issues strong{display:block;font-size:var(--ui-meta);margin-bottom:6px}.layout-issues button{display:block;text-align:left;font-size:var(--ui-meta);line-height:var(--ui-line-reading);color:var(--text-secondary);padding:4px 0}.layout-issues button:hover{text-decoration:underline}.layout-stale{margin:16px 20px 0;padding:12px;color:var(--warning-text);background:var(--warning-soft);border:1px solid var(--warning-border);border-radius:var(--r-sm);font-size:var(--ui-label);line-height:var(--ui-line-reading)}.layout-stale button{margin-top:8px}.error{padding:0 20px}
   
-  .source-image-preview{display:block;max-width:none;height:auto}.preview-image-picker{width:80px;height:30px;padding:0 4px;font-size:var(--ui-meta);flex:none}.layout-preview.expanded{position:absolute;inset:0;z-index:4}.expanded .layout-preview-canvas{display:block;overflow:auto;touch-action:pan-x pan-y;padding:16px 24px}.expanded .layout-preview-page{margin:0 auto;max-height:none}.preview-zoom-tools{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;padding:4px;font-size:var(--ui-meta)}.preview-expand{font-size:var(--ui-meta);white-space:nowrap;margin-left:auto}.layout-local-label{display:none}
+  .source-image-preview{display:block;max-width:none;height:auto}.preview-image-picker{width:116px;max-width:100%;height:30px;padding:0 8px;font-size:var(--ui-meta);flex:none}.layout-preview.expanded{flex:1}.expanded .layout-preview-canvas{display:block;overflow:auto;touch-action:pan-x pan-y;padding:16px 24px}.expanded .layout-preview-page{margin:0 auto;max-height:none}.preview-zoom-tools{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;padding:4px;font-size:var(--ui-meta)}.preview-expand{font-size:var(--ui-meta);white-space:nowrap;margin-left:auto}.layout-local-label{display:none}
   .layout-insight{display:flex;align-items:center;gap:12px;padding:0 24px 24px;flex:none;color:var(--text-secondary);font-size:var(--ui-meta)}.layout-insight>span{white-space:nowrap;font-size:var(--ui-meta);color:var(--text-link)}.layout-insight p{line-height:var(--ui-line-body)}
   .layout-scope{padding:16px 20px}.layout-scope>h3,.layout-scope>p{display:none}
   .mobile-preview-hint{display:none}.layout-curation-note{font-size:var(--ui-meta);line-height:var(--ui-line-reading);color:var(--text-secondary);margin-top:4px}
   .layout-page-control{padding:0 20px 16px;border-bottom:1px solid var(--border-subtle)}.layout-page-control>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.layout-page-control label{display:flex;gap:8px;align-items:center;font-size:var(--ui-meta);min-height:36px}.layout-page-control input{width:15px;height:15px;accent-color:var(--accent)}.layout-page-control>small{display:block;font-size:var(--ui-meta);color:var(--text-tertiary);margin-top:6px}.keep-page{font-size:var(--ui-meta);white-space:nowrap;border:1px solid var(--border-default);border-radius:var(--r-control);padding:0 12px}.keep-page[aria-pressed=true]{border-color:var(--accent);color:var(--text-link);background:var(--fill-subtle)}
   .layout-style-section{margin:0;padding:20px;border:0;border-bottom:1px solid var(--border-subtle);min-width:0}.layout-style-section legend{float:left;width:100%;font-size:var(--ui-label);font-weight:var(--ui-weight-semibold);padding:0;margin:0 0 16px}.layout-style-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;clear:both}.layout-style-options>button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px 8px;border:1px solid var(--border-default);border-radius:var(--r-sm);text-align:left;transition:background 140ms,border-color 140ms}.layout-style-options>button:hover{background:var(--state-hover)}.layout-style-options>button.active{border-color:var(--accent);background:var(--fill-subtle)}.style-sample{font-family:Manrope,sans-serif;font-size:30px;font-weight:600;letter-spacing:-1px;line-height:1.2;color:var(--text-primary)}.style-sample.editorial{font-family:'Bodoni Moda',serif;font-weight:400}.style-sample.original{font-family:Inter,sans-serif;font-weight:400;color:var(--text-secondary)}.layout-style-options strong{font-size:var(--ui-meta);font-weight:var(--ui-weight-medium);white-space:nowrap}.layout-style-options small{font-size:var(--ui-meta);line-height:var(--ui-line-body);color:var(--text-tertiary)}
   .layout-tuning-shell{border-bottom:1px solid var(--border-subtle)}.layout-tuning-shell summary{padding:16px 20px;font-size:var(--ui-label);font-weight:var(--ui-weight-medium);cursor:pointer}.layout-tuning-shell summary small{float:right;color:var(--text-tertiary);font-weight:var(--ui-weight-normal);font-size:var(--ui-meta)}.layout-tuning{margin:0;border:0;padding-top:0;min-width:0}.option-label{font-size:var(--ui-meta);color:var(--text-secondary);margin-top:4px}.layout-emphasis button{flex:1;height:30px}.reset-page{align-self:flex-start;font-size:var(--ui-meta);color:var(--text-link);margin-top:6px}fieldset:disabled .layout-style-options,fieldset:disabled .seg{opacity:.5}
-  @media(max-width:760px){.layout-preview-foot small{display:none}.layout-preview.expanded{position:absolute;inset:0;border:0;z-index:5}.expanded .layout-preview-canvas{height:auto;flex:1;padding:12px}.preview-expand{font-size:var(--ui-meta);padding:0 6px}.preview-zoom-tools .icon-btn{min-width:40px;min-height:40px}}
+  @media(max-width:760px){.layout-preview-foot small{display:none}.layout-preview.expanded{border:0}.expanded .layout-preview-canvas{height:auto;flex:1;padding:12px}.preview-expand{font-size:var(--ui-meta);padding:0 6px}.preview-zoom-tools .icon-btn{min-width:40px;min-height:40px}}
   @keyframes layout-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-  @media(max-width:760px){.auto-layout-workspace{display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;}.layout-preview{flex:none;position:relative;border-bottom:1px solid var(--border-default)}.layout-preview-head{padding:12px 16px}.layout-preview-head>span{gap:8px}.layout-preview-head .seg button{font-size:var(--ui-meta);padding:0 8px;min-height:32px}.layout-preview-canvas{padding:2px 20px 8px}.layout-preview-page{max-width:420px}.layout-preview-foot{padding:8px 16px;font-size:var(--ui-meta)}.layout-local-label{display:none}.layout-preview-foot small{font-size:var(--ui-meta)}.layout-controls{border-left:0;flex:none}.layout-controls-scroll{overflow:visible}.layout-section{padding:16px}.layout-section-title{flex-direction:row;justify-content:space-between;align-items:center}.layout-suggestions{gap:16px 16px}.layout-suggestion strong{font-size:var(--ui-label)}.layout-suggestion>small{font-size:var(--ui-meta)}.layout-scope>.seg button,.layout-spacing button{min-height:36px}.layout-preservation,.layout-issues{padding-left:16px;padding-right:16px}.layout-toggle{min-height:44px}}
+  @media(max-width:760px){.auto-layout-workspace{display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;}.layout-preview{flex:none;position:relative;border-bottom:1px solid var(--border-default)}.layout-preview-head{padding:12px 16px}.layout-preview-head>span{gap:8px}.layout-preview-head :global(.seg button){font-size:var(--ui-meta);padding:0 8px;min-height:32px}.layout-preview-canvas{padding:2px 20px 8px}.layout-preview-page{max-width:420px}.layout-preview-foot{padding:8px 16px;font-size:var(--ui-meta)}.layout-local-label{display:none}.layout-preview-foot small{font-size:var(--ui-meta)}.layout-controls{border-left:0;flex:none}.layout-controls-scroll{overflow:visible}.layout-section{padding:16px}.layout-section-title{flex-direction:row;justify-content:space-between;align-items:center}.layout-suggestions{gap:16px 16px}.layout-suggestion strong{font-size:var(--ui-label)}.layout-suggestion>small{font-size:var(--ui-meta)}.layout-scope>.seg button,.layout-spacing button{min-height:36px}.layout-preservation,.layout-issues{padding-left:16px;padding-right:16px}.layout-toggle{min-height:44px}}
   @media(max-width:760px){.layout-preview-canvas{height:clamp(105px,26dvh,220px);flex:none}.layout-preview-page{width:100%}}
   @media(max-width:760px){.layout-preview-foot.batch-preview{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}.batch-preview>span:first-child{grid-column:1;grid-row:1}.batch-preview .layout-page-nav{grid-column:2;grid-row:1;justify-self:end}.batch-preview .preview-image-picker{grid-column:1;grid-row:2}.batch-preview .preview-expand{grid-column:2;grid-row:2;justify-self:end;margin-left:0}.batch-preview .layout-page-nav .icon-btn{width:30px}.batch-preview .preview-image-picker{height:34px}}
   @media(max-width:760px){.layout-scope{padding:12px 16px;gap:8px}.layout-scope>h3,.layout-scope>p{display:none}}
@@ -210,10 +234,13 @@
     .layout-preview-foot:not(.batch-preview){display:grid;grid-template-columns:minmax(0,1fr) auto}
     .layout-preview-foot:not(.batch-preview) .preview-expand{grid-column:2;grid-row:1;margin-left:0}
     .layout-preview-foot:not(.batch-preview) .preview-image-picker{grid-column:1;grid-row:2}
-    .layout-preview-head .seg button,.layout-scope>.seg button,.layout-spacing button,.layout-emphasis button,.keep-page,.layout-page-control label{min-height:44px}
+    .layout-preview-head :global(.seg button),.layout-scope>.seg button,.layout-spacing button,.layout-emphasis button,.keep-page,.layout-page-control label{min-height:44px}
     .preview-image-picker,.batch-preview .preview-image-picker,.preview-expand{min-height:44px}
     .layout-page-nav .icon-btn,.batch-preview .layout-page-nav .icon-btn,.preview-zoom-tools .icon-btn{min-height:44px;min-width:44px}
   }
+  .auto-layout-workspace.preview-expanded{display:flex;overflow:hidden}
+  .layout-controls[hidden]{display:none}
+  .layout-preview.expanded .layout-preview-foot{display:flex;flex-wrap:wrap}
   @media(prefers-reduced-motion:reduce){.layout-suggestion-image,.layout-preview-page,.layout-style-options>button{transition:none}}
   @media(max-width:760px){.layout-action-count,.desktop-preview-hint{display:none}.mobile-preview-hint{display:inline}}
 </style>
