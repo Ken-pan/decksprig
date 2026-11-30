@@ -4,6 +4,7 @@
   import type {SlideElement} from '../core/model';
   import {initialCropImage,panCropImage,resizeCropImage,resizeCropFrame,cropImagePatch,type CropBox} from '../core/image-crop';
   import {positionFloating} from '../ui-viewport';
+  import {editorToolbar} from '../editor-toolbar';
   import {Button} from './ui';
   import {Crop,Check,X} from '@lucide/svelte';
   let {element,slideId,scale}:{element:SlideElement;slideId:string;scale:number}=$props();
@@ -41,8 +42,11 @@
   }
   function key(event:KeyboardEvent){
     if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
-    const typing=(event.target as Element).closest('input,select,textarea');
+    const target = event.target as Element;
+    const typing = target.closest('input,select,textarea');
+    const inToolbar = toolbar?.contains(target);
     if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(true);return;}
+    if (inToolbar && ['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
     if(event.key==='Enter'&&!typing){event.preventDefault();event.stopImmediatePropagation();finish();return;}
     if(typing)return;
     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){
@@ -69,7 +73,7 @@
   {#each ['nw','ne','se','sw'] as h}<button type="button" class="image-scale-handle {h}" aria-label={`Resize original image ${h}`} data-image-scale={h} style:left={`${image.x+(h.includes('w')?0:image.w)+(h.includes('w')?-24:24)/scale}px`} style:top={`${image.y+(h.includes('n')?0:image.h)+(h.includes('n')?-24:24)/scale}px`} onpointerdown={ev=>begin(ev,`scale-${h}`)} onpointermove={move} onpointerup={end} onpointercancel={cancelPointer} onlostpointercapture={end}><span></span></button>{/each}
   {#each handles as h}<button type="button" class="canvas-crop-handle {h}" aria-label={`Crop edge ${h}`} data-crop-handle={h} style:left={`${frame.x+(h.includes('w')?0:h.includes('e')?frame.w:frame.w/2)}px`} style:top={`${frame.y+(h.includes('n')?0:h.includes('s')?frame.h:frame.h/2)}px`} onpointerdown={ev=>begin(ev,h)} onpointermove={move} onpointerup={end} onpointercancel={cancelPointer} onlostpointercapture={end}><span></span></button>{/each}
 </div>
-<div bind:this={toolbar} use:portal class="canvas-crop-toolbar" data-image-crop role="toolbar" aria-label="Image crop controls">
+<div bind:this={toolbar} use:portal use:editorToolbar class="canvas-crop-toolbar" data-image-crop role="toolbar" aria-label="Image crop controls">
   <div class="crop-toolbar-heading"><span><Crop size={16}/>Crop</span><div><Button variant="quiet" size="md" onclick={reset}>Reset</Button><Button aria-label="Cancel crop" variant="quiet" size="md" onclick={()=>finish(true)}><X size={16}/>Cancel</Button><Button aria-label="Done cropping" variant="quiet" size="md" disabled={!ready||Boolean(error)} onclick={()=>finish()}><Check size={16}/>Done</Button></div></div>
 
   {#if error}<p role="alert">{error}</p>{:else}<p>Drag the image and handles · Enter to finish · Esc to cancel</p>{/if}

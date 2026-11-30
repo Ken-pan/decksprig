@@ -183,7 +183,7 @@ input[type='color'] { height: 32px; border-radius: var(--r-field); }
 .divider { background: var(--border-subtle); }
 .seg { padding: 4px; gap: 4px; }
 .seg button { height: 30px; font-size: var(--ui-label); padding: 0 12px; }
-.seg button[aria-pressed='true'] { background: var(--control-selected-surface); color:var(--control-selected-text); }
+.seg button:is([aria-pressed='true'],[aria-checked='true']) { background: var(--control-selected-surface); color:var(--control-selected-text); }
 
 /* The workspace uses three planes: quiet chrome, a recessed desk, the page. */
 .brand-button { font-size: var(--ui-body); letter-spacing: -.02em; }

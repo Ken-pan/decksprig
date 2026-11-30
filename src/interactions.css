@@ -5,7 +5,7 @@
 .editor-app button:disabled{opacity:var(--state-disabled-opacity)}
 .object-properties{border:0;padding:0;margin:0;min-width:0}
 .locked-notice{margin:0;padding:12px 16px;border-bottom:1px solid var(--border-subtle);font-size:var(--ui-meta);color:var(--text-secondary);background:var(--fill-subtle)}
-.editor-app :is(.icon-btn.on,.text-btn.active,.seg button[aria-pressed=true]):not(:disabled):hover{background:var(--state-selected);color:var(--text-primary)}
+.editor-app :is(.icon-btn.on,.text-btn.active,.seg button:is([aria-pressed=true],[aria-checked=true])):not(:disabled):hover{background:var(--state-selected);color:var(--text-primary)}
 .editor-app .text-btn.primary:not(:disabled):active{background:var(--action-solid-bg-active)}
 .editor-app .text-btn.danger:not(:disabled):active{background:var(--action-danger-bg-active)}
 .editor-app :is(button,a):focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}

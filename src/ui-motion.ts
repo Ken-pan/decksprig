@@ -155,7 +155,7 @@ export function uiIndicator(node: HTMLElement) {
   const observed = new Set<Element>();
   const write = (name: string, value: string) => { if (node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value); };
   const update = () => {
-    const selected = node.querySelector<HTMLElement>('button.active,button[aria-pressed="true"],button[aria-selected="true"]');
+    const selected = node.querySelector<HTMLElement>('button.active,button[aria-pressed="true"],button[aria-checked="true"],button[aria-selected="true"]');
     if (!selected) { write('--ui-marker-opacity', '0'); return; }
     const x = selected.offsetLeft, y = selected.offsetTop, width = selected.offsetWidth, height = selected.offsetHeight;
     write('--ui-marker-x', `${x}px`); write('--ui-marker-y', `${y}px`);
@@ -169,7 +169,7 @@ export function uiIndicator(node: HTMLElement) {
     for (const button of buttons) if (!observed.has(button)) { resize.observe(button, {box: 'border-box'}); observed.add(button); }
   };
   const observer = new MutationObserver(() => { observeButtons(); schedule(); });
-  observer.observe(node, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-selected'] });
+  observer.observe(node, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-checked', 'aria-selected'] });
   resize.observe(node, {box: 'border-box'}); observeButtons();
   update();
   return { destroy() {
