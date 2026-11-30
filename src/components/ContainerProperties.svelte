@@ -2,6 +2,7 @@
   import AsyncFeature from './AsyncFeature.svelte';
   import {objectClipboardActions} from '../clipboard-actions';
   import {editor} from '../core/editor.svelte';
+  import {focusCanvasSelection} from '../editor-focus';
   import {createContainerTree,groupBox} from '../core/container-tree';
   import type {SlideGroup} from '../core/model';
   import {Button,ActionMenu} from './ui';
@@ -59,6 +60,12 @@
     editor.commit(ops);contentScale=100;
   }
   async function ungroup(){const children=tree?.childGroups.get(group!.id)??[],direct=tree?.directElements.get(group!.id)??[],revision=editor.deck!.revision;await editor.group(true);if(editor.deck!.revision!==revision&&children.length===1&&!direct.length)editor.chooseGroup(children[0].id);}
+  function toggleEditing(){
+    if(!group)return;
+    if(group.id===editor.editingGroup)editor.exitGroup();
+    else editor.enterGroup(group.id);
+    void focusCanvasSelection();
+  }
   function patch(value:Partial<SlideGroup>){if(group)editor.commit([{op:'set_group',slideId:editor.slide!.id,group:{...group,...value}}]);}
   function rename(event:Event){
     const input=event.currentTarget as HTMLInputElement,name=input.value.trim();
@@ -74,7 +81,7 @@
   {#if group.block}<Button variant="secondary" disabled={locked} onclick={()=>editingBlock=true}>Edit block</Button>{/if}
   {#if editingBlock&&group.block}<AsyncFeature feature="blocks" props={{targetGroupId:group.id,onclose:()=>editingBlock=false}} onclose={()=>editingBlock=false} modalTitle="Edit block"/>{/if}
   <div class="container-heading"><div class="container-identity"><div class="container-name">{#if layout}{@const LayoutIcon=layoutIcons[layout.direction]}<LayoutIcon size={16} aria-hidden="true"/>{:else}<Group size={16} aria-hidden="true"/>{/if}<input type="text" aria-label={layout?'Auto layout name':'Group name'} title={layout?.name??group.name} value={layout?.name??group.name} maxlength="200" disabled={locked} onchange={rename}/></div><p class="hint">{layout?'Auto layout':'Group'} · {count} {count===1?'object':'objects'}</p></div>
-    <div class="container-actions"><button type="button" class="icon-btn" aria-label={group.id===editor.editingGroup?'Done editing group':'Enter group'} onclick={()=>group!.id===editor.editingGroup?editor.exitGroup():editor.enterGroup()}>{#if group.id===editor.editingGroup}<Check size={16}/>{:else}<EnterGroupIcon size={16}/>{/if}</button><ActionMenu label="Group actions" iconOnly items={[
+    <div class="container-actions"><button type="button" class="icon-btn" aria-label={group.id===editor.editingGroup?'Done editing group':'Enter group'} onclick={toggleEditing}>{#if group.id===editor.editingGroup}<Check size={16}/>{:else}<EnterGroupIcon size={16}/>{/if}</button><ActionMenu label="Group actions" iconOnly items={[
       ...objectClipboardActions(),
       {label:'Wrap in group',icon:Group,disabled:locked,onselect:()=>editor.group(false,true)},
       ...groupExitActions(),

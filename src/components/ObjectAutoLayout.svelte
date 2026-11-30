@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {tick} from 'svelte';
+  import {restoreFocus} from '../ui-focus';
   import Notice from './ui/Notice.svelte';
   import {editor} from '../core/editor.svelte';
   import {selectedLayout,groupMembers} from '../core/object-layout';
@@ -85,9 +87,20 @@
 
   function padding(n:number,key:keyof GroupLayout['padding']) {if(layout)patch({padding:{...layout.padding,[key]:n}});}
   function axisPadding(value:number,horizontal:boolean){if(layout)patch({padding:{...layout.padding,...(horizontal?{left:value,right:value}:{top:value,bottom:value})}});}
-  function reorder(id:string,delta:number) {
-    if(!layout)return;const order=[...layout.order],i=order.indexOf(id),j=i+delta;
-    if(j<0||j>=order.length)return;if(j>=orderLimit)orderLimit+=20;[order[i],order[j]]=[order[j],order[i]];patch({order});
+  async function reorder(id:string,delta:number,event:MouseEvent&{currentTarget:HTMLButtonElement}){
+    if(!layout)return;
+    const order=[...layout.order],from=order.indexOf(id),to=from+delta;
+    if(from<0||to<0||to>=order.length)return;
+    const trigger=event.currentTarget,row=trigger.closest('li');
+    const keyboard=event.detail===0&&document.activeElement===trigger;
+    [order[from],order[to]]=[order[to],order[from]];
+    if(!patch({order}))return;
+    if(to>=orderLimit)orderLimit+=20;
+    if(!keyboard)return;
+    await tick();
+    if(document.activeElement!==document.body&&document.activeElement!==trigger)return;
+    restoreFocus(trigger,row?.querySelector<HTMLButtonElement>('[data-order-action]:enabled'),row?.querySelector<HTMLButtonElement>('.auto-layout-member'));
+    row?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
   function sort(axis:'x'|'y') {if(layout)patch({order:[...ordered].sort((a,b)=>a[axis]-b[axis]||(axis==='x'?a.y-b.y:a.x-b.x)).map(e=>e.id)});}
 </script>
@@ -166,7 +179,7 @@
       <div class="auto-layout-sort" role="group" aria-label="Sort objects"><button class="icon-btn small" aria-label="Sort left to right" disabled={locked} onclick={()=>sort('x')}><ArrowRight size={16}/></button><button class="icon-btn small" aria-label="Sort top to bottom" disabled={locked} onclick={()=>sort('y')}><ArrowDown size={16}/></button><button class="icon-btn small" aria-label="Reverse order" disabled={locked} onclick={()=>patch({order:[...layout!.order].reverse()})}>{#if layout.direction==='horizontal'}<ArrowRightLeft size={16}/>{:else}<ArrowDownUp size={16}/>{/if}</button></div>
       <ol class="auto-layout-order">{#each ordered.slice(0,orderLimit) as item,i(item.id)}<li>
         <span class="auto-layout-number" aria-hidden="true">{i+1}</span><button class="auto-layout-member" aria-label={`Select auto layout member: ${item.name}`} onclick={()=>slideGroups(editor.slide!).some(g=>g.id===item.id)?editor.chooseGroup(item.id):editor.choose(item.id,false,true)}>{item.name}{item.hidden?' · Hidden':''}</button>
-        <button class="icon-btn small" aria-label={`Move ${item.name} earlier`} data-tooltip="Move earlier" disabled={locked||i===0} onclick={()=>reorder(item.id,-1)}><ChevronUp size={16}/></button><button class="icon-btn small" aria-label={`Move ${item.name} later`} data-tooltip="Move later" disabled={locked||i===ordered.length-1} onclick={()=>reorder(item.id,1)}><ChevronDown size={16}/></button>
+        <button class="icon-btn small" aria-label={`Move ${item.name} earlier`} data-order-action data-tooltip="Move earlier" disabled={locked||i===0} onclick={event=>void reorder(item.id,-1,event)}><ChevronUp size={16}/></button><button class="icon-btn small" aria-label={`Move ${item.name} later`} data-order-action data-tooltip="Move later" disabled={locked||i===ordered.length-1} onclick={event=>void reorder(item.id,1,event)}><ChevronDown size={16}/></button>
       </li>{/each}</ol>{#if ordered.length>orderLimit}<Button variant="quiet" class="full" onclick={()=>orderLimit+=20}>Show more · {orderLimit} of {ordered.length}</Button>{/if}
     </details>
     <details class="auto-layout-details" bind:open={disclosures.help} use:uiDisclosure={next=>disclosures.help=next}><summary><span>Layout tips</span><ChevronDown size={14} aria-hidden="true"/></summary><p class="hint">Resize the frame to keep fixed objects at their size. Fill and wrapping follow the frame. Entering a size switches that axis to Fixed.</p></details>
@@ -197,6 +210,7 @@
   .auto-layout-details{border-top:1px solid var(--border-subtle);padding-top:4px}.auto-layout-details summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;list-style:none;font-size:var(--ui-label);color:var(--text-secondary);border-radius:var(--r-sm)}.auto-layout-details summary::-webkit-details-marker{display:none}.auto-layout-details summary>span{flex:1;min-width:0}.auto-layout-details summary small{font-size:var(--ui-meta);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.auto-layout-details summary :global(svg){flex:none}.auto-layout-details[open]>summary :global(svg){rotate:180deg}.auto-layout-details summary:focus-visible{outline:2px solid var(--accent-line);outline-offset:0}.auto-layout-details .field-grid{margin-top:8px}
   .auto-layout-sort{display:flex;gap:4px;margin:8px 0}.auto-layout-sort button{flex:1}
   .auto-layout-order{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.auto-layout-order li{display:flex;align-items:center;gap:4px;min-width:0;border-radius:var(--r-sm)}.auto-layout-order li:hover{background:var(--state-hover)}.auto-layout-number{flex:none;min-width:16px;text-align:center;color:var(--text-secondary);font-size:var(--ui-meta)}
+  .auto-layout-order li :global(button:focus-visible){outline-offset:-2px}
   .auto-layout-member{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;padding:8px 4px;font-size:var(--ui-label);border:0}.auto-layout-order .icon-btn{flex:none}
   @media(hover:hover) and (pointer:fine){.layout-wrap:hover:not(:disabled){background:var(--state-hover)}.layout-wrap[aria-pressed='true']:hover:not(:disabled){background:var(--state-selected-hover)}}
   @media(max-width:760px),(pointer:coarse){.auto-layout-heading .icon-btn{min-width:44px;min-height:44px}.layout-control-row{grid-template-columns:minmax(0,1fr);gap:4px}.layout-wrap{min-width:44px;min-height:44px;flex-direction:column;gap:2px;padding:4px}.layout-wrap>span{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;font-size:var(--ui-meta)}.auto-layout-size :global(.property-choice button){min-width:44px}.auto-layout-order .icon-btn{width:44px;height:44px}.auto-layout-member,.auto-layout-details summary,.layout-padding-heading>button{min-height:44px}.layout-padding-heading>button{width:44px}}
