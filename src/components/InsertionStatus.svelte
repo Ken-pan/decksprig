@@ -49,8 +49,12 @@
   .insertion-status :global(button){min-height:44px}
   @container (max-width:560px){
     .insertion-status{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
-    .insertion-context{grid-column:1/-1}
-    .insertion-adjustment{text-align:start}
+    .insertion-context{grid-area:1/1}
+    .insertion-status :global(button){grid-area:1/2;justify-self:end}
+    .insertion-readout{grid-area:2/1}
+    .insertion-adjustment{grid-area:2/2}
+    .insertion-guidance{display:contents}
+    .insertion-guidance>span{grid-area:3/1/3/-1}
   }
   @media (forced-colors:active){
     .insertion-status{border-color:CanvasText}
