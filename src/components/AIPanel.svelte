@@ -16,7 +16,7 @@
   import {proposalReviewRange,proposalReviewChanges} from '../core/proposal-review';
   import ProposalChange from './ProposalChange.svelte';
   import type { AISettings } from '../../server/ai';
-  let {workflow,onworkflow,onrunworkflow,ondismissworkflow,settings, sessionVersion=0,onsettings, onpreview, preview = false, serverConfigured=false,active=true}: {workflow?:WorkflowRequest|null;onworkflow?:(outcome:WorkflowOutcome)=>void;onrunworkflow?:()=>void;ondismissworkflow?:()=>void;settings: AISettings;sessionVersion?:number;serverConfigured?:boolean;active?:boolean; onsettings: () => void; onpreview: () => void; preview?: boolean} = $props();
+  let {workflow,workflowBusy,onworkflow,onrunworkflow,ondismissworkflow,settings, sessionVersion=0,onsettings, onpreview, preview = false, serverConfigured=false,active=true}: {workflow?:WorkflowRequest|null;workflowBusy?:'run'|'dismiss';onworkflow?:(outcome:WorkflowOutcome)=>void;onrunworkflow?:()=>void;ondismissworkflow?:()=>Promise<void>|void;settings: AISettings;sessionVersion?:number;serverConfigured?:boolean;active?:boolean; onsettings: () => void; onpreview: () => void; preview?: boolean} = $props();
   let modelReady=$derived(Boolean(settings.model.trim())&&(settings.provider==='compatible'||Boolean(settings.apiKey?.trim())||serverConfigured));
   let root=$state<HTMLDivElement>();
   let prompt = $state(''); let scope = $state('slide'); let busy = $state(false); let error = $state('');
@@ -30,6 +30,17 @@
   $effect(()=>{const id=editor.deck?.id??'',version=sessionVersion;untrack(()=>{if(id===documentId&&version===loadedVersion)return;loadedVersion=version;if(controller)cancel();const draft=readAISession(id);prompt=draft.prompt;scope=draft.scope;history=draft.history;submittedPrompt='';status='';error='';information=undefined;documentId=id;});});
   $effect(()=>{const id=editor.deck?.id??'';if(id&&id===documentId)saveAISession(id,{prompt,scope,history});});
   function remember(summary:string,result:AIHistory[number]['status']){history=appendAIHistory(history,submittedPrompt||prompt||summary,summary,result,editor.deck?.revision??0);}
+  let workflowError=$state('');
+  $effect(()=>{workflow?.id;workflowError='';});
+  async function dismissReview(){
+    const origin=document.activeElement,id=workflow?.id;
+    workflowError='';
+    try{
+      await ondismissworkflow?.();
+      await tick();
+      if(origin&&!origin.isConnected&&document.activeElement===document.body)requestInput?.focus({preventScroll:true});
+    }catch(failure){if(workflow?.id===id)workflowError=(failure as Error).message;}
+  }
   let requestInput = $state<HTMLTextAreaElement>();
   let context = $derived(scope === 'selection' ? countLabel(selection.length, 'editable object') : scope === 'deck' ? countLabel(editor.deck?.slides.length ?? 0, 'slide') : slideLabel(editor.deck?.slides.findIndex(s=>s.id===editor.slide?.id)??0));
   const suggestions: {label:string;prompt:string;scope?:string}[] = [
@@ -99,7 +110,7 @@
 </script>
 <div bind:this={root} class="ai-panel" data-review={Boolean(editor.pending)}>
   {#if information}<section class="ai-information" aria-label="AI response"><p>{information.message}</p>{#if information.receipt?.result}<Notice tone="info" title={information.receipt.status==='completed'?'Completed action':'Action status'} message={information.receipt.result.message}/>{/if}<Button onclick={()=>information=undefined}>Done</Button></section>
-  {:else if workflow}<WorkflowReview request={workflow} onrun={()=>onrunworkflow?.()} ondismiss={()=>ondismissworkflow?.()}/>
+  {:else if workflow}<WorkflowReview request={workflow} busy={workflowBusy} error={workflowError} onrun={()=>{workflowError='';onrunworkflow?.();}} ondismiss={dismissReview}/>
   {:else if editor.pending}
     <!-- Scrollable proposal text needs a keyboard stop before the fixed actions. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

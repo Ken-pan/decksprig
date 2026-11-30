@@ -389,6 +389,17 @@ Keep the current Google export action focusable while it works. Connection
 lookup has a distinct recovery action. Move focus to the resulting link when
 the action that had focus leaves the dialog.
 
+## Notifications and workflow review
+
+Open Recent notifications without repeating the active toast. Clearing
+history moves focus to the empty state. A short dialog may defer a
+toast until there is room for the editing controls and the message.
+
+Treat claiming, running and dismissing as pending actions. Keep the
+active button focusable while preventing duplicate activation. Show
+dismissal errors in the review. On completion, return focus to the
+result link or Done, then to the request field when the review closes.
+
 ## Numeric fields
 
 Use `NumberField` for numeric properties and drafts, including compact chart
