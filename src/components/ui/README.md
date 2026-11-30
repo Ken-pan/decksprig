@@ -378,6 +378,17 @@ Keep export status and Cancel in the dialog footer, outside the scrolling format
 list. Cancel returns focus to the active format or to More options when that
 format is hidden.
 
+## Publication and cloud delivery
+
+An HTML preview or download stays available when hosting package preparation
+fails. Offer an explicit preparation retry. If a publication may already have
+been submitted, use a read-only status check before offering another publish.
+Embedded presentation previews leave focus with the parent dialog.
+
+Keep the current Google export action focusable while it works. Connection
+lookup has a distinct recovery action. Move focus to the resulting link when
+the action that had focus leaves the dialog.
+
 ## Numeric fields
 
 Use `NumberField` for numeric properties and drafts, including compact chart

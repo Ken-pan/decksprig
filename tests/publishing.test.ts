@@ -32,3 +32,26 @@ test('provider processing is never labeled published before ready and token erro
  try{await assert.rejects(()=>publisher.connect('fixture-secret'),e=>e instanceof Error&&!e.message.includes('fixture-secret'));const draft=await publisher.prepare(deck.id,0,html);const processing=await publisher.publish(draft.id,{deckId:deck.id,revision:0,sha256:draft.sha256});assert.equal(processing.state,'processing');assert.equal(processing.url,undefined);ready=true;assert.equal((await publisher.status(draft.id)).state,'published');
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('a failed status lookup leaves an accepted upload available for status recovery',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'deck-publish-status-'));
+  const deck=newDeck('Status recovery',[blankSlide()]);
+  let uploads=0,checks=0;
+  const publisher=new NetlifyPublisher(root,async(url)=>{
+    const path=new URL(String(url)).pathname;
+    if(path==='/api/v1/sites')return Response.json({id:'site'});
+    if(path.endsWith('/sites/site/deploys')){uploads++;return Response.json({id:'deploy'});}
+    if(++checks===1)return new Response(null,{status:503});
+    return Response.json({state:'ready',ssl_url:'https://fixture.netlify.app'});
+  },async()=>deck,()=> 'server-key');
+  try{
+    const draft=await publisher.prepare(deck.id,0,html);
+    const confirmation={deckId:deck.id,revision:0,sha256:draft.sha256};
+    await assert.rejects(()=>publisher.publish(draft.id,confirmation),/503/);
+    const accepted=await publisher.read(draft.id);
+    assert.equal(accepted.state,'processing');
+    assert.equal(accepted.deployId,'deploy');
+    assert.equal((await publisher.publish(draft.id,confirmation)).state,'published');
+    assert.equal(uploads,1);
+  }finally{await rm(root,{recursive:true,force:true});}
+});

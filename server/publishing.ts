@@ -31,8 +31,10 @@ export class NetlifyPublisher {
     if(!draft.siteId){draft=await this.write({...draft,state:'creating'});const site=await this.api('/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({force_ssl:true})});if(typeof site.id!=='string')throw new Error('Netlify did not return a site ID.');draft=await this.write({...draft,siteId:site.id,state:'prepared'});}
     const zip=new JSZip();zip.file('index.html',html);zip.file('_headers','/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n');
     const body=await zip.generateAsync({type:'uint8array',compression:'DEFLATE'});draft=await this.write({...draft,state:'uploading'});
-    const deploy=await this.api(`/sites/${encodeURIComponent(draft.siteId!)}/deploys`,{method:'POST',headers:{'Content-Type':'application/zip'},body:body as BodyInit});if(typeof deploy.id!=='string')throw new Error('Netlify did not return a deployment ID.');draft=await this.write({...draft,deployId:deploy.id,state:'processing'});return this.status(value);
+    const deploy=await this.api(`/sites/${encodeURIComponent(draft.siteId!)}/deploys`,{method:'POST',headers:{'Content-Type':'application/zip'},body:body as BodyInit});if(typeof deploy.id!=='string')throw new Error('Netlify did not return a deployment ID.');draft=await this.write({...draft,deployId:deploy.id,state:'processing'});
   }catch(error){const uncertain=['creating','uploading'].includes(draft.state)&&!(error as any).definite;await this.write({...draft,state:uncertain?'unknown':'failed',error:uncertain?'The publication result is unknown. Check Netlify before retrying.':(error as Error).message});throw error;}
+  // A status read can fail after the upload has succeeded and been recorded.
+  return this.status(value);
   })();this.runs.set(value,run);try{return await run;}finally{this.runs.delete(value);}
  }
 }
