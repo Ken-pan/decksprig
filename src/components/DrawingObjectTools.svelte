@@ -59,8 +59,11 @@
   .stroke-colors button span {width: 20px; height: 20px; background: var(--swatch); border: 1px solid var(--border-default); border-radius: 50%;}
   .stroke-colors button[aria-pressed="true"] {background: var(--state-selected);}
   .stroke-colors button :global(svg) {position: absolute; background: var(--surface-overlay); color: var(--text-primary); border-radius: 50%;}
-  .opacity-choices {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;}
+  .opacity-choices {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.25rem), 1fr)); gap: 4px;}
   .opacity-choices :global(button) {padding-inline: 4px; font-size: var(--ui-meta);}
+  @media (forced-colors: active) {
+    .stroke-swatch, .stroke-colors button span {forced-color-adjust: none; border-color: CanvasText;}
+  }
   @media (max-width: 760px), (pointer: coarse) {
     .stroke-colors {grid-template-columns: repeat(4, minmax(44px, 1fr));}
     .stroke-colors button {min-height: 44px;}

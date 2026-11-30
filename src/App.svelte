@@ -1,6 +1,6 @@
 <script lang="ts">
   import {abortable} from './core/async-abort';
-  import {isGraphicBackground,isThemedIllustration} from './core/resource-purpose';
+  import {isThemedIllustration} from './core/resource-purpose';
   import {slideLabel} from './core/slide-label';
   import {presentationStartIndex, visibleDeliveryDeck} from './core/slide-visibility';
   import type {TextRole} from './core/design-system-schema';
@@ -16,7 +16,7 @@
   import { canvasTouch } from './canvas-touch';
   import type {TextFormatState,TextFormatPatch,TextRange} from './core/text-range-format';
   import type { DeckBlock, BlockId } from './core/deck-blocks';
-  import { insertedElement, insertLabels, insertionSizeLabel, placementHistoryMatch, type CanvasTool, type InsertTool, type PrimitiveInsertTool, type InsertGeometry } from './core/insertion';
+  import { insertedElement, placementHistoryMatch, type CanvasTool, type InsertTool, type PrimitiveInsertTool, type InsertGeometry } from './core/insertion';
   import {availableFocus,restoreFocus} from './ui-focus';
   import { focusCanvasSelection, focusSlideSelection, containerAction, objectAction } from './editor-focus';
   import {editorCommands} from './core/clipboard-queue';
@@ -38,12 +38,13 @@
   import { ArrowLeft, ArrowRight, ChevronDown, Plus, MousePointer2, Play, Upload, Download, Type, Image, Square, Shapes, Circle, Minus, Table2, ChartColumn, Settings2, PanelRight, Sparkles, LayoutTemplate, FileText, Search, Copy, Trash2, Maximize2, Minimize2, Scan, X, Check, AlertCircle, MoveUp, MoveDown, Layers, BookOpen, Monitor, Sun, Moon, Link2, Info, Ellipsis, History, AppWindow, SquareDashedMousePointer, ExternalLink, Eye, EyeOff } from '@lucide/svelte';
   let SlideRail=$state<typeof import('./SlideRail.svelte')['default']>();
   let SlideCanvas=$state<typeof import('./components/SlideCanvas.svelte')['default']>();
+  let InsertionStatus=$state<typeof import('./components/SlideCanvas.svelte')['InsertionStatus']>();
   let loadingCanvas = false, loadingRail = false;
   const editorViewFailed = () => editor.notify('The workspace could not load. Refresh the app to retry.', 'error');
   function loadEditorViews() {
     if (!loadingCanvas && !SlideCanvas) {
       loadingCanvas = true;
-      void import('./components/SlideCanvas.svelte').then(module => { SlideCanvas = module.default; }).catch(editorViewFailed).finally(() => { loadingCanvas = false; });
+      void import('./components/SlideCanvas.svelte').then(module => { SlideCanvas = module.default; InsertionStatus = module.InsertionStatus; }).catch(editorViewFailed).finally(() => { loadingCanvas = false; });
     }
     if (!loadingRail && !SlideRail) {
       loadingRail = true;
@@ -280,7 +281,7 @@
   let returnToResources = false, returnToResourceDialog = false, imageRequest = 0;
   let mediaPlacement: typeof import('./core/media-placement') | undefined;
   let insertImage = $derived(insertTool === 'image' ? imageQueue[0]?.image ?? null : null);
-  let insertSize = $derived(insertTool && insertTool !== 'draw' && editor.deck ? insertionSizeLabel(insertTool, editor.deck, insertBlock ?? insertImage ?? undefined) : '');
+  let insertReadout=$state(''), insertAdjusted=$state(false);
   let insertOrigin: {deckId:string;slideId:string;revision:number}|undefined;
   let fileInput: HTMLInputElement, imageInput: HTMLInputElement, sourceInput: HTMLInputElement;
   let renameTarget = $state<{id:string;title:string}|null>(null);
@@ -603,7 +604,7 @@
     if (editor.deck.width !== 1440 || editor.deck.height !== 810){const captured=editor.deck;const {scaleTemplateSlide}=await import('./core/template-scaling');if(editor.deck!==captured||modal!=='layout'){editor.notify('The document has changed. Choose the slide again.', 'warning');return;}slides=slides.map(s=>scaleTemplateSlide(s,captured.width,captured.height));}
     editor.commit(slides.map((s,i)=>({op:'add_slide' as const,slide:s,afterId:i?slides[i-1].id:afterId,templateCollection}))); editor.chooseSlide(slides[0].id); layoutTarget=undefined;modal = '';
   }
-  function cancelInsertion() { insertTool = null; insertBlock = null; imageQueue = []; imagePlacements = []; returnToResources = false; returnToResourceDialog = false; imageRequest++; }
+  function cancelInsertion() { insertTool = null; insertReadout=''; insertAdjusted=false; insertBlock = null; imageQueue = []; imagePlacements = []; returnToResources = false; returnToResourceDialog = false; imageRequest++; }
   function continueImagePlacement() {
     if (imageQueue.length) { insertOrigin = {deckId:editor.deck!.id,slideId:editor.slide!.id,revision:editor.deck!.revision}; void tick().then(() => stage?.focus({preventScroll:true})); }
     else { const reopen=returnToResources, expanded=returnToResourceDialog; cancelInsertion(); if(reopen) { if(expanded)modal='resources';else openResources(undefined,resourceInitialKind); } else void focusCanvasSelection(); }
@@ -1151,7 +1152,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div id="workspace-canvas" class="canvas-stage" data-clipboard-blocked={Boolean(proposalDeck||presenting||modal)} use:canvasViewport={{scale:currentScale,fit:zoomMode==='fit',key:editor.deck?.id??'',slideKey:editor.activeId,pageBlocked:Boolean(!editor.deck||editor.editingId||insertingText||insertTool||proposalDeck||presenting||modal),page:nextSlide,zoom:setZoom,cancel:()=>canvasHandle?.cancelPointer()}} use:canvasTouch={{scale:()=>currentScale,zoom:setZoom,cancel:()=>canvasHandle?.cancelPointer(),key:`${editor.deck?.id}:${editor.slide?.id}:${editor.sourceMode}:${Boolean(proposalDeck)}`,editing:Boolean(editor.editingId||insertingText)}} class:manual-zoom={zoomMode==='scale'} class:is-file-drop={fileDropActive} bind:this={stage} tabindex="0" onpointerdown={e => { if (e.target === e.currentTarget) { if(!insertTool&&!editor.sourceMode&&!proposalDeck&&canvasHandle)canvasHandle.beginMarquee(e);else if(!insertTool&&!proposalDeck)editor.selected=[];editor.hovered='';e.currentTarget.focus({preventScroll:true}); } }} ondragenter={enterFileDrop} ondragleave={leaveFileDrop} ondragover={canvasDragOver} ondrop={(e) => { e.preventDefault(); fileDropActive=false;fileDragDepth=0; if (proposalDeck || !e.dataTransfer?.files.length) return; insertTool=null; if (e.dataTransfer.files.length) { const f = e.dataTransfer.files[0]; f.type.startsWith('image/') ? void imageFiles(Array.from(e.dataTransfer.files)) : void imported(e.dataTransfer.files); } }} role="region" aria-label="Slide canvas" aria-describedby="canvas-keyboard-help">
           {#if editor.deck && editor.slide}
-            <div class="stage-canvas" use:uiChange={`${editor.deck.id}:${editor.slide.id}:${editor.sourceMode}:${Boolean(proposalDeck)}`} style:width="{stageWidth}px" style:background-color={displayedSlide?.background==='transparent'?'#000':undefined} data-shadow-owner="slide-canvas">{#if SlideCanvas}<SlideCanvas bind:this={canvasHandle} deck={editor.deck} slide={displayedSlide!} layoutWidth={stageWidth} interactive={!editor.sourceMode && !proposalDeck && !resourcePreviewSlide} original={editor.sourceMode && !proposalDeck} {insertTool} {insertImage} {insertBlock} onplace={placeElement} oninsertcancel={cancelInsertion} oncellselection={active=>canvasCellsSelected=active} ontextdraft={active => {insertingText=active; if(active)insertTool=null;}} onprototype={openPrototype} />{:else}<div role="status">Loading canvas…</div>{/if}</div>
+            <div class="stage-canvas" use:uiChange={`${editor.deck.id}:${editor.slide.id}:${editor.sourceMode}:${Boolean(proposalDeck)}`} style:width="{stageWidth}px" style:background-color={displayedSlide?.background==='transparent'?'#000':undefined} data-shadow-owner="slide-canvas">{#if SlideCanvas}<SlideCanvas bind:this={canvasHandle} deck={editor.deck} slide={displayedSlide!} layoutWidth={stageWidth} interactive={!editor.sourceMode && !proposalDeck && !resourcePreviewSlide} original={editor.sourceMode && !proposalDeck} {insertTool} {insertImage} {insertBlock} onplace={placeElement} oninsertcancel={cancelInsertion} oninsertpreview={(size,adjusted)=>{insertReadout=size;insertAdjusted=adjusted;}} oncellselection={active=>canvasCellsSelected=active} ontextdraft={active => {insertingText=active; if(active)insertTool=null;}} onprototype={openPrototype} />{:else}<div role="status">Loading canvas…</div>{/if}</div>
           {:else if initializing}
             <EmptyState busy title="Opening workspace…" description="Preparing the editor and your document." />
           {:else if workspaceError}
@@ -1187,11 +1188,11 @@
           {#if editor.editingGroup&&!editor.sourceMode&&!proposalDeck&&!insertTool}<div class="canvas-group-navigation"><AsyncFeature feature="group-navigation" props={{}}/></div>{/if}
           {#if fileDropActive}<div class="canvas-drop-feedback" aria-hidden="true"><span>Drop files here</span></div>{/if}
           </div>
-          <div class="canvas-overlay-bottom">
-          {#if !proposalDeck && !editor.sourceMode && insertTool && insertTool !== 'draw'}<div class="insertion-status" class:has-asset={Boolean(insertImage)} role="status"><span>{#if insertImage}<img class="insertion-thumbnail" src={insertImage.src} alt="" /><span class="insertion-asset-label"><b>{isGraphicBackground(insertImage.resource?.id) ? 'Area fill' : insertImage.resource?.kind === 'icon' ? 'Icon' : insertImage.resource?.kind === 'illustration' ? 'Illustration' : 'Image'} <span class="insertion-default-size" title="Default size in page pixels">{insertSize}</span></b><small title={insertImage.name}>{imageTotal > 1 ? `${imagePlaced + 1} of ${imageTotal} · ` : ''}{insertImage.name}</small></span>{:else}<span class="insertion-asset-label"><b>{insertBlock?.name ?? insertLabels[insertTool]}</b><small>{insertSize}</small></span>{/if}<span class="insertion-instructions" title="Arrow keys position the preview · Shift + Arrow moves 10 px · Enter places · Esc cancels">{insertImage && isGraphicBackground(insertImage.resource?.id) ? 'Drag to fill an area · Click for default size' : insertTool === 'text' ? 'Click to type · Drag a text box' : 'Click to place · Drag to size'}</span></span><button class="text-btn" onclick={() => {cancelInsertion();void focusCanvasSelection();}} aria-label="Cancel insertion"><X size={14} /><span>Cancel</span><kbd>Esc</kbd></button></div>{/if}
-          </div>
         </div>
         </div>
+        {#if InsertionStatus && editor.deck && !proposalDeck && !editor.sourceMode && insertTool && insertTool !== 'draw'}
+          <InsertionStatus tool={insertTool} deck={editor.deck} block={insertBlock} image={insertImage} {imagePlaced} {imageTotal} readout={insertReadout} adjusted={insertAdjusted} oncancel={()=>{cancelInsertion();void focusCanvasSelection();}} />
+        {/if}
         {#if proposalDeck}<div class="task-preview-caption" role="status"><Sparkles size={14} /><span>AI change preview · Not applied</span><Button variant="secondary" aria-label="Exit preview and return to the current version" onclick={returnCurrentVersion}>Exit preview</Button></div>{/if}
         {#if editor.deck}
         <footer class="stage-footer" class:compact-insert={contextualCanvasTools&&!canvasToolsExpanded} aria-label="Canvas view tools">

@@ -56,7 +56,7 @@ function backgroundBehind(elements:Surface[],e:SlideElement,background:string):s
 }
 
 /** Materialize colors once so canvas, thumbnails and every export share the same appearance. */
-export function adaptSlideColors(slide:Slide,system:DesignSystem):Slide {
+export function adaptSlideColors<T extends Pick<Slide,'background'|'backgroundStyle'|'adaptiveColors'|'elements'>>(slide:T,system:DesignSystem):T {
   if(!slide.adaptiveColors||slide.backgroundStyle!=='dark')return slide;
   const elements:SlideElement[]=[],surfaces:Surface[]=[];
   const append=(e:SlideElement)=>{elements.push(e);if(!e.hidden&&e.opacity>0&&!e.designPattern&&(shapes.has(e.type)||e.type==='image'||e.type==='prototype'))surfaces.push({element:e,bounds:e.rotation?selectionBounds([e])!:e});};

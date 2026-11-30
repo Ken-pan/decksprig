@@ -10,7 +10,12 @@
   let {element}:{element:SlideElement}=$props();
   let open=$state(false),initialTab=$state<'data'|'style'>('data');
   const chart=$derived.by(()=>{try{return chartFromElement(element);}catch{return undefined;}});
-  function patch(value:Partial<NonNullable<typeof chart>>){if(chart&&!element.locked){const next=validateChart({...chart,...value});if(JSON.stringify(next)!==JSON.stringify(chart))editor.patch({chart:next,values:undefined});}}
+  function patch(value:Partial<NonNullable<typeof chart>>) {
+    const current = element.chart ?? chart;
+    if (!current || element.locked) return;
+    const next = validateChart({...current, ...value});
+    if (JSON.stringify(next) !== JSON.stringify(current)) editor.patch({chart:next, values:undefined});
+  }
 </script>
 <p class="chart-summary">{chartTypes.find(t=>t.id===chart?.type)?.label??'Chart'} · {countLabel(chart?.labels.length??0,'category','categories')} · {countLabel(chart?.series.length??0,'series','series')}</p>
 {#if chart}<ChartStyleChoices {chart} dense onchoose={patch}/><div class="chart-quick"><label class="ui-property-check"><input type="checkbox" checked={chart.showValues} onchange={event=>patch({showValues:event.currentTarget.checked})}/>Values</label><label class="ui-property-check"><input type="checkbox" checked={chart.legend} onchange={event=>patch({legend:event.currentTarget.checked})}/>Legend</label></div>{/if}

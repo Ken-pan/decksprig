@@ -22,19 +22,6 @@
   .resource-library.compact .resource-grid.icon-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .resource-library.compact .resource-tile-actions button { min-height: 40px; }
 }
-/* Quiet, shared contextual toolbar; the selected artwork stays unchanged. */
-.insertion-status { position: absolute; bottom: 16px; left: 16px; right: 16px; width: fit-content; max-width: calc(100% - 32px); margin-inline: auto; display: flex; align-items: center; gap: 24px; padding: 6px 8px 6px 16px; background: var(--surface-overlay); border: 1px solid var(--border-subtle); border-radius: var(--r-md); color: var(--text-secondary); font-size: var(--ui-label); box-shadow: var(--shadow-sm); z-index: 50; }
-.insertion-status > span { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.insertion-status b { color: var(--text-primary); font-weight: var(--ui-weight-medium); }
-.insertion-status .text-btn { flex: none; gap: 8px; min-height: 32px; }
-.insertion-status kbd { color: var(--text-tertiary); font-size: var(--ui-meta); }
-.insertion-asset-label b { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
-.insertion-default-size { color: var(--text-secondary); font-size: var(--ui-meta); font-weight: var(--ui-weight-normal); white-space: nowrap; }
-.insertion-thumbnail { width: 32px; height: 32px; object-fit: contain; flex: none; }
-.insertion-asset-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 200px; }
-.insertion-asset-label small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ui-meta); }
-@media (max-width: 760px) { .insertion-status > span { flex-wrap: wrap; } .insertion-status .insertion-asset-label { max-width: 160px; flex: 1; } .insertion-status .insertion-instructions { flex-basis: 100%; } .insertion-status.has-asset .insertion-thumbnail { width: 24px; height: 24px; } }
-@media (max-width: 760px) { .insertion-status { gap: 8px; padding-left: 12px; bottom: 12px; font-size: var(--ui-meta); } .insertion-status > span { gap: 8px; } .insertion-status kbd { display: none; } .insertion-status .text-btn { min-height: 40px; } }
 .layer-row .icon-btn { opacity: 0; }
 .layer-row:is(:hover,:focus-within,.chosen) .icon-btn, .layer-row .icon-btn.layer-state { opacity: 1; }
 /* Soft elevation belongs to the workspace shell, never the document or export. */

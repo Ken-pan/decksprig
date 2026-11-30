@@ -18,7 +18,7 @@
   import {positionFloating} from '../ui-viewport';
   import '../selection-tools.css';
   import {editor} from '../core/editor.svelte';
-  import {textPropertyState, textToggleState} from '../core/text-properties';
+  import {textSelectionState} from '../core/text-properties';
   import {textRangeStylePatch, textRangeTarget, type TextFormatPatch, type TextFormatState, type TextRange} from '../core/text-range-format';
   let {inline=false,allowCaret=false,characters=false,opaqueColor=false,alignmentLabel='Paragraph alignment',readInline,onformat}: {inline?:boolean;allowCaret?:boolean;characters?:boolean;opaqueColor?:boolean;alignmentLabel?:string; readInline: () => TextFormatState | null; onformat: (patch: TextFormatPatch, range?: TextRange) => Promise<void> | void} = $props();
   let context=$state<TextFormatState|null>(null), menu=$state<'size'|'color'|'style'|''>(''), opened=$state(false);
@@ -26,16 +26,17 @@
   let numeric=$state<number|string|undefined>(''), hex=$state(''), colorValid=$state(true),generation=$state(0), popupFrame=0;
   const id=$props.id();
   const elements=$derived(inline&&context ? [textRangeTarget(context.element,context.range)] : editor.selection.filter(e=>e.type==='text'));
-  const size=$derived(textPropertyState(elements,'fontSize')), color=$derived(textPropertyState(elements,'fill'));
-  const alignment=$derived(textPropertyState(elements,'align'));
-  const bold=$derived(textToggleState(elements,'bold')), italic=$derived(textToggleState(elements,'italic')), underline=$derived(textToggleState(elements,'underline')),strike=$derived(textToggleState(elements,'strikethrough'));
+  const selection=$derived(textSelectionState(elements));
+  const size=$derived(selection.properties.fontSize),color=$derived(selection.properties.fill),alignment=$derived(selection.properties.align);
+  const bold=$derived(selection.bold),italic=$derived(selection.italic),underline=$derived(selection.underline),strike=$derived(selection.strikethrough);
   const disabled=$derived(!elements.some(e=>!e.locked)||(inline&&(!context||!(allowCaret||context.capabilities?.caret)&&context.range.start===context.range.end)));
   const system=$derived(deckDesignSystem(editor.deck??{}));
   const styleElements=$derived(elements.filter(e=>!e.locked&&!e.resource&&!e.sourceRegion));
-  const choices=$derived(editor.deck?documentTextChoices(editor.deck,elements):[]);
-  const linkedRole=$derived(!inline&&elements.length&&elements.every(e=>e.design?.text===elements[0].design?.text)?elements[0].design?.text:undefined);
-  const typeOverrides=$derived(elements.some(e=>e.design?.overrides?.length||e.design?.font));
-  const colorRole=$derived(inline?!color.mixed?COLOR_ROLES.find(r=>system.colors[r].toLowerCase()===color.value?.toLowerCase()):undefined:elements.length&&elements.every(e=>e.design?.fill===elements[0].design?.fill)?elements[0].design?.fill:'mixed');
+  const choices=$derived(editor.deck?documentTextChoices(editor.deck,inline?elements:styleElements):[]);
+  const linkedRole=$derived(!inline&&styleElements.length&&styleElements.every(e=>e.design?.text===styleElements[0].design?.text)?styleElements[0].design?.text:undefined);
+  const typeOverrides=$derived(styleElements.some(e=>e.design?.overrides?.length||e.design?.font));
+  const colorRole=$derived(inline?!color.mixed?COLOR_ROLES.find(r=>system.colors[r].toLowerCase()===color.value?.toLowerCase()):undefined:styleElements.length&&styleElements.every(e=>e.design?.fill===styleElements[0].design?.fill)?styleElements[0].design?.fill:'mixed');
+  const sizeReady=$derived(Boolean(String(numeric??'').trim())&&numericFields.valid);
   const sizes=[12,16,20,24,28,32,40,48,56,64,72,92,120,144];
   const colors=$derived([...new Set((editor.slide?.elements.map(e=>e.fill)||[]).filter(c=>/^#[\da-f]{6}$/i.test(c)&&!Object.values(system.colors).some(v=>v.toLowerCase()===c.toLowerCase())))].slice(0,14));
   function refresh() { context=inline ? readInline() : null; }
@@ -74,7 +75,11 @@
   }
   function customSize(event:SubmitEvent) {event.preventDefault();const value=Number(numeric);if(String(numeric??'').trim()&&Number.isFinite(value)&&value>=4&&value<=500)void apply({fontSize:value});}
   function customColor(event:SubmitEvent) {event.preventDefault();const color=propertyColor(hex);if(colorValid&&color)void apply({fill:color});}
-  function key(event:KeyboardEvent) {if(event.key==='Escape'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();event.stopPropagation();close();}}
+  function key(event:KeyboardEvent) {
+    if(event.key!=='Escape'||event.isComposing||event.keyCode===229) return;
+    if(!(event.target instanceof Element)||event.target.closest('[popover]:popover-open')!==popup) return;
+    event.preventDefault();event.stopPropagation();close();
+  }
   function formatKey(event: KeyboardEvent) {
     const key = event.key.toLowerCase(), target = event.target;
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || !(event.metaKey || event.ctrlKey) || !(event.shiftKey?key==='x':['b','i','u'].includes(key))) return;
@@ -112,10 +117,10 @@
         <div class="document-text-choices" role="group" aria-label="Document text styles">{#each choices as choice}<button class="text-btn" aria-pressed={linkedRole===choice.role} disabled={!inline&&!styleElements.length} onclick={()=>chooseTextStyle(choice.role)}><span><strong>{choice.label}</strong><small>{choice.fontFamily}</small></span><span class="style-size">{choice.size===undefined?'Mixed':Math.round(choice.size*10)/10}</span></button>{/each}</div>
         <p class="hint">{inline?'Selected text only':linkedRole?`${TEXT_LABELS[linkedRole]} · ${typeOverrides?'Custom formatting':'Follows document styles'}`:'Choose a style to follow the document.'}</p>
         <details class="format-custom-options"><summary><span>Other sizes</span><ChevronDown size={14} aria-hidden="true"/></summary><div class="size-presets">{#each sizes as value}<button class="text-btn" aria-pressed={!size.mixed&&size.value===value} onclick={()=>apply({fontSize:value})}>{value}</button>{/each}</div></details>
-        <form class="text-custom-value" onsubmit={customSize}><NumberField label="Custom font size" prefix="Size" preset="font" unit="px" min={4} max={500} step="any" value={numeric} oninput={raw=>numeric=raw} onchange={value=>numeric=value}/><Button variant="secondary" type="submit" disabled={!numericFields.valid}>Apply</Button></form>
+        <form class="text-custom-value" onsubmit={customSize}><NumberField label="Custom font size" prefix="Size" preset="font" unit="px" min={4} max={500} step="any" value={numeric} mixed={size.mixed&&!String(numeric??'').trim()} invalid={!numericFields.valid} validationMessage="Use 4 to 500 px." oninput={raw=>numeric=raw} onchange={value=>numeric=value}/><Button variant="secondary" type="submit" disabled={!sizeReady}>Apply</Button></form>
       {:else if menu==='color'}
         <DocumentColorChoices value={colorRole} disabled={!inline&&!styleElements.length} onchoose={chooseColor}/>
-        <p class="hint">{inline?'Selected text only':colorRole&&colorRole!=='mixed'?`${COLOR_LABELS[colorRole]} · Follows document colors`:colorRole==='mixed'?'Mixed color links':'Custom color'}</p>
+        <p class="hint">{color.mixed?'Mixed text colors':inline?'Selected text only':colorRole&&colorRole!=='mixed'?`${COLOR_LABELS[colorRole]} · Follows document colors`:colorRole==='mixed'?'Mixed color links':'Custom color'}</p>
         <details class="format-custom-options"><summary><span>Custom color</span><ChevronDown size={14} aria-hidden="true"/></summary>{#if colors.length}<div class="color-presets">{#each colors as value}<button class="color-swatch" style:background={value} style:color={swatchInk(value)} aria-label={`Text color ${value}`} aria-pressed={!color.mixed&&color.value?.toLowerCase()===value.toLowerCase()} onclick={()=>apply({fill:value})}>{#if !color.mixed&&color.value?.toLowerCase()===value.toLowerCase()}<Check size={16}/>{/if}</button>{/each}</div>{/if}<form class="text-custom-value" onsubmit={customColor}><ColorField label="Text color" opaque={opaqueColor} value={hex} allowClear={false} onvaliditychange={valid=>colorValid=valid} onchange={value=>{hex=value;}}/><Button variant="secondary" type="submit" disabled={!colorValid||!numericFields.valid}>Apply</Button></form></details>
       {:else if menu==='style'}
         <div class="text-style-buttons"><button class="text-btn" aria-label="Italic" aria-pressed={italic} onclick={()=>apply({italic:italic!==true})}><Italic size={16}/>Italic</button><button class="text-btn" aria-label="Underline" aria-pressed={underline} onclick={()=>apply({underline:underline!==true,...(underline!==true?{strikethrough:false}:{})})}><Underline size={16}/>Underline</button><button class="text-btn" aria-label="Strikethrough" aria-pressed={strike} onclick={()=>apply({strikethrough:strike!==true,...(strike!==true?{underline:false}:{})})}><Strikethrough size={16}/>Strikethrough</button></div>
@@ -128,6 +133,9 @@
 
 <style>
   .text-quick-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;flex:0 1 auto;min-width:0}.quick-size>span{display:inline-flex;align-items:baseline;gap:4px}.quick-size small{font-size:var(--ui-meta);color:var(--text-secondary)}.quick-size{min-width:60px;font-variant-numeric:tabular-nums;gap:4px}.quick-style{gap:4px}.text-color-glyph{font-size:16px;font-weight:var(--ui-weight-semibold);line-height:1}.size-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(4.5em,1fr));gap:4px}.size-presets>button{padding-inline:4px}
-  .text-custom-value :global(.number-property),.text-custom-value :global(.color-property){flex:1;min-width:0}.text-format-popover .text-custom-value{flex-direction:row;align-items:end;padding:0;gap:8px}.text-style-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:8px}.text-format-label{color:var(--text-secondary)}
+  .text-custom-value > :global(.number-property),.text-custom-value > :global(.color-property){flex:1 1 8rem;min-width:0}
+  .text-format-popover .text-custom-value{flex-direction:row;flex-wrap:wrap;align-items:end;padding:0;gap:8px}
+  .text-custom-value > :global(button){margin-inline-start:auto}
+  .text-style-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8em),1fr));gap:8px}.text-format-label{color:var(--text-secondary)}
   @media(max-width:760px),(pointer:coarse){.quick-size{min-width:56px}.text-quick-tools{gap:2px}.text-quick-tools>button{padding-inline:8px}.quick-style :global(.quick-chevron),.quick-size :global(.quick-chevron){display:none}}
 </style>

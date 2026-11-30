@@ -27,7 +27,7 @@ test('recoloring all brushes preserves geometry, opacity, transforms and transac
     const patch = drawingColorPatch(drawing, '#3e63dd')!;
     assert.deepEqual(Object.keys(patch), ['src']);
     assert.equal(decode(patch.src!).replace(/#3e63dd/g, DEFAULT_DRAWING.color), decode(drawing.src!));
-    assert.equal(drawingStyle({...drawing, ...patch})?.color, '#3e63dd');
+    assert.deepEqual(drawingStyle({...drawing, ...patch, name: 'Sketch'}), {color: '#3e63dd', brush, size: 16});
     assert.equal(drawingStyle(drawing)?.brush, brush);
     const slide = blankSlide(); slide.elements = [drawing];
     const deck = newDeck('Drawing controls', [slide]);
@@ -36,6 +36,15 @@ test('recoloring all brushes preserves geometry, opacity, transforms and transac
     assert.equal(next.slides[0].elements[0].rotation, 30);
     assert.equal(deck.slides[0].elements[0].src, drawing.src);
     assert.doesNotThrow(() => validateDeck(JSON.parse(JSON.stringify(next))));
+  }
+});
+
+test('legacy pen dots and highlighter taps resume at their original size', () => {
+  for (const brush of ['pen', 'highlighter'] as const) {
+    const drawing = drawingElement([points[0]], {...DEFAULT_DRAWING, brush, size: 18}, page);
+    const svg = decode(drawing.src!).replace(/ data-deck-brush="[^"]+" data-deck-brush-size="[^"]+"/, '');
+    const legacy = {...drawing, src: `data:image/svg+xml;base64,${btoa(svg)}`};
+    assert.deepEqual(drawingStyle(legacy), {color: DEFAULT_DRAWING.color, brush, size: 18});
   }
 });
 

@@ -45,10 +45,11 @@
 
 <style>
   .drawing-settings {display: grid; gap: 8px;}
-  .brushes {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;}
+  .brushes {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.75rem), 1fr)); gap: 4px;}
   .brushes :global(button) {min-width: 0; min-height: 48px; height: auto; flex-direction: column; gap: 4px; padding: 6px 0; font-size: var(--ui-meta); line-height: var(--ui-line-control);}
+  .brushes span {min-width: 0; overflow-wrap: anywhere;}
   .brush-preview {display: block; width: 100%; height: 36px; border: 1px solid var(--border-subtle); border-radius: var(--r-control);}
-  .size-row {display: grid; grid-template-columns: auto minmax(0, 1fr) 36px; gap: 12px; align-items: center; font-size: var(--ui-label);}
+  .size-row {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: var(--ui-label);}
   output {text-align: right; color: var(--text-secondary); font-size: var(--ui-meta); font-variant-numeric: tabular-nums; white-space: nowrap;}
   input[type="range"] {width: 100%; margin: 0; padding: 0; min-height: 28px; accent-color: var(--text-primary);}
   .color-presets {display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0;}
@@ -60,6 +61,7 @@
   .drawing-color-row > :global(button) {padding-inline: 8px; gap: 4px;}
   .hint {margin: 0; padding-block: 4px; font-size: var(--ui-label); line-height: var(--ui-line-reading); color: var(--text-secondary);}
   @media (forced-colors: active) {
+    .brush-preview {forced-color-adjust: none; border-color: CanvasText;}
     .color-presets button[aria-pressed="true"] span {outline-color: Highlight;}
     .color-presets button span {forced-color-adjust: none;}
   }

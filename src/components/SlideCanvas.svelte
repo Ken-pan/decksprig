@@ -1,3 +1,7 @@
+<script module lang="ts">
+  export {default as InsertionStatus} from './InsertionStatus.svelte';
+</script>
+
 <script lang="ts">
   import '../text-measurement-flow';
   import {fontFamilyKey,sameFontFamily} from '../core/font-stack';
@@ -87,7 +91,7 @@
   // Saved layout-guide preferences also load them when the canvas opens.
   $effect(()=>{if(interactive&&(editor.selected.length||editor.layoutGuides))loadCanvasGuides();});
   import { mobileTextPresentation } from '../core/text-editing';
-  let {deck, slide: sourceSlide, interactive = false, original = false, thumbnail = false, layoutWidth, playback = false, step = 0, replay = 0, reduced = false, paused = false, entering = false, restored = false, sharedIds = [], clientId = '', insertTool = null, insertImage = null, insertBlock = null, onplace, oninsertcancel, ontextdraft, oncellselection, onprototype, onprototypeinteraction}: {deck: Pick<Deck, 'width' | 'height'> & Partial<Pick<Deck, 'fonts' | 'onlineFonts' | 'designSystem'>>; slide: Slide; interactive?: boolean; original?: boolean; thumbnail?: boolean; layoutWidth?: number; playback?: boolean; step?: number; replay?: number; reduced?: boolean; paused?: boolean; entering?: boolean; restored?: boolean; sharedIds?: string[]; clientId?: string; insertTool?: CanvasTool|null; insertImage?: SlideElement|null; insertBlock?: DeckBlock|null; onplace?: (type:InsertTool, geometry:InsertGeometry, revision:number, slideId:string, text?:string, style?:Partial<SlideElement>) => void; oninsertcancel?: () => void; ontextdraft?: (active:boolean) => void; oncellselection?: (active:boolean) => void; onprototype?: (element: SlideElement) => void; onprototypeinteraction?: (id: string, active: boolean) => void} = $props();
+  let {deck, slide: sourceSlide, interactive = false, original = false, thumbnail = false, layoutWidth, playback = false, step = 0, replay = 0, reduced = false, paused = false, entering = false, restored = false, sharedIds = [], clientId = '', insertTool = null, insertImage = null, insertBlock = null, onplace, oninsertcancel, oninsertpreview, ontextdraft, oncellselection, onprototype, onprototypeinteraction}: {deck: Pick<Deck, 'width' | 'height'> & Partial<Pick<Deck, 'fonts' | 'onlineFonts' | 'designSystem'>>; slide: Slide; interactive?: boolean; original?: boolean; thumbnail?: boolean; layoutWidth?: number; playback?: boolean; step?: number; replay?: number; reduced?: boolean; paused?: boolean; entering?: boolean; restored?: boolean; sharedIds?: string[]; clientId?: string; insertTool?: CanvasTool|null; insertImage?: SlideElement|null; insertBlock?: DeckBlock|null; onplace?: (type:InsertTool, geometry:InsertGeometry, revision:number, slideId:string, text?:string, style?:Partial<SlideElement>) => void; oninsertcancel?: () => void; oninsertpreview?: (size:string, adjusted:boolean) => void; ontextdraft?: (active:boolean) => void; oncellselection?: (active:boolean) => void; onprototype?: (element: SlideElement) => void; onprototypeinteraction?: (id: string, active: boolean) => void} = $props();
   let fontEpoch = $state(0), dataEditorId = $state('');
   const dataElement = $derived(sourceSlide.elements.find(e=>e.id===dataEditorId));
   let chartTextEditor=$state<{id:string;target:ChartTextTarget}|null>(null);
@@ -186,7 +190,10 @@
   });
   function renderedImage(e: SlideElement) {return regionRenderer && isRegionFill(e) ? regionRenderer(e) : themedImagePreview(e);}
   let adjustedClick = $derived(Boolean(insertPreview && insertPoint && !insertion?.active && (Math.abs(insertPreview.x - (insertion?.start ?? insertPoint).x) > .01 || Math.abs(insertPreview.y - (insertion?.start ?? insertPoint).y) > .01)));
-  let previewLabelHeight = $derived(adjustedClick ? 48 : 28);
+  const previewSize=$derived(!insertPreview?'':insertTool==='text'&&!insertion?.active?'Auto width':
+    insertTool==='line'?`${Math.round(Math.hypot(insertPreview.w,insertPreview.h))} px long`:
+    `${Math.round(insertPreview.w)} × ${Math.round(insertPreview.h)} px`);
+  $effect(()=>oninsertpreview?.(previewSize,adjustedClick));
   let textDraft = $state<{element:SlideElement;revision:number;slideId:string;deckId:string}|null>(null);
   let draftLayout = $state<InsertGeometry|null>(null);
   let draftBounds = $derived(draftLayout ?? textDraft?.element);
@@ -854,14 +861,10 @@
         {/if}
         {#if insertPreview}
           <div class="insertion-preview" class:ellipse-preview={insertTool==='ellipse'} class:line-preview={insertTool==='line'} class:shape-preview={isShapeTool(insertTool)&&!['rect','ellipse','line'].includes(insertTool)} class:image-preview={insertTool==='image'||insertTool==='block'} class:region-preview={isRegionFill(insertImage)} class:text-preview={insertTool==='text'&&!insertion?.active} style:left={fmt(insertPreview.x)} style:top={fmt(insertPreview.y)} style:width={fmt(insertPreview.w)} style:height={fmt(insertPreview.h)}>
-            {#if insertTool==='block' && insertBlock}<DeckBlockPreview block={insertBlock}/>{/if}
+            {#if insertTool==='block' && insertBlock}<DeckBlockPreview block={insertBlock} {slide}/>{/if}
             {#if insertTool==='image' && insertImage}<img src={renderedImage({...insertImage,...insertPreview})} alt="" draggable="false" />{/if}
             {#if insertTool==='line'}<svg viewBox="0 0 {insertPreview.w} {insertPreview.h}" preserveAspectRatio="none" style:transform={`scale(${insertPreview.flipX?-1:1},${insertPreview.flipY?-1:1})`} aria-hidden="true">{@html lineMarkup({...insertPreview,line:lineState.style,strokeWidth:3},'currentColor')}</svg>{/if}
             {#if isShapeTool(insertTool)&&!['rect','ellipse','line'].includes(insertTool)}<svg viewBox="0 0 {insertPreview.w} {insertPreview.h}" aria-hidden="true"><path d={shapePreview(insertTool,insertPreview,Math.min(deck.width/1440,deck.height/810))}/></svg>{/if}
-          </div>
-          <div class="insertion-size" style:left={fmt(Math.max(0, Math.min(insertPreview.x, deck.width - 150 / scale)))} style:top={fmt(insertPreview.y + insertPreview.h + previewLabelHeight / scale <= deck.height ? insertPreview.y + insertPreview.h + 6 / scale : Math.max(0, insertPreview.y - previewLabelHeight / scale))} aria-hidden="true">
-            <span>{insertTool === 'text' && !insertion?.active ? 'Auto width' : insertTool === 'line' ? `${Math.round(Math.hypot(insertPreview.w, insertPreview.h))} px long` : `${Math.round(insertPreview.w)} × ${Math.round(insertPreview.h)} px`}</span>
-            {#if adjustedClick}<small>Kept inside page</small>{/if}
           </div>
         {/if}
       {/if}
@@ -951,8 +954,6 @@
   .insertion-preview.ellipse-preview{border-radius:50%}
   .insertion-preview.image-preview{background:none;border-style:solid}
   .insertion-preview.image-preview img{display:block;width:100%;height:100%;object-fit:contain;opacity:.65;pointer-events:none}
-  .insertion-size{position:absolute;z-index:61;display:flex;flex-direction:column;gap:calc(2px / var(--canvas-scale));padding:calc(3px / var(--canvas-scale)) calc(6px / var(--canvas-scale));pointer-events:none;background:var(--surface-overlay);color:var(--text-primary);font-family:var(--font-ui);font-size:calc(var(--ui-meta) / var(--canvas-scale));line-height:1.4;white-space:nowrap}
-  .insertion-size small{color:var(--text-secondary);font-size:inherit}
   .insertion-preview.line-preview{border:0;background:none}
   .insertion-preview.shape-preview{border:0;background:none}
   .insertion-preview.shape-preview path{fill:color-mix(in srgb,var(--canvas-selection) 9%,transparent);stroke:var(--canvas-selection);stroke-width:calc(2px / var(--canvas-scale))}
@@ -1030,7 +1031,6 @@
   @media(forced-colors:active){
     /* The slide paints authored content. Editing affordances use system colors. */
     .slide-render{forced-color-adjust:none}
-    .slide-render .insertion-size{forced-color-adjust:auto}
     .slide-render .source-object-placeholder,.slide-render :global(.ui-empty-state){
       forced-color-adjust:auto;
       background:Canvas;
