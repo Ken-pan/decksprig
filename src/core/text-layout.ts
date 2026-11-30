@@ -70,8 +70,7 @@ browserTextSize.render=(host:HTMLDivElement,e:SlideElement,typography:ReturnType
     const paragraph = document.createElement('div'); paragraph.className='text-paragraph'; paragraph.style.cssText = paragraphStyle(p, e);
     if (p.bullet) {const bullet = document.createElement('span'); bullet.textContent = `${p.bullet} `; paragraph.append(bullet);}
     paragraph.append(...p.runs.map(span)); flow.append(paragraph);
-  } else if (e.runs?.length) flow.append(...e.runs.map(span));
-  else flow.textContent = e.text || '\u200b';
+  } else flow.append(...(e.runs?.length ? e.runs : [{text:e.text||'\u200b'}]).map(span));
   host.replaceChildren(flow);
   return flow;
 };

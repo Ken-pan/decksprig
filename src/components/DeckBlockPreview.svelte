@@ -23,6 +23,6 @@
   {/each}
 </svg>
 <style>
-  svg{display:block;width:100%;height:100%;overflow:visible}
+  svg{display:block;width:100%;height:100%;overflow:visible;forced-color-adjust:none}
   .preview-text{white-space:pre-wrap;overflow-wrap:anywhere;height:100%;overflow:hidden}
 </style>

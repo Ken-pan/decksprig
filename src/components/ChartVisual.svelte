@@ -95,4 +95,9 @@
   .point-editable :global([data-chart-marker][data-chart-active]),.point-editable :global([data-chart-marker][data-chart-hover]){fill:var(--canvas-selection);fill-opacity:1}
   @media(pointer:coarse){.add-chart-title :global(button){min-height:44px}.point-editable :global([data-chart-text]:hover [data-chart-text-hit]){stroke:transparent}.point-editable :global([data-chart-text]:focus-visible [data-chart-text-hit]){stroke-width:calc(1px / var(--canvas-scale,1));stroke:var(--canvas-selection)}.point-editable :global([data-chart-line-hit]){stroke-width:calc(44px / var(--canvas-scale,1))}}
   .chart-state{width:100%;height:100%;display:grid;place-content:center;gap:8px;font-size:18px;text-align:center;color:inherit}
+  @media(forced-colors:active){
+    .chart-visual{forced-color-adjust:none;--canvas-selection:Highlight}
+    .chart-state,.add-chart-title{forced-color-adjust:auto}
+    .chart-state{background:Canvas;color:CanvasText}
+  }
 </style>

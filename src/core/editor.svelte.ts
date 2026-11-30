@@ -21,6 +21,9 @@ import {selectedSlideOrder,reorderSelectedSlides,moveSelectedSlides,type SlideMo
 
 type EditorContext = {activeId: string; selected: string[]; selectedGroup?:string; editingGroup?:string; individualSelection?:boolean; sourceMode: boolean; selectedSlides?:string[]; slideAnchor?:string; slideSelectionMode?:boolean};
 
+let preparedFontEpoch = $state(0);
+export const preparedTextSizingEpoch = () => preparedFontEpoch;
+
 export async function api<T = any>(url: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   return jsonRequest<T>(url, method, body, fetch, {signal});
 }
@@ -98,6 +101,7 @@ export class Editor {
   private containerView?:{slide:Slide;tree:ContainerTree};
   get slide(): Slide | undefined {
     const deck=this.deck,source=deck?.slides.find(s=>s.id===this.activeId)??deck?.slides[0];if(!source||!deck){this.measuredView=undefined;return source;}
+    preparedFontEpoch;
     const epoch=textSizeEpoch(),cached=this.measuredView;
     // Editor revisions are immutable. Repeated inspector reads share the measured
     // page; edits, history, page changes and font completion invalidate this view.
@@ -181,7 +185,15 @@ export class Editor {
     if (draft.restore) { this.notify('Recovered unsaved changes from this browser'); this.scheduleSave(); }
     this.rememberPosition();
     const opened = this.deck;
-    if (opened.slides.some(s => s.elements.some(e => e.type === 'text' && e.textSizing && e.textSizing !== 'fixed'))) void import('./text-layout-fonts').then(({prepareTextSizing}) => prepareTextSizing(opened, () => this.deck === opened)).then(measured => { if (this.deck === opened) this.deck = validateDeckRevision(opened,measured); }).catch(() => { /* Keep the document usable with the current font fallback. */ });
+    if (opened.slides.some(s => s.elements.some(e => e.type === 'text' && e.textSizing !== 'fixed'))) {
+      void import('./text-layout-fonts').then(async ({prepareTextSizing}) => {
+        const measured = await prepareTextSizing(opened, () => this.deck === opened);
+        if (this.deck !== opened) return;
+        this.deck = validateDeckRevision(opened, measured);
+        // Repaint even when measurement agrees with the saved revision.
+        preparedFontEpoch++;
+      }).catch(() => { /* Keep the document usable with the current font fallback. */ });
+    }
     return true;
   }
   async create(d: Deck) {

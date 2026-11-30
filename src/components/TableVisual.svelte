@@ -38,9 +38,10 @@
 </table>
 <style>
   .native-table{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.native-cells{position:relative}.native-cells th,.native-cells td{color:transparent!important;background-color:transparent!important;border-color:transparent!important}
-  .slide-table{width:100%;height:100%;border-collapse:collapse;table-layout:fixed;white-space:pre-wrap;font-variant-numeric:tabular-nums}.slide-table th,.slide-table td{overflow-wrap:anywhere}
+  .slide-table{width:100%;height:100%;border-collapse:collapse;table-layout:fixed;white-space:pre-wrap;font-variant-numeric:tabular-nums;forced-color-adjust:none}.slide-table th,.slide-table td{overflow-wrap:anywhere}
   .cell-editable .active-cell,.cell-editable :focus-visible{outline:calc(2px / var(--canvas-scale,1)) solid var(--canvas-selection);outline-offset:calc(-2px / var(--canvas-scale,1))}
   .cell-editable .selected-cell{background-image:linear-gradient(color-mix(in srgb,var(--canvas-selection) 14%,transparent),color-mix(in srgb,var(--canvas-selection) 14%,transparent))!important;outline:calc(1px / var(--canvas-scale,1)) solid color-mix(in srgb,var(--canvas-selection) 45%,transparent);outline-offset:calc(-1px / var(--canvas-scale,1))}
   .cell-editable .current-cell{outline:calc(2px / var(--canvas-scale,1)) solid var(--canvas-selection);outline-offset:calc(-2px / var(--canvas-scale,1))}
   @media(hover:hover) and (pointer:fine){.cell-editable th:hover,.cell-editable td:hover{outline:calc(1px / var(--canvas-scale,1)) solid color-mix(in srgb,var(--canvas-selection) 55%,transparent);outline-offset:calc(-1px / var(--canvas-scale,1))}}
+  @media(forced-colors:active){.slide-table{--canvas-selection:Highlight}}
 </style>

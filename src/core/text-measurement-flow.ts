@@ -22,8 +22,10 @@ export function createTextMeasurementFlow(){
     style(flow,flowStyle);
     if(e.paragraphs?.length){
       let index=0;for(const paragraph of e.paragraphs){const node=child(flow,index++,'div');if(node.className!=='text-paragraph')node.className='text-paragraph';style(node,typography.paragraphStyle(paragraph,e));runs(node,paragraph.runs,e,typography,paragraph.bullet);}trim(flow,index);
-    }else if(e.runs?.length)runs(flow,e.runs,e,typography);
-    else{const value=e.text||'\u200b';if(flow.firstElementChild||flow.textContent!==value)flow.textContent=value;}
+    }else{
+      // Match the canvas span so WebKit includes glyph descenders in the scroll extent.
+      runs(flow, e.runs?.length ? e.runs : [{text:e.text||'\u200b'}], e, typography);
+    }
     return flow as HTMLDivElement;
   };
 }
