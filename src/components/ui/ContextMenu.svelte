@@ -21,7 +21,9 @@
   export function openAt(request:ContextRequest) {void show(request).catch(()=>onerror('The context menu could not load. Refresh and try again.'));}
   async function position() {
     if(!open)return;
-    const viewport=visualBounds();menu.style.maxWidth=`${Math.max(1,viewport.width-24)}px`;
+    const viewport=visualBounds();
+    if(cascade&&viewport.width<=760){await drillIn(true);return;}
+    menu.style.maxWidth=`${Math.max(1,viewport.width-24)}px`;
     const placed=contextMenuPlacement(point,{width:menu.offsetWidth,height:menu.scrollHeight+2},viewport);
     menu.style.maxHeight=`${placed.maxHeight}px`;menu.style.left=`${placed.left}px`;menu.style.top=`${placed.top}px`;menu.dataset.uiPlacement=placed.placement;
     if(!cascade)return;
@@ -33,9 +35,20 @@
       const parentBox=parent.getBoundingClientRect(),row=trigger.getBoundingClientRect();
       if(row.bottom<=parentBox.top||row.top>=parentBox.bottom){hideChildren(level);path=path.slice(0,level);return;}
       const child=contextSubmenuPlacement({left:parentBox.left,right:parentBox.right,top:row.top},{width:panel.offsetWidth,height:panel.scrollHeight+2},viewport,side);
-      if(!child){hideChildren();cascade=false;await tick();void position();return;}
+      if(!child){await drillIn(false);return;}
       panel.style.left=`${child.left}px`;panel.style.top=`${child.top}px`;panel.style.maxHeight=`${child.maxHeight}px`;panel.dataset.uiPlacement=child.side;side=child.side;
     }
+  }
+  async function drillIn(preserveLevel:boolean) {
+    const active=document.activeElement instanceof HTMLButtonElement&&menu.contains(document.activeElement)?document.activeElement:undefined;
+    const level=Number(active?.closest<HTMLElement>('[data-context-panel]')?.dataset.contextPanel??path.length);
+    const label=active?.dataset.label, token=serial;
+    if(preserveLevel)path=path.slice(0,level);
+    hideChildren();cascade=false;
+    await tick();
+    if(token!==serial||!open)return;
+    await position();
+    if(preserveLevel&&label)controls().find(button=>button.dataset.label===label)?.focus({preventScroll:true});
   }
   export function close(restore = false) {
     pending = undefined; clearTimeout(timer);clearHover();serial++;
@@ -105,7 +118,6 @@
     const level=Number(panel?.dataset.contextPanel??0),entries=level?path[level-1]?.children??[]:actions?.items??[];
     clearHover();
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(level)void back(level);else if(path.length)void back(path.length);else close(true);return;}
-    if(event.key==='Tab'){close(true);return;}
     const buttons=controls(level),index=buttons.indexOf(event.target as HTMLButtonElement);
     if(event.key==='ArrowLeft'&&level){event.preventDefault();event.stopPropagation();void back(level);return;}
     if(event.key==='ArrowRight'){const item=entries.find(item=>item.label===(event.target as HTMLElement).dataset.label);if(item?.children){event.preventDefault();event.stopPropagation();void enter(item,level);}return;}
@@ -121,11 +133,18 @@
     const context = (event:MouseEvent) => request(event);
     const keyboard = (event:KeyboardEvent) => {if(!event.defaultPrevented&&!event.isComposing&&(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'))request(event);};
     const dismiss = () => close();
-    const scroll = (event:Event) => {if(open&&event.target instanceof Node&&!menu.contains(event.target))close();else if(open){clearHover();void position();}};
+    const resize = () => {clearHover();void position();};
+    const scroll = (event:Event) => {
+      if(!open)return;
+      if(event.target instanceof Node&&!menu.contains(event.target)){
+        // Responsive changes can scroll other panes without moving the invoker.
+        if(event.type!=='scroll'||!origin||event.target.contains(origin))close();
+      }else{clearHover();void position();}
+    };
     const observer=new ResizeObserver(()=>void position());observer.observe(menu);
     document.addEventListener('contextmenu',context,true);document.addEventListener('keydown',keyboard,true);document.addEventListener('pointerup',release,true);
-    document.addEventListener('scroll',scroll,true);document.addEventListener('wheel',scroll,{capture:true,passive:true});document.addEventListener('touchmove',scroll,{capture:true,passive:true});window.addEventListener('blur',dismiss);window.addEventListener('resize',dismiss);window.visualViewport?.addEventListener('resize',dismiss);
-    return()=>{close();observer.disconnect();document.removeEventListener('contextmenu',context,true);document.removeEventListener('keydown',keyboard,true);document.removeEventListener('pointerup',release,true);document.removeEventListener('scroll',scroll,true);document.removeEventListener('wheel',scroll,true);document.removeEventListener('touchmove',scroll,true);window.removeEventListener('blur',dismiss);window.removeEventListener('resize',dismiss);window.visualViewport?.removeEventListener('resize',dismiss);};
+    document.addEventListener('scroll',scroll,true);document.addEventListener('wheel',scroll,{capture:true,passive:true});document.addEventListener('touchmove',scroll,{capture:true,passive:true});window.addEventListener('blur',dismiss);window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);
+    return()=>{close();observer.disconnect();document.removeEventListener('contextmenu',context,true);document.removeEventListener('keydown',keyboard,true);document.removeEventListener('pointerup',release,true);document.removeEventListener('scroll',scroll,true);document.removeEventListener('wheel',scroll,true);document.removeEventListener('touchmove',scroll,true);window.removeEventListener('blur',dismiss);window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);};
   });
 </script>
 
@@ -138,7 +157,7 @@
   {/each}
 {/snippet}
 <div bind:this={host} class="ui-context-menu-host">
-  <div bind:this={menu} use:popoverFocus={{close:()=>close(),origin:()=>origin}} popover="auto" class="ui-action-menu ui-context-menu" data-context-menu data-context-panel={cascade?0:path.length} role="menu" tabindex="-1" aria-label={cascade?actions?.label??'Context menu':path.at(-1)?.label??actions?.label??'Context menu'} inert={!open} onkeydown={key} onpointerenter={clearHover} onbeforetoggle={event=>{open=event.newState==='open';menu.inert=!open;if(!open){clearHover();hideChildren();path=[];}}} ontoggle={event=>{if(event.newState==='closed'&&!open&&!menu.matches(':popover-open')&&menu.parentElement!==host)host.append(menu);}}>
+  <div bind:this={menu} use:popoverFocus={{nativeTab:true,close:()=>close(),origin:()=>origin}} popover="auto" class="ui-action-menu ui-context-menu" data-context-menu data-context-panel={cascade?0:path.length} role="menu" tabindex="-1" aria-label={cascade?actions?.label??'Context menu':path.at(-1)?.label??actions?.label??'Context menu'} inert={!open} onkeydown={key} onpointerenter={clearHover} onbeforetoggle={event=>{open=event.newState==='open';menu.inert=!open;if(!open){clearHover();hideChildren();path=[];}}} ontoggle={event=>{if(event.newState==='closed'&&!open&&!menu.matches(':popover-open')&&menu.parentElement!==host)host.append(menu);}}>
     <div class="ui-context-menu-title">{cascade?actions?.label:path.at(-1)?.label??actions?.label}</div>
     {#if !cascade&&path.length}<button type="button" role="menuitem" tabindex="-1" data-label="Back" onclick={()=>void back(path.length)}><ArrowLeft size={16} aria-hidden="true"/><span>Back</span></button><div class="ui-menu-divider" role="separator"></div>{/if}
     {@render entries(items,cascade?0:path.length)}

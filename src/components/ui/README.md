@@ -73,7 +73,9 @@ Overlay keyboard and focus details:
   dialogs, menus, editable widgets and popovers retain their own Escape first.
   Ignore composition events and key code 229; a tooltip does not consume the
   containing surface's dismissal.
-- `popoverFocus` lets Tab continue from the invoker when reaching a boundary.
+- Action and context menus restart native Tab navigation from the invoker
+  before closing. `popoverFocus` advances through panel controls and follows
+  the invoker's sequence when reaching a panel boundary.
   A validated editor can return `false` from `close` to keep an invalid draft and
   its focus. A focus-out veto restores its invalid field or popup; successful
   departure keeps the next control's focus. Explicit canvas clicks stay on canvas.
@@ -82,6 +84,8 @@ Overlay keyboard and focus details:
   trigger still owned it. Loading failures open the full recovery surface;
   DialogHeader is imported directly so recovery does not require the search chunk.
 - Alignment, page layout and cell context menus follow `visualViewport` changes.
+  The editor context menu retains its active branch and focused item on resize.
+  A compact submenu uses one panel with a Back action.
   Table cells expose actions with Shift+F10 or the Menu key; their inline editor
   retains its cell-navigation Tab/Enter contract.
 - Publishing uses a dedicated, opaque sandbox frame and a source-checked parent

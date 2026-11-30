@@ -41,7 +41,6 @@
   function key(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); menu?.hidePopover(); trigger?.querySelector('button')?.focus(); return; }
-    if (event.key === 'Tab') { menu?.hidePopover(); trigger?.querySelector('button')?.focus(); return; }
     const controls = buttons(), index = controls.indexOf(event.target as HTMLButtonElement);
     if (event.key.length === 1 && event.key !== ' ') {
       const now = performance.now(); search = now - searchedAt < 700 ? search + event.key : event.key; searchedAt = now;
@@ -69,7 +68,7 @@
     {@render children?.()}{#if !iconOnly}<ChevronDown data-ui-marker size={14} aria-hidden="true" />{/if}
   </Button>
 </div>
-<div id={id} bind:this={menu} use:popoverFocus={{close:()=>menu?.hidePopover(),origin:()=>trigger?.querySelector('button')}} popover="auto" class="ui-action-menu" role="menu" tabindex="-1" aria-label={label} inert={!open} onbeforetoggle={beforeToggle} ontoggle={toggled} onkeydown={key}>
+<div id={id} bind:this={menu} use:popoverFocus={{nativeTab:true,close:()=>menu?.hidePopover(),origin:()=>trigger?.querySelector('button')}} popover="auto" class="ui-action-menu" role="menu" tabindex="-1" aria-label={label} inert={!open} onbeforetoggle={beforeToggle} ontoggle={toggled} onkeydown={key}>
   {#each items as item}
     {#if item.divider}<div class="ui-menu-divider" role="separator"></div>{/if}
     <button type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} tabindex="-1" data-tone={item.tone} disabled={item.disabled} onclick={event => select(item,event)}>
