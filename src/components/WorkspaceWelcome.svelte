@@ -100,7 +100,7 @@
   .welcome-actions :global(.ui-button) { min-height: 44px; padding-inline: 20px; }
   .welcome-templates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
   .welcome-template { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; text-align: left; padding: 8px; margin: -8px; border-radius: var(--r-control); background: transparent; transition: background var(--dur-fast) var(--ui-ease-out); }
-  .welcome-cover { aspect-ratio: 16 / 9; width: 100%; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-chrome); }
+  .welcome-cover { aspect-ratio: 16 / 9; width: 100%; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: var(--r-control); background: var(--surface-chrome); }
   .welcome-cover :global(.canvas-wrap) { width: 100%; }
   .welcome-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .welcome-cover-placeholder { height: 100%; display: grid; place-items: center; color: var(--text-secondary); }

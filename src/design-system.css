@@ -109,37 +109,37 @@
   --shadow-floating: var(--elev-2);
   --shadow-popover: var(--elev-3);
   --shadow-modal: var(--elev-5);
-  /* Separate large planes by value before adding detail. The desk recedes;
-     panels and floating tools stay legible beside both light and dark slides. */
-  --surface-chrome: light-dark(#ffffff, #272727);
-  --surface-sunken: light-dark(#e5e5e5, #141414);
+  /* Recessed canvas desk, continuous chrome, and discrete raised surfaces. */
+  --surface-chrome: light-dark(#fafafa, #242424);
+  --surface-sunken: light-dark(#eaeaea, #181818);
   --surface-navigation: var(--surface-chrome);
-  --surface-raised: light-dark(#ffffff, #303030);
-  --surface-overlay: light-dark(#ffffff, #343434);
-  --surface-top: light-dark(#ffffff, #383838);
-  --fill-subtle: light-dark(#f0f0f0, rgb(255 255 255 / 8%));
+  --surface-raised: light-dark(#fff, #2b2b2b);
+  --surface-overlay: light-dark(#fff, #323232);
+  --surface-top: light-dark(#fff, #2d2d2d);
+  --fill-subtle: light-dark(#efefef, rgb(255 255 255 / 7%));
   --fill-strong: light-dark(#e5e5e5, rgb(255 255 255 / 13%));
-  --field-surface: light-dark(#f3f3f3, var(--fill-subtle));
-  --field-surface-hover: light-dark(#ebebeb, rgb(255 255 255 / 11%));
+  --field-surface: var(--fill-subtle);
+  --field-surface-hover: light-dark(#e8e8e8, rgb(255 255 255 / 11%));
   /* Filled controls need no resting outline; retain the inset for stable geometry. */
   --field-border: transparent;
-  --control-selected-surface: light-dark(#dedede, #5a5a5a);
-  --control-selected-hover: light-dark(#d3d3d3, #666666);
-  --control-selected-active: light-dark(#c8c8c8, #4a4a4a);
+  --palette-swatch-edge: light-dark(#00000018, #888);
+  --control-selected-surface: light-dark(#e2e2e2, #474747);
+  --control-selected-hover: light-dark(#dadada, #515151);
+  --control-selected-active: light-dark(#cfcfcf, #414141);
   --control-selected-text: var(--text-primary);
-  --control-selected-border: light-dark(#7a7a7a, #8a8a8a);
+  --control-selected-border: light-dark(#757575, #999999);
   --tooltip-surface: light-dark(#202020, #fafafa);
   --tooltip-text: light-dark(#fafafa, #202020);
   --tooltip-border: light-dark(rgb(255 255 255 / 12%), rgb(0 0 0 / 12%));
   /* Boundaries stay quiet; selected controls carry contrast through their fill. */
-  --border-subtle: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
-  --border-default: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 14%));
+  --border-subtle: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 9%));
+  --border-default: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 15%));
   --border-strong: light-dark(rgb(0 0 0 / 28%), rgb(255 255 255 / 28%));
   --text-secondary: light-dark(#5b5b5b, #bfbfbf);
   --success-text: light-dark(#16673c, var(--g-11));
   --warning-text: light-dark(#805300, var(--y-11));
   /* Use shadow, rather than inverted text ink, to avoid a pale halo in dark UI. */
-  --slide-shadow: 0 2px 6px light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 35%)), 0 12px 36px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 40%));
+  --slide-shadow: 0 2px 6px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 28%)), 0 10px 28px light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 32%));
   /* Canvas feedback has fixed semantic colors, independent of the UI palette. */
   --canvas-selection: #0c8ce9;
   --canvas-snap: #e5484d;
@@ -193,9 +193,9 @@ input[type='color'] { height: 32px; border-radius: var(--r-field); }
 .rail-head { height: 52px; padding: 0 16px; font-size: var(--ui-label); }
 .rail-head small { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .slide-list { padding: 0 16px 12px; gap: 12px; }
-.slide-thumb.slide-selected { background: var(--state-selected); border-radius: var(--r-small); }
+.slide-thumb.slide-selected { background: var(--state-selected); border-radius: var(--r-item); }
 .slide-thumb.slide-selected .thumb-image { border-color: var(--border-strong); }
-.thumb-selection-mark { position: absolute; left: 28px; top: 8px; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--border-strong); border-radius: var(--r-small); background: var(--surface-chrome); color: var(--text-primary); }
+.thumb-selection-mark { position: absolute; left: 28px; top: 8px; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--border-strong); border-radius: var(--r-item); background: var(--surface-chrome); color: var(--text-primary); }
 .slide-selected .thumb-selection-mark { background: var(--text-primary); color: var(--surface-chrome); }
 .slide-selection-status { display: grid; grid-template-columns: minmax(0,1fr) 44px auto; align-items: center; gap: 4px; padding: 0 16px 8px; flex: none; font-size: var(--ui-label); color: var(--text-secondary); }
 .slide-selection-status > span { min-width: 0; font-variant-numeric: tabular-nums; }
@@ -208,12 +208,11 @@ input[type='color'] { height: 32px; border-radius: var(--r-field); }
 .slide-selection-status.narrow-rail > button { justify-self: end; }
 .slide-thumb.hidden-slide .thumb-number { text-decoration: line-through; }
 .slide-thumb.hidden-slide .thumb-image > div { opacity: .55; }
-.thumb-hidden-mark { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--border-default); border-radius: var(--r-small); background: var(--surface-chrome); color: var(--text-secondary); }
+.thumb-hidden-mark { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--border-default); border-radius: var(--r-item); background: var(--surface-chrome); color: var(--text-secondary); }
 .canvas-meta.has-hidden-slide { flex-wrap: wrap; gap: 8px 16px; }
 .rail-head .rail-hidden-count { padding-left: 0; font-size: var(--ui-meta); font-weight: var(--ui-weight-normal); white-space: nowrap; }
 .thumb-number { font-size: var(--ui-meta); line-height: var(--ui-line-body); }
-.thumb-image { border-radius: 4px; border-color: var(--border-subtle); }
-.slide-thumb.current .thumb-image { outline-width: 1.5px; outline-offset: 3px; }
+.thumb-image { border-radius: var(--r-item); border-color: var(--border-subtle); }
 .rail-foot { padding: 12px 16px; gap: 8px; border-color: var(--border-subtle); }
 .rail-foot > .text-btn { justify-content: flex-start; }
 .canvas-stage { padding: 64px 40px; }
@@ -268,7 +267,7 @@ input[type='color'] { height: 32px; border-radius: var(--r-field); }
 .palette-options button { justify-content: flex-start; gap: 8px; min-height: 36px; padding: 8px 12px; border-radius: var(--r-control); font-size: var(--ui-label); border: 1px solid transparent; }
 .palette-options button[aria-pressed='true'] { border-color: var(--border-default); background: var(--state-selected); }
 .palette-options button > svg { margin-left: auto; color: var(--text-link); width: 14px; height: 14px; }
-.palette-swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #00000012; }
+.palette-swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px var(--palette-swatch-edge); }
 .settings-footnote { color: var(--text-secondary); }
 
 /* Libraries share the same reading scale while specimens keep their own fonts. */

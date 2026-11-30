@@ -113,7 +113,7 @@
   }
 </script>
 
-<div class="font-library"><div class="document-font-tabs"><SegmentedControl label="Font options" options={[{value:'browse',label:'Browse',ariaLabel:'Browse fonts'},{value:'document',label:'Document',ariaLabel:'Document fonts'}]} value={tab} onchange={value=>tab=value as typeof tab}/></div>
+<div class="font-library"><div class="document-font-tabs"><SegmentedControl class="seg-compact" label="Font options" options={[{value:'browse',label:'Browse',ariaLabel:'Browse fonts'},{value:'document',label:'Document',ariaLabel:'Document fonts'}]} value={tab} onchange={value=>tab=value as typeof tab}/></div>
   {#if tab==='document'}<DocumentFonts onimported={()=>target.revision=editor.deck?.revision}/>{:else}
   <div class="font-source-bar">
     <SegmentedControl label="Font source" options={[{value: 'local', label: 'Local', ariaLabel: 'Local fonts', title: 'Fonts available locally'}, {value: 'online', label: 'Online', ariaLabel: 'Online fonts', title: 'Open-source fonts from Google Fonts and Fontsource'}]} value={source} disabled={applying} onchange={value => switchSource(value as typeof source)} />

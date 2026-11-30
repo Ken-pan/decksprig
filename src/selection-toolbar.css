@@ -13,7 +13,7 @@
 .short-workspace .selection-context > * { flex-shrink:0; }
 .short-workspace .selection-context > :is(.element-quick-tools,.text-quick-tools,.drawing-object-tools) { flex:none; flex-wrap:nowrap; }
 .short-workspace .selection-context > span { display:none; }
-.short-workspace .selection-completion-actions { position:sticky; right:0; background:var(--surface-chrome); }
+.short-workspace .selection-completion-actions { position:sticky; right:0; background:var(--surface-overlay); }
 @media (max-width:360px) {
   .selection-context:has(.drawing-object-tools) > button[aria-label='Duplicate selection'] { display:none; }
 }

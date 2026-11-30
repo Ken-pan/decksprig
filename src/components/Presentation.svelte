@@ -197,23 +197,54 @@
       }
       return;
     }
+    popup.addEventListener('pagehide', () => {
+      if (speakerWindow === popup) disposeSpeakerWindow(false);
+    }, {once: true});
     const doc = popup.document;
     doc.title = `${deck.title} — Speaker view`;
     Object.assign(doc.documentElement.dataset, document.documentElement.dataset); doc.documentElement.dataset.theme = 'dark';
     const base = doc.createElement('base'); base.href = document.baseURI; doc.head.append(base);
     const copies = new Map<Node, Node>();
-    const syncStyles = () => {
-      document.head.querySelectorAll('style,link[rel="stylesheet"]').forEach(node => {
-        const old = copies.get(node), copy = node.cloneNode(true);
-        if (old) { if (!old.isEqualNode(copy)) { old.parentNode?.replaceChild(copy,old); copies.set(node,copy); } }
-        else { doc.head.append(copy); copies.set(node,copy); }
-      });
+    const syncStyles = (initial = false) => {
+      const pending: Promise<boolean>[] = [];
+      for (const node of document.head.querySelectorAll('style,link[rel="stylesheet"]')) {
+        const old = copies.get(node);
+        if (old?.isEqualNode(node)) continue;
+        const copy = node.cloneNode(true);
+        if (initial && copy instanceof HTMLLinkElement) {
+          pending.push(new Promise(resolve => {
+            copy.addEventListener('load', () => resolve(true), {once: true});
+            copy.addEventListener('error', () => resolve(false), {once: true});
+          }));
+        }
+        if (old) old.parentNode?.replaceChild(copy,old);
+        else doc.head.append(copy);
+        copies.set(node,copy);
+      }
+      return pending;
     };
-    syncStyles(); styleObserver = new MutationObserver(syncStyles); styleObserver.observe(document.head,{childList:true,subtree:true,characterData:true});
+    // Thumbnail measurements must start with the popup's final layout rules.
+    const pendingStyles = syncStyles(true);
+    styleObserver = new MutationObserver(() => { syncStyles(); });
+    styleObserver.observe(document.head,{childList:true,subtree:true,characterData:true});
+    const loaded = await new Promise<boolean>(resolve => {
+      const timeout = setTimeout(() => resolve(false), 5000);
+      void Promise.all(pendingStyles).then(results => {
+        clearTimeout(timeout);
+        resolve(results.every(Boolean));
+      });
+    });
+    if (speakerWindow !== popup) return;
+    if (!loaded || popup.closed) {
+      disposeSpeakerWindow(); speaker = true;
+      if (!loaded) status = 'The speaker window could not load. Try opening it again.';
+      reveal();
+      return;
+    }
     doc.body.className = 'speaker-window';
     const root = doc.createElement('main'); doc.body.replaceChildren(root);
     speakerComponent = mount(SpeakerPanel,{target:root,props:{session,detached:true,onadvance:go,onclock:toggleClock,onreset:resetClock}});
-    popup.addEventListener('keydown',keyboard); popup.addEventListener('pagehide',() => disposeSpeakerWindow(false),{once:true});
+    popup.addEventListener('keydown',keyboard);
     speakerWindowOpen = true; speaker = false; settlePage(); reveal();
   }
   $effect(() => { const hold=paused || prototypeActive || background || blackout || Boolean(panel);pageRun?.setPaused(hold); });

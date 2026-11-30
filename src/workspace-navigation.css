@@ -78,13 +78,15 @@
 .workspace .slide-list { padding-inline:8px; gap:12px; }
 .workspace .slide-thumb { grid-template-columns:minmax(0,1fr); gap:0; padding:4px; border-radius:var(--r-control); }
 /* Mark the page on its chrome, so authored artwork cannot hide its state. */
-.workspace .slide-thumb.current .thumb-image { outline:none; }
-.workspace .slide-thumb:is(.current,.slide-selected) { outline:2px solid var(--accent-line); outline-offset:-2px; }
-.workspace .slide-thumb.slide-selected:not(.current) { outline:1px solid var(--text-secondary); outline-offset:-1px; }
+.workspace .slide-thumb:is(.current,.slide-selected) { background:var(--state-selected); color:var(--text-primary); outline:1px solid var(--control-selected-border); outline-offset:-1px; }
+.workspace .slide-thumb.current { font-weight:var(--ui-weight-medium); }
 :root .workspace .slide-thumb:focus-visible { outline:3px solid var(--accent-line); outline-offset:-3px; }
 @media(hover:hover) and (pointer:fine) {
- .workspace .slide-thumb:not(.slide-selected):hover { background:var(--state-hover); }
+ .workspace .slide-thumb:hover { background:var(--state-hover); }
+ .workspace .slide-thumb:is(.current,.slide-selected):hover { background:var(--state-selected-hover); }
 }
+.workspace .slide-thumb:active { background:var(--state-active); }
+.workspace .slide-thumb:is(.current,.slide-selected):active { background:var(--state-selected-active); }
 @media(forced-colors:active) {
  .workspace .slide-thumb:is(.current,.slide-selected,:focus-visible) { outline-color:Highlight; }
 }
