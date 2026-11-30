@@ -198,9 +198,10 @@
   .editor-app.canvas-focused .canvas-stage { padding-bottom:144px; }
   .short-workspace .canvas-insert-dock .toolbar-group.insert-tools { display:flex; flex:none; flex-wrap:nowrap; width:max-content; justify-content:flex-start; }
   .short-workspace .canvas-insert-dock .insert-primary { display:flex; flex:none; }
-  .short-workspace .canvas-insert-dock .insert-primary > * { flex:none; width:56px; }
-  .short-workspace .canvas-insert-dock .insert-primary > button { width:44px; }
-  .short-workspace .canvas-insert-dock { overflow-x:auto; }
+  .short-workspace .canvas-insert-dock .insert-primary > * { flex:none; width:max-content; }
+  .short-workspace .canvas-insert-dock .insert-primary :is(.draw-entry, .shape-entry, .line-entry) { flex:none; width:max-content; }
+  .short-workspace .canvas-insert-dock .insert-primary > .insert-placeholder { width:56px; }
+  .short-workspace .stage-footer .canvas-insert-dock { max-width:calc(100cqw - 32px); overflow-x:auto; }
 }
 
 /* The starting workspace has no editing context. Pane preferences remain intact
