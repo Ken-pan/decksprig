@@ -183,7 +183,14 @@ editing in settings/dialog inputs retains its native keyboard behavior.
 
 Small screens expand the AI pane for readable changes. Previewing returns focus
 to the exposed canvas, with an explicit Review changes action to reopen the pane.
-The action footer remains visible while proposal text scrolls.
+The preview label sits outside the fitted artwork. Page navigation reflects the
+projected slides and keeps keyboard focus at the first and last page.
+The action footer remains visible while proposal text scrolls. If paging disables
+the focused control, focus moves to the new change details. Return from the pane's
+preview button keeps focus in the pane. Decision errors live with the change
+details while the originating action stays available for retry. If saving
+succeeds but updating the proposal status is still pending, the compose pane
+offers a status retry without applying the operations again.
 
 Foreground content does not imply a filled primary control. Contextual toolbars
 use quiet command buttons; their arrow keys move focus without invoking actions.

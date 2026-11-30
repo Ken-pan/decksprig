@@ -200,7 +200,13 @@
     if (value !== 'ai') previewProposal = false;
   }
   function nextSlide(direction: number) {
-    if(proposalDeck){const index=proposalDeck.slides.findIndex(s=>s.id===previewActiveId);previewActiveId=proposalDeck.slides[Math.max(0,Math.min(proposalDeck.slides.length-1,index+direction))].id;return;}
+    if(proposalDeck){
+      const index=navigationIndex+direction, slide=proposalDeck.slides[index];
+      if(!slide)return;
+      previewActiveId=slide.id;
+      if(index===0||index===navigationCount-1)document.activeElement?.closest<HTMLElement>('.focus-page-controls')?.focus();
+      return;
+    }
     const slide = editor.deck?.slides[activeIndex + direction];
     if (slide) {editor.chooseSlide(slide.id);void focusCanvasSelection();}
   }
@@ -486,7 +492,7 @@
   function enterEditable() { editor.sourceMode = false; if (innerWidth <= 760) rightOpen = false; void focusCanvasSelection(); }
   function returnCurrentVersion() { previewProposal = false; if (innerWidth > 760 || !rightOpen || canvasFocus) void focusCanvasSelection(); }
   function toggleProposalPreview() {
-    if (proposalDeck) { returnCurrentVersion(); return; }
+    if (proposalDeck) { previewProposal=false; return; }
     if (!editor.pending || editor.pending.baseRevision !== editor.deck?.revision) return;
     editor.additiveSelection = false; editor.editingId = '';previewActiveId=editor.activeId;previewRevision=editor.deck?.revision??0;previewDocumentId=editor.deck?.id??''; previewProposal = true; if (innerWidth <= 760) { rightOpen = false; void focusCanvasSelection(); }
   }
@@ -496,6 +502,8 @@
   let displayedDeck = $derived(proposalDeck ?? editor.deck);
   let hasImportReport = $derived(Boolean(editor.deck?.provenance || editor.deck?.slides.some(slide => slide.source)));
   let activeIndex = $derived(editor.deck?.slides.findIndex(s => s.id === editor.slide?.id) ?? 0);
+  const navigationIndex=$derived(proposalDeck?proposalDeck.slides.indexOf(displayedSlide!):activeIndex);
+  const navigationCount=$derived(displayedDeck?.slides.length??0);
   let fittedScale = $derived(editor.deck ? fitScale(editor.deck.width,editor.deck.height,availableW,availableH) : 1);
   let currentScale = $derived(zoomMode==='fit'?fittedScale:zoom);
   let stageWidth = $derived(editor.deck ? editor.deck.width*currentScale : 800);
@@ -1054,8 +1062,10 @@
       if (document.hidden || !editor.deck || editor.pending || polling) return;
       const deckId = editor.deck.id; polling = true;
       void api(`/api/decks/${deckId}/proposals`).then((ps: any[]) => {
-        if (disposed || editor.deck?.id !== deckId || editor.pending || !ps.length) return;
-        editor.pending = ProposalSchema.parse(ps[0].proposal); editor.pendingId = ps[0].id; panel = 'ai'; rightOpen = true;
+        if (disposed || editor.deck?.id !== deckId || editor.pending) return;
+        const next=ps.find(item=>!Object.hasOwn(editor.proposalReceipts,item.id));
+        if (!next) return;
+        editor.pending = ProposalSchema.parse(next.proposal); editor.pendingId = next.id; panel = 'ai'; rightOpen = true;
       }).catch(() => {}).finally(() => { polling = false; });
     }, 8000);
     if (stage) observer.observe(stage);
@@ -1172,21 +1182,22 @@
         </div>
         <div class="canvas-overlay" use:canvasOverlay>
           <div class="canvas-overlay-top">
-          <div class="canvas-meta" class:has-hidden-slide={displayedSlide?.hidden} hidden={!displayedSlide?.hidden && !canvasFocus}>{#if displayedSlide?.hidden}<SlideVisibilityNotice allHidden={Boolean(displayedDeck?.slides.every(s=>s.hidden))} preview={Boolean(proposalDeck)} onunhide={()=>toggleSlideHidden()}/>{/if}{#if canvasFocus}<span class="focus-document">{editor.deck?.title}<span class="focus-separator">/</span>{slideLabel(activeIndex)}</span>{/if}</div>
+          <div class="canvas-meta" class:has-hidden-slide={displayedSlide?.hidden} hidden={!displayedSlide?.hidden && !canvasFocus}>{#if displayedSlide?.hidden}<SlideVisibilityNotice allHidden={Boolean(displayedDeck?.slides.every(s=>s.hidden))} preview={Boolean(proposalDeck)} onunhide={()=>toggleSlideHidden()}/>{/if}{#if canvasFocus}<span class="focus-document">{editor.deck?.title}<span class="focus-separator">/</span>{slideLabel(navigationIndex)}</span>{/if}</div>
           {#if editor.editingGroup&&!editor.sourceMode&&!proposalDeck&&!insertTool}<div class="canvas-group-navigation"><AsyncFeature feature="group-navigation" props={{}}/></div>{/if}
           {#if fileDropActive}<div class="canvas-drop-feedback" aria-hidden="true"><span>Drop files here</span></div>{/if}
           </div>
           <div class="canvas-overlay-bottom">
-          {#if proposalDeck}<div class="task-preview-caption" role="status"><Sparkles size={14} /><span>AI change preview · Not applied</span><Button variant="secondary" aria-label="Exit preview and return to the current version" onclick={returnCurrentVersion}>Exit preview</Button></div>{:else if !editor.sourceMode && insertTool && insertTool !== 'draw'}<div class="insertion-status" class:has-asset={Boolean(insertImage)} role="status"><span>{#if insertImage}<img class="insertion-thumbnail" src={insertImage.src} alt="" /><span class="insertion-asset-label"><b>{isGraphicBackground(insertImage.resource?.id) ? 'Area fill' : insertImage.resource?.kind === 'icon' ? 'Icon' : insertImage.resource?.kind === 'illustration' ? 'Illustration' : 'Image'} <span class="insertion-default-size" title="Default size in page pixels">{insertSize}</span></b><small title={insertImage.name}>{imageTotal > 1 ? `${imagePlaced + 1} of ${imageTotal} · ` : ''}{insertImage.name}</small></span>{:else}<span class="insertion-asset-label"><b>{insertBlock?.name ?? insertLabels[insertTool]}</b><small>{insertSize}</small></span>{/if}<span class="insertion-instructions" title="Arrow keys position the preview · Shift + Arrow moves 10 px · Enter places · Esc cancels">{insertImage && isGraphicBackground(insertImage.resource?.id) ? 'Drag to fill an area · Click for default size' : insertTool === 'text' ? 'Click to type · Drag a text box' : 'Click to place · Drag to size'}</span></span><button class="text-btn" onclick={() => {cancelInsertion();void focusCanvasSelection();}} aria-label="Cancel insertion"><X size={14} /><span>Cancel</span><kbd>Esc</kbd></button></div>{/if}
+          {#if !proposalDeck && !editor.sourceMode && insertTool && insertTool !== 'draw'}<div class="insertion-status" class:has-asset={Boolean(insertImage)} role="status"><span>{#if insertImage}<img class="insertion-thumbnail" src={insertImage.src} alt="" /><span class="insertion-asset-label"><b>{isGraphicBackground(insertImage.resource?.id) ? 'Area fill' : insertImage.resource?.kind === 'icon' ? 'Icon' : insertImage.resource?.kind === 'illustration' ? 'Illustration' : 'Image'} <span class="insertion-default-size" title="Default size in page pixels">{insertSize}</span></b><small title={insertImage.name}>{imageTotal > 1 ? `${imagePlaced + 1} of ${imageTotal} · ` : ''}{insertImage.name}</small></span>{:else}<span class="insertion-asset-label"><b>{insertBlock?.name ?? insertLabels[insertTool]}</b><small>{insertSize}</small></span>{/if}<span class="insertion-instructions" title="Arrow keys position the preview · Shift + Arrow moves 10 px · Enter places · Esc cancels">{insertImage && isGraphicBackground(insertImage.resource?.id) ? 'Drag to fill an area · Click for default size' : insertTool === 'text' ? 'Click to type · Drag a text box' : 'Click to place · Drag to size'}</span></span><button class="text-btn" onclick={() => {cancelInsertion();void focusCanvasSelection();}} aria-label="Cancel insertion"><X size={14} /><span>Cancel</span><kbd>Esc</kbd></button></div>{/if}
           </div>
         </div>
         </div>
+        {#if proposalDeck}<div class="task-preview-caption" role="status"><Sparkles size={14} /><span>AI change preview · Not applied</span><Button variant="secondary" aria-label="Exit preview and return to the current version" onclick={returnCurrentVersion}>Exit preview</Button></div>{/if}
         {#if editor.deck}
         <footer class="stage-footer" class:compact-insert={contextualCanvasTools&&!canvasToolsExpanded} aria-label="Canvas view tools">
           <div class="canvas-utility-left">
             {#if source?.render && !proposalDeck}<div class="canvas-version"><ActionMenu label="Slide version" iconOnly={viewportWidth<=760} items={[{label:"Editable version",checked:!editor.sourceMode,onselect:()=>editor.sourceMode=false},{label:"Source reference",checked:editor.sourceMode,onselect:()=>{editor.sourceMode=true;editor.selected=[];editor.additiveSelection=false;editor.layerPickerId="";}}]}>{#if viewportWidth<=760}{#if editor.sourceMode}<BookOpen size={16}/>{:else}<MousePointer2 size={16}/>{/if}{:else}<span>{editor.sourceMode ? "Source" : "Editable"}</span>{/if}</ActionMenu></div>{/if}
             {#if !canvasFocus && !proposalDeck}<button class="text-btn" class:active={notesOpen} aria-label="Notes" title="Notes" aria-pressed={notesOpen} onclick={() => notesOpen = !notesOpen}><FileText size={14} /><span>Notes</span></button>{/if}
-          {#if canvasFocus || slidesHidden}<div class="focus-page-controls" tabindex="-1" role="group" aria-label="Slide navigation"><button class="icon-btn small" aria-label="Previous slide" disabled={activeIndex <= 0} onclick={() => nextSlide(-1)}><ArrowLeft /></button><span class="slide-count">{activeIndex + 1} / {editor.deck?.slides.length ?? 0}</span><button class="icon-btn small" aria-label="Next slide" disabled={activeIndex >= (editor.deck?.slides.length ?? 1) - 1} onclick={() => nextSlide(1)}><ArrowRight /></button></div>{#if canvasFocus}<div class="divider"></div>{/if}{/if}
+          {#if canvasFocus || slidesHidden}<div class="focus-page-controls" tabindex="-1" role="group" aria-label="Slide navigation"><button class="icon-btn small" aria-label="Previous slide" disabled={navigationIndex<=0} onclick={()=>nextSlide(-1)}><ArrowLeft/></button><span class="slide-count" aria-live="polite">{navigationIndex+1} / {navigationCount}</span><button class="icon-btn small" aria-label="Next slide" disabled={navigationIndex>=navigationCount-1} onclick={()=>nextSlide(1)}><ArrowRight/></button></div>{#if canvasFocus}<div class="divider"></div>{/if}{/if}
 
           </div>
           {#if editor.deck}

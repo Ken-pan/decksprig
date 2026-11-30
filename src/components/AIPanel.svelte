@@ -7,7 +7,7 @@
   import Notice from './ui/Notice.svelte';
   import PropertyChoice from './ui/PropertyChoice.svelte';
   import { CornerDownLeft, Check, Trash2, X, Settings2, Ellipsis, ChevronLeft, ChevronRight, ChevronDown, Sparkles } from '@lucide/svelte';
-  import { editor } from '../core/editor.svelte';
+  import { api, editor } from '../core/editor.svelte';
   import WorkflowReview from './WorkflowReview.svelte';
   import type {WorkflowOutcome,WorkflowRequest,AIInformation} from '../core/workflows';
   import {readAISession,saveAISession,appendAIHistory,type AIHistory} from '../core/ai-session';
@@ -21,13 +21,13 @@
   let root=$state<HTMLDivElement>();
   let prompt = $state(''); let scope = $state('slide'); let busy = $state(false); let error = $state('');
   let information=$state<AIInformation>();
-  let status=$state('');let controller:AbortController|undefined;let requestDeckId=$state('');
+  let status=$state(''),applied=$state(false);let controller:AbortController|undefined;let requestDeckId=$state('');
   function cancel(){controller?.abort();controller=undefined;busy=false;requestDeckId='';status='Stopped. Your request is kept.';}
   onDestroy(()=>controller?.abort());
   $effect(()=>{if(busy&&requestDeckId&&editor.deck?.id!==requestDeckId)cancel();});
   const selection=$derived(editor.selection.filter(item=>!item.locked));
   let history=$state<AIHistory>([]),submittedPrompt='';let documentId='',loadedVersion=0;
-  $effect(()=>{const id=editor.deck?.id??'',version=sessionVersion;untrack(()=>{if(id===documentId&&version===loadedVersion)return;loadedVersion=version;if(controller)cancel();const draft=readAISession(id);prompt=draft.prompt;scope=draft.scope;history=draft.history;submittedPrompt='';status='';error='';information=undefined;documentId=id;});});
+  $effect(()=>{const id=editor.deck?.id??'',version=sessionVersion;untrack(()=>{if(id===documentId&&version===loadedVersion)return;loadedVersion=version;if(controller)cancel();const draft=readAISession(id);prompt=draft.prompt;scope=draft.scope;history=draft.history;submittedPrompt='';status='';applied=false;error='';information=undefined;documentId=id;});});
   $effect(()=>{const id=editor.deck?.id??'';if(id&&id===documentId)saveAISession(id,{prompt,scope,history});});
   function remember(summary:string,result:AIHistory[number]['status']){history=appendAIHistory(history,submittedPrompt||prompt||summary,summary,result,editor.deck?.revision??0);}
   let workflowError=$state('');
@@ -57,12 +57,22 @@
   ];
   $effect(() => { if (scope === 'selection' && !selection.length && !busy) scope = 'slide'; });
   function useSuggestion(value: string, targetScope?:string) { if(busy)return;prompt = value;if(targetScope)scope=targetScope;requestInput?.focus(); }
-  let acting = $state<'apply' | 'dismiss' | ''>('');
+  let acting = $state<'apply' | 'refine' | 'discard' | 'receipt' | ''>('');
   let reviewPage=$state(0),reviewBody=$state<HTMLDivElement>();
   const reviewRange=$derived(proposalReviewRange(editor.pending?.operations.length??0,reviewPage));
+  const receiptIds=$derived(Object.keys(editor.proposalReceipts).filter(id=>{
+    const receipt=editor.proposalReceipts[id];
+    return receipt.pending&&receipt.deckId===editor.deck?.id;
+  }));
   let changes = $derived(active&&editor.pending&&editor.deck?proposalReviewChanges(editor.deck,editor.pending,reviewRange.page):[]);
   $effect(()=>{editor.pending;reviewPage=0;});
-  function showChanges(page:number){reviewPage=page;reviewBody?.scrollTo({top:0});}
+  async function showChanges(page:number, origin:HTMLButtonElement){
+    const heldFocus=document.activeElement===origin;
+    reviewPage=page;
+    await tick();
+    reviewBody?.scrollTo({top:0});
+    if(heldFocus&&origin.disabled&&(document.activeElement===origin||document.activeElement===document.body))reviewBody?.focus({preventScroll:true});
+  }
   let stale = $derived(Boolean(editor.pending && editor.pending.baseRevision !== editor.deck?.revision));
   let validationError = $derived.by(() => {
     if (!active || !editor.pending || !editor.deck || stale) return '';
@@ -70,24 +80,54 @@
     catch { return 'This proposal contains changes that cannot be applied. Generate a new proposal.'; }
   });
   let needsRegeneration = $derived(stale || Boolean(validationError));
-  async function proposalAction(action: 'apply' | 'dismiss') {
-    if (acting || !editor.pending) return;
-    const focusOrigin=document.activeElement;
-    const focusHere=root?.contains(focusOrigin);
-    const proposal=editor.pending;acting = action; error = '';
-    try { if (action === 'apply') await editor.acceptProposal(); else await editor.dismissProposal();
-      if(action==='apply'&&editor.pending===proposal)throw new Error(editor.error||'The changes could not be applied. Generate a new proposal.');
-      remember(proposal.summary,action==='apply'?'applied':'discarded');if(action==='apply'){prompt='';submittedPrompt='';status='Changes applied. Continue with a follow-up request.';}
-      await tick();
-      if (!editor.pending && focusHere && (document.activeElement === document.body || document.activeElement === focusOrigin)) requestInput?.focus({preventScroll:true});
+  function actionFocus() {
+    return root?.contains(document.activeElement) ? document.activeElement : null;
+  }
+  async function returnToRequest(origin: Element | null, deckId: string | undefined) {
+    await tick();
+    if (!origin || origin.isConnected || editor.deck?.id!==deckId || editor.pending || document.activeElement!==document.body) return;
+    (root?.querySelector<HTMLButtonElement>('.ai-receipt button') ?? requestInput)?.focus();
+  }
+  async function updateReceipts(ids: readonly string[]) {
+    for (const id of ids) {
+      try { await api(`/api/proposals/${id}`, 'POST', {status:'applied'}); }
+      catch { return; }
+      editor.proposalReceipts[id].pending=false;
     }
-    catch (failure: any) { error = failure.message; }
-    finally { acting = ''; }
+  }
+  async function retryReceipt() {
+    if (acting || editor.dirty) return;
+    const origin=actionFocus(), deckId=editor.deck?.id;
+    acting='receipt';
+    try { await updateReceipts(receiptIds); }
+    finally { acting=''; }
+    await returnToRequest(origin,deckId);
+  }
+  async function proposalAction(action: 'apply' | 'refine' | 'discard') {
+    if (acting || !editor.pending) return;
+    const origin=actionFocus(), proposal=editor.pending, deckId=editor.deck?.id;
+    acting=action;error='';
+    try {
+      if (action==='apply') await editor.acceptProposal(); else await editor.dismissProposal();
+      if (editor.deck?.id!==deckId) return;
+      if (editor.pending===proposal) throw new Error(editor.error||'The changes could not be applied. Generate a new proposal.');
+      remember(proposal.summary,action==='apply'?'applied':'discarded');
+      if (action==='apply') {
+        prompt='';submittedPrompt='';applied=true;
+        if (!editor.dirty) await updateReceipts(receiptIds);
+      }
+    } catch (failure) {
+      if(editor.deck?.id===deckId&&editor.pending===proposal){
+        error=(failure as Error).message;
+        reviewBody?.scrollTo({top:0});
+      }
+    } finally { acting=''; }
+    await returnToRequest(origin,deckId);
   }
   async function generate() {
-    if (!editor.deck || busy || editor.pending || !prompt.trim() || (scope === 'selection' && !selection.length)) return;
+    if (!editor.deck || busy || acting || editor.pending || !prompt.trim() || (scope === 'selection' && !selection.length)) return;
     if(!modelReady){error='Choose a model and configure any required credentials first.';return;}
-    busy = true; error = '';status='Reading the selected context…';
+    busy = true; error = '';applied=false;status='Reading the selected context…';
     const run=new AbortController();controller=run;requestDeckId=editor.deck.id;
     const requestedDocument=editor.deck.id,requestedRevision=editor.deck.revision;
     const requestScope={slideIds:scope==='deck'?editor.deck.slides.map(slide=>slide.id):[editor.slide!.id],elementIds:scope==='selection'?selection.map(item=>item.id):[]};
@@ -105,7 +145,7 @@
       await tick();
       if (focusHere && (document.activeElement === document.body || root?.contains(document.activeElement))) root?.querySelector<HTMLElement>('.ai-preview')?.focus({preventScroll:true});
     } catch (e: any) { if(!run.signal.aborted)error=e.name==='TimeoutError'?'The model took too long. Reduce the scope and try again.':e.message; }
-    finally { if(controller===run){controller=undefined;busy=false;requestDeckId='';} }
+    finally { if(controller===run){controller=undefined;busy=false;requestDeckId='';status='';} }
   }
 </script>
 <div bind:this={root} class="ai-panel" data-review={Boolean(editor.pending)}>
@@ -115,22 +155,27 @@
     <!-- Scrollable proposal text needs a keyboard stop before the fixed actions. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="ai-preview" bind:this={reviewBody} in:uiPresence role="region" tabindex="0" aria-label="AI change details">
-      <div class="ai-review-heading"><div class="section-label"><span>Change preview</span><span>{countLabel(editor.pending.operations.length, "change")}</span></div>{#if reviewRange.pages>1}<nav class="ai-review-pages" aria-label="Proposal changes"><Button variant="quiet" aria-label="Previous changes" disabled={reviewRange.page===0} onclick={()=>showChanges(reviewRange.page-1)}><ChevronLeft size={16}/></Button><span role="status">{reviewRange.start+1}–{reviewRange.end} of {editor.pending.operations.length}</span><Button variant="quiet" aria-label="Next changes" disabled={reviewRange.page===reviewRange.pages-1} onclick={()=>showChanges(reviewRange.page+1)}><ChevronRight size={16}/></Button></nav>{/if}</div>
+      <div class="ai-review-heading"><div class="section-label"><span>Change preview</span><span>{countLabel(editor.pending.operations.length, "change")}</span></div>{#if reviewRange.pages>1}<nav class="ai-review-pages" aria-label="Proposal changes"><Button variant="quiet" aria-label="Previous changes" disabled={reviewRange.page===0} onclick={event=>void showChanges(reviewRange.page-1,event.currentTarget)}><ChevronLeft size={16}/></Button><span role="status">{reviewRange.start+1}–{reviewRange.end} of {editor.pending.operations.length}</span><Button variant="quiet" aria-label="Next changes" disabled={reviewRange.page===reviewRange.pages-1} onclick={event=>void showChanges(reviewRange.page+1,event.currentTarget)}><ChevronRight size={16}/></Button></nav>{/if}</div>
+      {#if error}<Notice class="ai-review-error" tone="error" title="Proposal action failed" message={error}/>{/if}
       <p class="ai-summary">{editor.pending.summary}</p>
       {#each changes as change,index (reviewRange.start+index)}<ProposalChange {change}/>{/each}
       {#if stale}<Notice tone="warning" title="Proposal needs an update" message="The document has changed. Edit the request and generate a new proposal."/>{/if}
       {#if validationError}<Notice tone="error" message={validationError}/>{/if}
     </div>
     <div class="ai-review-actions">
-      {#if error}<Notice tone="error" title="Proposal action failed" message={error}/>{/if}
-      {#if needsRegeneration}<Button variant="primary" busy={acting === 'dismiss'} onclick={() => proposalAction('dismiss')}>Edit request</Button>
-      {:else}<div class="ai-review-buttons"><Button variant={preview ? 'secondary' : 'primary'} disabled={Boolean(acting)} aria-label={preview ? "Exit preview and return to the current version" : "Preview changes"} onclick={onpreview}>{preview ? 'Exit preview' : 'Preview'}</Button><Button variant={preview ? 'primary' : 'secondary'} busy={acting === 'apply'} disabled={acting === 'dismiss'} onclick={() => proposalAction('apply')}><Check size={15} />Apply changes</Button></div>{/if}
-      <div class="ai-review-secondary">{#if !needsRegeneration}<Button variant="quiet" size="sm" disabled={Boolean(acting)} onclick={()=>proposalAction('dismiss')}>Refine request</Button>{/if}<ActionMenu label="Proposal actions" iconOnly disabled={Boolean(acting)} items={[{label:'Discard proposal',icon:X,tone:'danger',onselect:()=>proposalAction('dismiss') }]}><Ellipsis size={16}/></ActionMenu></div>
+      {#if needsRegeneration}<Button variant="primary" busy={acting==='refine'} disabled={Boolean(acting)&&acting!=='refine'} onclick={()=>proposalAction('refine')}>Edit request</Button>
+      {:else}<div class="ai-review-buttons"><Button variant={preview?'secondary':'primary'} disabled={Boolean(acting)} aria-label={preview?"Exit preview and return to the current version":"Preview changes"} onclick={onpreview}>{preview?'Exit preview':'Preview'}</Button><Button variant={preview?'primary':'secondary'} busy={acting==='apply'} disabled={Boolean(acting)&&acting!=='apply'} onclick={()=>proposalAction('apply')}><Check size={15}/>Apply changes</Button></div>{/if}
+      <div class="ai-review-secondary">{#if !needsRegeneration}<Button variant="quiet" size="sm" busy={acting==='refine'} disabled={Boolean(acting)&&acting!=='refine'} onclick={()=>proposalAction('refine')}>Refine request</Button>{/if}<ActionMenu label="Proposal actions" iconOnly busy={acting==='discard'} disabled={Boolean(acting)&&acting!=='discard'} items={[{label:'Discard proposal',icon:X,tone:'danger',onselect:()=>proposalAction('discard')}]}>{#if acting!=='discard'}<Ellipsis size={16}/>{/if}</ActionMenu></div>
       <p class="hint">Check content and sources. ⌘Z to undo.</p>
     </div>
   {:else}
     <div class="ai-request-body">
       <div class="ai-request-heading"><h3><Sparkles size={16} aria-hidden="true"/>Ask AI</h3></div>
+      {#if receiptIds.length&&!editor.dirty&&acting!=='apply'}
+        <Notice class="ai-receipt" tone="warning" title="Proposal status pending" message="Changes were saved. Update the proposal status to finish.">
+          {#snippet actions()}<Button variant="secondary" busy={acting==='receipt'} onclick={retryReceipt}>Retry status</Button>{/snippet}
+        </Notice>
+      {/if}
       <div class="ai-compose">
         <div class="field-label"><span>Apply to</span><PropertyChoice label="AI edit scope" value={scope} disabled={busy} options={[{value:'selection',label:'Selection',disabled:!selection.length},{value:'slide',label:'This slide'},{value:'deck',label:'All slides'}]} onchange={value=>scope=value}/>
         <p class="hint ai-scope-context" aria-live="polite">{context}</p></div>
@@ -149,7 +194,7 @@
     <button class="text-btn ai-model-action" disabled={busy} onclick={onsettings} aria-label={settings.model ? `${settings.model} · AI model settings` : "Choose model in AI settings"} title={settings.model || 'Choose model'}><Settings2 size={14} /><span>{settings.model || 'Choose model'}</span></button>
     <Button variant="primary" busy={busy} onclick={generate} disabled={!modelReady || Boolean(acting) || !prompt.trim() || (scope === 'selection' && !selection.length)} aria-label={error?'Retry request':'Run request with AI'}>{error?'Retry request':'Run request'}</Button>
     {#if busy}<Button onclick={cancel}>Stop</Button>{/if}
-    <p class="hint ai-progress" role="status" aria-live="polite">{busy ? status : status.startsWith('Stopped') ? status : '⌘Enter to run'}</p>
+    <p class="hint ai-progress" role="status" aria-live="polite">{acting==='apply'?'Saving changes…':applied&&(editor.dirty||!receiptIds.length)?(editor.dirty?'Changes applied. Save to finish.':'Changes applied. Continue with a follow-up request.'):status||'⌘Enter to run'}</p>
     </div>
   {/if}
 </div>
@@ -174,7 +219,9 @@
   .ai-request-actions>.hint{text-align:center;font-size:var(--ui-meta)}
   .ai-model-action{justify-content:flex-start;min-width:0;color:var(--text-secondary)}
   .ai-model-action span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ai-review-buttons{grid-template-columns:1fr}
+  .ai-review-buttons{grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr))}
+  .ai-preview :global(.ai-review-error){margin-top:8px}
+  .ai-request-body :global(.ai-receipt){margin-bottom:16px}
   .ai-review-heading{position:sticky;top:0;z-index:1;background:var(--surface-chrome);padding-bottom:8px;border-bottom:1px solid var(--border-subtle)}
   .ai-review-pages{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;font-size:var(--ui-meta);color:var(--text-secondary);font-variant-numeric:tabular-nums}
   .ai-review-pages :global(button){flex:none;min-width:36px;padding:8px}

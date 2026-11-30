@@ -5,14 +5,14 @@
   import { positionFloating } from '../../ui-viewport';
   import {popoverFocus} from '../../ui-focus';
   type Item = {label: string; icon?: Component<any>; shortcut?: string; checked?: boolean; disabled?: boolean; divider?: boolean; tone?: 'danger'; onselect: (event?: MouseEvent) => void};
-  let {label, items, disabled = false, active = false, iconOnly = false, children, class: className = ''}: {label: string; items: Item[]; disabled?: boolean; active?: boolean; iconOnly?: boolean; children?: Snippet; class?: string} = $props();
+  let {label, items, disabled = false, busy = false, active = false, iconOnly = false, children, class: className = ''}: {label: string; items: Item[]; disabled?: boolean; busy?: boolean; active?: boolean; iconOnly?: boolean; children?: Snippet; class?: string} = $props();
   const id = $props.id();
   let menu = $state<HTMLDivElement>();
   let trigger = $state<HTMLDivElement>();
   let open = $state(false);
   let fromEnd = false;
   let search = '', searchedAt = 0, positionFrame = 0;
-  export function toggle() { if (!disabled) menu?.togglePopover(); }
+  export function toggle() { if (!disabled && !busy) menu?.togglePopover(); }
   const buttons = () => Array.from(menu?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
   function position() {
     if (!menu || !trigger || !open) return;
@@ -64,7 +64,7 @@
 </script>
 
 <div class="ui-action-menu-trigger {className}" class:icon-only={iconOnly} bind:this={trigger}>
-  <Button {disabled} kind={iconOnly ? 'icon' : 'text'} class={active ? 'active' : ''} aria-label={label} title={label} aria-haspopup="menu" aria-controls={id} aria-expanded={open} popovertarget={id} onkeydown={event => { if (!event.isComposing && event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); fromEnd = event.key === 'ArrowUp'; menu?.showPopover(); } }}>
+  <Button {disabled} {busy} kind={iconOnly ? 'icon' : 'text'} class={active ? 'active' : ''} aria-label={label} title={label} aria-haspopup="menu" aria-controls={id} aria-expanded={open} popovertarget={id} onkeydown={event => { if (!event.isComposing && event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); fromEnd = event.key === 'ArrowUp'; menu?.showPopover(); } }}>
     {@render children?.()}{#if !iconOnly}<ChevronDown data-ui-marker size={14} aria-hidden="true" />{/if}
   </Button>
 </div>

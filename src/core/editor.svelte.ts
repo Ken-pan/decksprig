@@ -74,6 +74,8 @@ export class Editor {
   recoveryIndex = $state(0);
   pending = $state<Proposal | null>(null);
   pendingId = $state('');
+  // Keep applied IDs for this session so a delayed poll cannot reopen a finished decision.
+  proposalReceipts = $state<Record<string,{deckId:string; pending:boolean}>>({});
   clipboard = $state.raw<SlideElement[]>([]);
   clipboardLayouts: GroupLayout[] = [];
   clipboardGroups:SlideGroup[]=[];
@@ -536,10 +538,14 @@ export class Editor {
     const revision = this.deck.revision;
     this.commit(this.pending.operations, '', 'ai', this.pending.baseRevision);
     if (this.deck.revision === revision) return;
-    const id = this.pendingId; this.pending = null; this.pendingId = '';
+    if (this.pendingId) this.proposalReceipts[this.pendingId] = {deckId:this.deck.id,pending:true};
+    this.pending = null; this.pendingId = '';
     await this.flush();
-    if (id && !this.error) await api(`/api/proposals/${id}`, 'POST', {status: 'applied'});
   }
-  async dismissProposal() { if (this.pendingId) await api(`/api/proposals/${this.pendingId}`, 'POST', {status: 'dismissed'}); this.pending = null; this.pendingId = ''; }
+  async dismissProposal() {
+    const proposal=this.pending;
+    if (this.pendingId) await api(`/api/proposals/${this.pendingId}`, 'POST', {status:'dismissed'});
+    if (this.pending===proposal) { this.pending = null; this.pendingId = ''; }
+  }
 }
 export const editor = new Editor();
