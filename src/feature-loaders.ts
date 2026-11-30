@@ -25,6 +25,7 @@ export const loaders = {
   'selection-actions': () => import('./components/SelectionObjectActions.svelte'),
   fonts: () => import('./components/FontLibrary.svelte'),
   settings: () => import('./components/SettingsContent.svelte'),
+  'storage-settings': () => import('./components/StorageSettings.svelte'),
   'export-options': () => import('./components/export-dialog-components'),
   'export-progress': () => import('./components/export-dialog-components').then(({ExportProgress})=>({default:ExportProgress})),
   'import-options': () => import('./components/ImportOptions.svelte'),
