@@ -192,6 +192,13 @@ details while the originating action stays available for retry. If saving
 succeeds but updating the proposal status is still pending, the compose pane
 offers a status retry without applying the operations again.
 
+Transition categories use one keyboard stop and arrow selection. Effect
+cards use one keyboard stop and arrow browsing, then apply on activation.
+Inline previews run in the authored direction. Figma Smart animate uses the
+transition on the current slide and the next visible slide as its destination.
+Scrubbing and speed changes retain playback position. The editor's reduced
+motion preference settles inline previews to the destination.
+
 Motion preview keeps the editor's current slide and source view. Animation
 groups retain their expansion and keyboard position when their order changes,
 including across pages. Closing the Figma backup disclosure or dialog cancels

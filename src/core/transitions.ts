@@ -137,12 +137,18 @@ export function createPageTransition(frames: typeof transitionFrames, easings: R
       // Native spring overshoot can uncover the page edge. Slides reveals black
       // there; a destination-colored plane incorrectly erases that movement.
       if(stage && doc && typeof getComputedStyle==='function') {
-        const color=(target:HTMLElement|null)=>{const page=target?.querySelector<HTMLElement>('.slide-render,.slide,.transition-demo-page') ?? target;const value=page?getComputedStyle(page).backgroundColor:'';return value && value!=='rgba(0, 0, 0, 0)'?value:'rgb(24, 28, 25)';};
+        // Smart animate keeps the page in place while its artwork and fill blend.
+        const blendFill = !source || source.style === 'SMART_ANIMATE';
+        const color = (target: HTMLElement | null) => {
+          const page = target?.querySelector<HTMLElement>('.slide-render,.slide,.transition-demo-page') ?? target;
+          const value = page ? getComputedStyle(page).backgroundColor : '';
+          return value && value !== 'rgba(0, 0, 0, 0)' ? value : source ? '#000' : 'rgb(24, 28, 25)';
+        };
         const style=getComputedStyle(incoming);
         backdrop=doc.createElement('div');backdrop.dataset.transitionBackdrop='';backdrop.setAttribute('aria-hidden','true');
-        Object.assign(backdrop.style,{position:'absolute',pointerEvents:'none',left:incoming.offsetLeft+'px',top:incoming.offsetTop+'px',width:incoming.clientWidth+'px',height:incoming.clientHeight+'px',translate:style.translate || 'none',backgroundColor:source?'#000':color(incoming),zIndex:'0'});
+        Object.assign(backdrop.style,{position:'absolute',pointerEvents:'none',left:incoming.offsetLeft+'px',top:incoming.offsetTop+'px',width:incoming.clientWidth+'px',height:incoming.clientHeight+'px',translate:style.translate || 'none',backgroundColor:blendFill?color(incoming):'#000',zIndex:'0'});
         stage.insertBefore(backdrop,outgoing ?? incoming);
-        if(!source)try{animations.push(backdrop.animate([{backgroundColor:color(outgoing ?? incoming)},{backgroundColor:color(incoming)}],settings));}catch{/* Static tone remains if color animation is unavailable. */}
+        if(blendFill)try{animations.push(backdrop.animate([{backgroundColor:color(outgoing ?? incoming)},{backgroundColor:color(incoming)}],settings));}catch{/* Static tone remains if color animation is unavailable. */}
       }
       for(const [target,enter] of [[incoming,true],[outgoing,false]] as const) {
         if(!target)continue;

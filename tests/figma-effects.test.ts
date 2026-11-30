@@ -35,3 +35,18 @@ test('link-only changes reuse page and glyph exports while fresh interaction met
  let glyphs=0,pages=0,target:any={type:'URL',value:'https://example.com/one'};const text:any={id:'linked',type:'TEXT',name:'Link',opacity:1,characters:'Hello',width:200,height:50,fills:[{type:'SOLID',color:{r:0,g:0,b:0}}],getStyledTextSegments:()=>[{characters:'Hello',start:0,end:5,hyperlink:target,fontName:{family:'Inter',style:'Regular'},fontSize:32,fontWeight:400,fills:text.fills,lineHeight:{unit:'AUTO'},letterSpacing:{unit:'PIXELS',value:0}}],exportAsync:async()=>{glyphs++;return '<svg><text>Hello</text></svg>';}};const slide:any={id:'slide',type:'SLIDE',name:'Slide',width:1920,height:1080,children:[text],fills:[],exportAsync:async()=>{pages++;return new Uint8Array([1]);}},figma={root:{name:'Links'},editorType:'slides',fileKey:'file',base64Encode:(v:Uint8Array)=>Buffer.from(v).toString('base64')},cache=new Map();
  const first=await captureFigma(figma,[slide],true,cache);target={type:'URL',value:'mailto:hello@example.com'};const second=await captureFigma(figma,[slide],true,cache);assert.equal(second.slides[0].children[0].textLink,target.value);assert.equal(pages,1);assert.equal(glyphs,2);assert.deepEqual(second.renders,first.renders);target=null;const removed=await captureFigma(figma,[slide],true,cache);assert.equal(removed.slides[0].children[0].textLink,undefined);assert.equal(pages,1);assert.equal(glyphs,2);text.fills=[{type:'SOLID',color:{r:1,g:0,b:0}}];await captureFigma(figma,[slide],true,cache);assert.equal(pages,2);assert.equal(glyphs,4);
 });
+
+test('an explicit Deck transition switch clears metadata while omitted metadata preserves retiming', () => {
+  const slide = blankSlide();
+  slide.transition = importSlideTransition({style:'SMART_ANIMATE', duration:3.2, curve:'EASE_IN', timing:{type:'ON_CLICK'}});
+  const deck = newDeck('Native transition', [slide]);
+  const {effect, easing} = slide.transition;
+  const edited = {effect, easing, duration:900};
+  const retimed = applyOperations(deck, [{op:'update_slide', slideId:slide.id, patch:{transition:edited}}]);
+  assert.deepEqual(exportSlideTransition(retimed.slides[0].transition!), {style:'SMART_ANIMATE', duration:.9, curve:'EASE_IN', timing:{type:'ON_CLICK'}});
+  const converted = applyOperations(deck, [{op:'update_slide', slideId:slide.id, patch:{transition:{...edited,native:undefined}}}]);
+  const {native,...projection} = converted.slides[0].transition!;
+  assert.equal(native,undefined);
+  assert.deepEqual(projection,edited);
+  assert.equal(exportSlideTransition(deck.slides[0].transition!).duration,3.2);
+});

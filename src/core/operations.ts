@@ -162,9 +162,9 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
     }
     if (op.op === 'update_slide') {
       const t=op.patch.transition,prior=slide.transition;
-      // Retiming a native projection must not discard its direction/delay.
-      // Keep the full native validator in the deferred integration/player code.
-      if(t&&prior?.native&&(!t.native||t.native===prior.native))try{
+      // An omitted native value preserves the imported metadata during retiming.
+      // An explicit undefined switches to the Deck transition.
+      if(t&&prior?.native&&(!Object.hasOwn(t,'native')||t.native===prior.native))try{
         const data=JSON.parse(prior.native),p=data.projection;
         if(data.provider==='Figma'&&p.effect===prior.effect&&p.duration===prior.duration&&p.easing===prior.easing&&t.effect===prior.effect){
           if(t.duration!==prior.duration)data.transition.duration=t.duration/1000;

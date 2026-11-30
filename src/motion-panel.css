@@ -34,7 +34,7 @@
 .transition-picker-heading strong{font-size:var(--ui-label);font-weight:var(--ui-weight-medium);color:var(--text-primary)}
 .transition-categories{display:flex;flex-wrap:wrap;gap:4px}
 .transition-categories .ui-button{min-width:0;min-height:30px;padding:0 8px;font-size:var(--ui-meta);color:var(--text-secondary);border:1px solid transparent;border-radius:var(--r-sm)}
-.transition-categories .ui-button[aria-pressed=true]{color:var(--text-primary);background:var(--state-selected);border-color:var(--border-default)}
+.transition-categories .ui-button[aria-checked=true]{color:var(--text-primary);background:var(--state-selected);border-color:var(--border-default)}
 .transition-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.25rem),1fr));gap:8px}
 .transition-option{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-width:0;min-height:76px;padding:8px 4px;border:1px solid var(--border-subtle);border-radius:var(--r-sm);background:var(--surface-chrome);color:var(--text-secondary);text-align:center}
 .transition-option:hover{background:var(--state-hover);border-color:var(--border-default)}
