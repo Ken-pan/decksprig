@@ -192,6 +192,13 @@ details while the originating action stays available for retry. If saving
 succeeds but updating the proposal status is still pending, the compose pane
 offers a status retry without applying the operations again.
 
+Motion preview keeps the editor's current slide and source view. Animation
+groups retain their expansion and keyboard position when their order changes,
+including across pages. Closing the Figma backup disclosure or dialog cancels
+its import request and discards any unfinished result. The file action remains
+focusable during reading and after an error. Review and application both bring
+the change summary into view.
+
 Presentation windows share neutral dark chrome and keep the artwork separate
 from its controls. Speaker view keeps navigation next to the notes, with a
 scroll region for each slide's notes and bounded current and next previews in

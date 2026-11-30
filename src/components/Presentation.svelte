@@ -19,11 +19,13 @@
   import { createPlaybackGestures } from '../core/player-gestures';
   import { matchSmartLayers } from '../core/smart-motion';
   import { createPresentationClock, formatPresentationTime, presentationSlideNumber, navigatePresentationCue, type SpeakerSession } from '../core/presentation-session';
-  let {deck, original: sourceView = false, clientId = '', startId, returnTo, onclose}: {deck: Deck; original?: boolean; clientId?: string; startId?:string; returnTo?:HTMLElement; onclose: () => void} = $props();
+  let {deck, original: sourceView = false, preview = false, clientId = '', startId, returnTo, onclose}: {deck: Deck; original?: boolean; preview?: boolean; clientId?: string; startId?:string; returnTo?:HTMLElement; onclose: () => void} = $props();
   // svelte-ignore state_referenced_locally
-  const original = sourceView;
+  const original = sourceView && !preview;
   // svelte-ignore state_referenced_locally
-  let index = $state(presentationStartIndex(deck.slides, Math.max(0, deck.slides.findIndex(s => s.id === (startId || editor.slide?.id)))) ?? 0);
+  const requested = Math.max(0, deck.slides.findIndex(slide => slide.id === (startId || editor.slide?.id)));
+  // svelte-ignore state_referenced_locally
+  let index = $state(preview ? requested : presentationStartIndex(deck.slides, requested) ?? 0);
   let visibleIndices = $derived(visibleSlideIndices(deck.slides));
   let previousIndex = $derived(adjacentVisibleSlide(deck.slides, index, -1));
   let nextIndex = $derived(adjacentVisibleSlide(deck.slides, index, 1));
@@ -86,7 +88,11 @@
     next = Math.max(0, Math.min(deck.slides.length - 1, next));
     if (next === index) { if (nextStep !== step || complete) settlePage(); restored = complete; step = nextStep; return; }
     direction = next > index ? 1 : -1; restored = complete || direction < 0; outgoing = slide; outgoingStep = step; index = next; step = nextStep; replay++; point = null;
-    editor.chooseSlide(slide.id); editor.sourceMode = original && Boolean(slide.source?.render); void transition();
+    if (!preview) {
+      editor.chooseSlide(slide.id);
+      editor.sourceMode = original && Boolean(slide.source?.render);
+    }
+    void transition();
   }
   function go(n: number, automatic = false) {
     if (!automatic) autoplay = false;
@@ -162,8 +168,8 @@
     }
     if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(event.key)) { event.preventDefault(); go(1); }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); go(-1); }
-    else if (event.key === 'Home') { event.preventDefault(); autoplay = false; jump(visibleIndices[0],0,true); }
-    else if (event.key === 'End') { event.preventDefault(); autoplay = false; const last=visibleIndices.at(-1)!; jump(last,original ? 0 : clickOrders(deck.slides[last]).length,true); }
+    else if (event.key === 'Home') { event.preventDefault(); autoplay = false; jump(visibleIndices[0]??index,0,true); }
+    else if (event.key === 'End') { event.preventDefault(); autoplay = false; const last=visibleIndices.at(-1)??index; jump(last,original ? 0 : clickOrders(deck.slides[last]).length,true); }
     else {
       const key = event.key.toLowerCase();
       if (['r','b','f','p','g','n','l','s','?'].includes(key)) event.preventDefault();
@@ -299,7 +305,7 @@
     index; step; replay; interval; loop;
     if (!autoplay || paused || prototypeActive || background || blackout || panel || entering) return;
     const timer = setTimeout(() => {
-      if (lastCue) { if (loop) { jump(visibleIndices[0]); if (visibleIndices.length === 1) { replay++; restored = false; void transition(); } } else { autoplay = false; status = 'Autoplay finished'; reveal(); } }
+      if (lastCue) { if (loop) { jump(visibleIndices[0]??index); if (visibleIndices.length === 1) { replay++; restored = false; void transition(); } } else { autoplay = false; status = 'Autoplay finished'; reveal(); } }
       else go(1,true);
     },Math.max(interval*1000,(reduced||quiet)?0:objectCueDuration(slide,step)));
     return () => clearTimeout(timer);
@@ -328,7 +334,7 @@
   import {modalFocus} from '../ui-modal-focus';
 </script>
 <svelte:window onkeydown={keyboard} />
-<dialog bind:this={viewer} use:modalFocus={()=>returnTo} aria-modal="true" transition:uiPresence={{y:0}} class="presentation" class:blackout class:speaker class:chrome-visible={chrome || !finePointer || Boolean(panel)} aria-label="Present document" onfocusin={e => { if ((e.target as HTMLElement).closest('.presentation-header,.presentation-controls,.player-panel,.speaker-panel')) reveal(); }} oncancel={e => { e.preventDefault(); if (panel) closePanel(); else if (blackout) toggleBlackout(); else void close(); }}>
+<dialog bind:this={viewer} use:modalFocus={()=>returnTo} aria-modal="true" transition:uiPresence={{y:0}} class="presentation" class:blackout class:speaker class:chrome-visible={chrome || !finePointer || Boolean(panel)} aria-label={preview?'Preview motion':'Present document'} onfocusin={e => { if ((e.target as HTMLElement).closest('.presentation-header,.presentation-controls,.player-panel,.speaker-panel')) reveal(); }} oncancel={e => { e.preventDefault(); if (panel) closePanel(); else if (blackout) toggleBlackout(); else void close(); }}>
   <span id="player-keyboard-help" hidden>Arrow keys or Space advance slides and builds. Swipe on touch screens. G opens all slides, N shows speaker notes, B toggles a black screen, F toggles full screen, R replays, P pauses motion. Press ? for all shortcuts. Type a slide number and press Enter to jump.</span>
   <div class="presentation-workspace" inert={Boolean(panel)}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -344,8 +350,8 @@
       </div>
       {#if blackout}<div class="blackout-hint" aria-live="polite">Black screen <span>Press B or use an arrow to return</span></div>{/if}
       <header class="presentation-header" inert={Boolean(panel)}>
-        <button class="player-button" onclick={close} aria-label="Exit presentation" aria-describedby="player-keyboard-help"><X size={20}/></button>
-        {#if original}<span class="presentation-reference">Source reference</span>{/if}
+        <button class="player-button" onclick={close} aria-label={preview?'Exit motion preview':'Exit presentation'} aria-describedby="player-keyboard-help"><X size={20}/></button>
+        {#if preview}<span class="presentation-reference">Motion preview</span>{:else if original}<span class="presentation-reference">Source reference</span>{/if}
         <div class="presentation-header-actions"><button class="player-button player-speaker-toggle" bind:this={speakerToggle} onclick={toggleSpeakerView} aria-label={speakerWindowOpen ? 'Speaker window' : 'Speaker view'} aria-pressed={speakerWindowOpen?undefined:speaker} aria-describedby="player-keyboard-help"><PanelRight size={18}/></button><button class="player-button" onclick={fullscreen} aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'} aria-describedby="player-keyboard-help">{#if isFullscreen}<Minimize2 size={18}/>{:else}<Maximize2 size={18}/>{/if}</button></div>
       </header>
       <footer class="presentation-controls" inert={Boolean(panel)} onpointerenter={reveal}>
@@ -353,7 +359,7 @@
         {#if autoplay}<button class="player-button presentation-autoplay" onclick={() => autoplay = false} aria-label="Stop autoplay"><Pause size={16}/></button>{/if}
         <button class="player-button" onclick={e => openPanel('tools',e)} aria-label="Presentation tools"><Ellipsis size={20}/></button>
       </footer>
-      <div class="presentation-progress" aria-hidden="true"><div style:width="{((visibleIndices.filter(i=>i<index).length + (slide.hidden?0:orders.length ? step / orders.length : 1)) / visibleIndices.length) * 100}%"></div></div>
+      <div class="presentation-progress" aria-hidden="true"><div style:width="{((visibleIndices.filter(i=>i<index).length + (slide.hidden?0:orders.length ? step / orders.length : 1)) / Math.max(1,visibleIndices.length)) * 100}%"></div></div>
       {#if !original}<div class="presentation-credits"><PhotoCredits {slide}/></div>{/if}
       {#if numberBuffer}<div class="player-message" role="status">Go to slide {numberBuffer}<span>Press Enter</span></div>{/if}
       {#if status}<div class="player-message" role="status">{status}<button class="player-button" onclick={() => status = ''} aria-label="Dismiss message"><X size={16}/></button></div>{/if}
@@ -378,7 +384,7 @@
           </div>
           <label class="player-setting"><span>Pointer</span><select bind:value={pointer} onchange={() => { point = null; }} aria-label="Pointer mode"><option value="none">Off</option><option value="laser">Laser pointer</option><option value="spotlight">Spotlight</option></select></label>
           <label class="player-check"><input type="checkbox" checked={quiet || reduced} onchange={e => quiet = e.currentTarget.checked} disabled={reduced}/><span>Reduce slide motion{#if reduced}<small>Enabled by your system preference</small>{/if}</span></label>
-          <div class="player-autoplay-settings"><div class="speaker-section-heading"><h3>Autoplay</h3><button class="player-button" aria-label={autoplay ? 'Stop autoplay' : 'Start autoplay'} onclick={() => { autoplay = !autoplay; if (autoplay) { paused = false; if (lastCue) jump(visibleIndices[0]); closePanel(); } }}>{#if autoplay}<Pause size={18}/>{:else}<Play size={18}/>{/if}<span>{autoplay ? 'Stop' : 'Start'}</span></button></div><label class="player-setting"><span>Time per slide or step</span><select bind:value={interval} aria-label="Autoplay interval">{#each [5,10,15,30] as seconds}<option value={seconds}>{seconds} seconds</option>{/each}</select></label><label class="player-check"><input type="checkbox" bind:checked={loop}/><span>Loop presentation</span></label><p class="player-panel-hint">Pauses for tools, black screen and prototype interaction. Manual navigation stops autoplay.</p></div>
+          <div class="player-autoplay-settings"><div class="speaker-section-heading"><h3>Autoplay</h3><button class="player-button" aria-label={autoplay ? 'Stop autoplay' : 'Start autoplay'} onclick={() => { autoplay = !autoplay; if (autoplay) { paused = false; if (lastCue) jump(visibleIndices[0]??index); closePanel(); } }}>{#if autoplay}<Pause size={18}/>{:else}<Play size={18}/>{/if}<span>{autoplay ? 'Stop' : 'Start'}</span></button></div><label class="player-setting"><span>Time per slide or step</span><select bind:value={interval} aria-label="Autoplay interval">{#each [5,10,15,30] as seconds}<option value={seconds}>{seconds} seconds</option>{/each}</select></label><label class="player-check"><input type="checkbox" bind:checked={loop}/><span>Loop presentation</span></label><p class="player-panel-hint">Pauses for tools, black screen and prototype interaction. Manual navigation stops autoplay.</p></div>
           <button class="player-tool" onclick={() => openPanel('help')}><CircleHelp size={18}/><span>Keyboard shortcuts</span><kbd>?</kbd></button>
         {:else}
           <dl class="player-shortcuts"><div><dt>Next slide or step</dt><dd><kbd>→</kbd><kbd>Space</kbd></dd></div><div><dt>Previous slide or step</dt><dd><kbd>←</kbd></dd></div><div><dt>First / last slide</dt><dd><kbd>Home</kbd><kbd>End</kbd></dd></div><div><dt>Jump to a slide</dt><dd><kbd>1–{deck.slides.length}</kbd><kbd>Enter</kbd></dd></div><div><dt>All slides</dt><dd><kbd>G</kbd></dd></div><div><dt>Speaker view</dt><dd><kbd>N</kbd></dd></div><div><dt>Laser / spotlight</dt><dd><kbd>L</kbd><kbd>S</kbd></dd></div><div><dt>Black screen</dt><dd><kbd>B</kbd></dd></div><div><dt>Replay / pause motion</dt><dd><kbd>R</kbd><kbd>P</kbd></dd></div><div><dt>Full screen</dt><dd><kbd>F</kbd></dd></div><div><dt>Close panel / exit</dt><dd><kbd>Esc</kbd></dd></div></dl><p class="player-panel-hint">Click the slide or swipe horizontally to advance. Embedded prototypes keep their own controls.</p>
