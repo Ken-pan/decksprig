@@ -237,7 +237,7 @@
   .pairing{display:flex;flex-direction:column;gap:12px}
   .code-row{display:flex;gap:8px;align-items:stretch}
   .code-row :global(button){flex:none;min-inline-size:9em}
-  input{width:100%;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--r-control);background:var(--surface);color:var(--text-primary);font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.06em}
+  input{width:100%;min-width:0;padding:12px;border:1px solid var(--border-default);border-radius:var(--r-control);background:var(--field-surface);color:var(--text-primary);font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.06em}
   .sync-status{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .sync-status .connection-state{font-size:var(--ui-label);color:var(--text-secondary)}
   .sync-status :global(button){flex:none}
@@ -264,4 +264,6 @@
   @media(prefers-reduced-motion:reduce){.figma-sync summary :global(svg){transition:none}}
   :global([data-ui-motion='reduced']) .figma-sync summary :global(svg){transition:none}
   @media(max-width:480px){.code-row{flex-wrap:wrap}.code-row :global(button){width:100%}.sync-status{align-items:flex-start;flex-wrap:wrap}}
+
+  @media(forced-colors:active){.code-row input{border-color:CanvasText}}
 </style>

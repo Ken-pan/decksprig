@@ -38,4 +38,6 @@
   {#if error}<Notice tone="error" title="Illustration color could not update" message={error}/>{/if}
   <button class="text-btn primary full" disabled={busy || (!changes.length && !(scope === 'deck' && editor.deck?.illustrationAccent !== color))} onclick={apply}><Palette size={14} />{busy ? 'Recoloring…' : scope === 'deck' ? 'Apply to all slides' : 'Apply accent'}</button>
 </div>
-<style>.illustration-accent h3{display:flex;align-items:center;gap:8px}.accent-preview{height:116px;margin-top:12px;background:repeating-conic-gradient(var(--surface-base) 0 25%,color-mix(in srgb,var(--surface-base),var(--text-primary) 7%) 0 50%) 0 0/16px 16px;border:1px solid var(--border);border-radius:4px;display:flex;justify-content:center}.accent-preview :global(img){width:100%;height:100%;object-fit:contain}</style>
+<style>.illustration-accent h3{display:flex;align-items:center;gap:8px}.accent-preview{height:116px;margin-top:12px;background:repeating-conic-gradient(var(--surface-base) 0 25%,color-mix(in srgb,var(--surface-base),var(--text-primary) 7%) 0 50%) 0 0/16px 16px var(--surface-base);border:1px solid var(--border-default);border-radius:var(--r-item);display:flex;justify-content:center}.accent-preview :global(img){width:100%;height:100%;object-fit:contain}
+@media(forced-colors:active){.accent-preview{border-color:CanvasText}}
+</style>
