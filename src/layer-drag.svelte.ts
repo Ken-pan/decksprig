@@ -79,7 +79,7 @@ export class LayerDrag {
     if(drop.position==='inside'&&drop.target&&!s.plan?.reason&&this.options.collapsed().includes(drop.target)){
       const id=drop.target;this.expandTimer=setTimeout(()=>{if(this.session===s){s.expanded.push(id);this.options.fold(id,false);}},600);
     }
-    if(s.pointer===undefined){const target=drop.target?this.options.root()?.querySelector<HTMLElement>(`[data-layer-row="${CSS.escape(drop.target)}"]`):this.options.root()?.querySelector<HTMLElement>('[data-layer-root]');target?.scrollIntoView({block:'nearest'});}
+    if(s.pointer===undefined){const target=drop.target?this.options.root()?.querySelector<HTMLElement>(`[data-layer-row="${CSS.escape(drop.target)}"]`):this.options.root()?.querySelector<HTMLElement>('[data-layer-root]');target?.scrollIntoView({block:'nearest',inline:'nearest'});}
   }
   private scroll=(time:number)=>{
     const s=this.session,list=this.options.list();if(!s?.active||s.pointer===undefined||!list)return;
@@ -94,11 +94,11 @@ export class LayerDrag {
   };
   key(event:KeyboardEvent,id:string){
     if(event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey)return;
-    if(!this.session){if(![' ','Enter'].includes(event.key)||event.repeat)return;event.preventDefault();event.stopPropagation();this.start(id,event.currentTarget as HTMLElement);if(this.session){this.activate();this.slot({target:id,position:'before'});}return;}
+    if(!this.session){if(![' ','Enter'].includes(event.key)||event.repeat)return;event.preventDefault();event.stopPropagation();this.start(id,event.currentTarget as HTMLElement);if(this.session)this.activate();return;}
     const s=this.session;if(s.pointer!==undefined)return;
     if(![' ','Enter','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','Tab'].includes(event.key))return;
     if(event.key==='Tab'){this.cancel();return;}
-    event.preventDefault();event.stopPropagation();if(event.key==='Escape'){this.cancel();return;}
+    event.preventDefault();event.stopPropagation();if(event.key==='Escape'){this.cancel(true,true);return;}
     if(event.key===' '||event.key==='Enter'){if(!event.repeat)void this.drop();return;}
     const rows=this.options.rows().filter(row=>!s.ids.some(id=>row.id===id||s.tree.ancestors(row.id).includes(id))),index=rows.findIndex(row=>row.id===s.cursor);
     if(event.key==='ArrowRight'){if(s.cursor&&s.tree.groupById.has(s.cursor))this.slot({target:s.cursor,position:'inside'});return;}
@@ -119,13 +119,32 @@ export class LayerDrag {
     if(!s.plan?.operations.length){this.message='Position unchanged.';return;}
     const changed=await editor.moveLayers(s.ids,drop,s.revision,s.slideId,s.deckId);
     this.message=changed?`Moved ${name} ${drop.position==='inside'?'inside':drop.position} ${this.name(drop.target,s)}.`:editor.error||'Position unchanged.';
-    // The owning container may have disappeared. Focus follows the moved object.
-    if(changed)requestAnimationFrame(()=>this.options.root()?.querySelector<HTMLElement>(`[data-layer-row="${CSS.escape(s.ids[0])}"] .layer-grip`)?.focus({preventScroll:true}));
+    if(changed)this.revealSource(s);
+  }
+  private revealSource(s:Session) {
+    requestAnimationFrame(()=>{
+      if(this.session||this.options.disabled()||editor.deck?.id!==s.deckId||editor.activeId!==s.slideId)return;
+      const current=document.activeElement;
+      if(current!==s.handle&&current!==document.body)return;
+      // Follow the grip that started the move, even when several layers moved.
+      const root=this.options.root();
+      const control=root?.querySelector<HTMLElement>(`[data-layer-row="${CSS.escape(s.source)}"] .layer-grip`)
+        ??root?.querySelector<HTMLElement>('.layer-search');
+      if(!control)return;
+      control.focus({preventScroll:true});
+      (control.closest('[data-layer-row]')??control).scrollIntoView({block:'nearest',inline:'nearest'});
+    });
   }
   check(){const s=this.session;if(s&&(this.options.disabled()||editor.sourceMode||editor.deck?.id!==s.deckId||editor.deck?.revision!==s.revision||editor.activeId!==s.slideId))this.cancel();}
   focusOut(event:FocusEvent){if(this.session?.pointer===undefined&&this.session&&event.relatedTarget&&!this.session.handle.contains(event.relatedTarget as Node))this.cancel();}
-  private escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&this.session){event.preventDefault();event.stopPropagation();this.cancel();}};
-  cancel(announce=true){const s=this.session;if(!s)return;for(const id of s.expanded)this.options.fold(id,true);this.cleanup();if(announce)this.message='Move cancelled.';}
+  private escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&this.session){event.preventDefault();event.stopPropagation();this.cancel(true,true);}};
+  cancel(announce=true,reveal=false) {
+    const s=this.session;if(!s)return;
+    for(const id of s.expanded)this.options.fold(id,true);
+    this.cleanup();
+    if(announce)this.message='Move cancelled.';
+    if(reveal)this.revealSource(s);
+  }
   private cleanup(){
     const s=this.session;this.session=undefined;this.view=undefined;cancelAnimationFrame(this.frame);this.scrollDirection=0;clearTimeout(this.expandTimer);this.releaseCursor?.();this.releaseCursor=undefined;document.removeEventListener('keydown',this.escape,true);
     this.visibilityObserver?.disconnect();this.visibilityObserver=undefined;

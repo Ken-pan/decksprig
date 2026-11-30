@@ -82,4 +82,9 @@
     .inspector-properties :global(select),.inspector-properties :global(.font-trigger){min-height:var(--property-control-height)}
     .inspector-properties :global(.ui-button){min-height:44px}
   }
+  @media(max-width:760px){
+    :global(.editor-app .workspace:not(.inspector-expanded) .property-panel):has(.inspector-layers.expanded){height:clamp(232px,calc(var(--ui-viewport-height)*.48),390px)}
+    .inspector-layers.expanded{height:auto;max-height:none;flex:1}
+    .inspector-content:has(.inspector-layers.expanded) .inspector-properties{display:none}
+  }
 </style>
