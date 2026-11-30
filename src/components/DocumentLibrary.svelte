@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import '../document-library.css';
   import { Copy, Ellipsis, FileText, Plus, Search, Upload, X, ChevronDown, HardDrive } from '@lucide/svelte';
   import { Button, ActionMenu, SegmentedControl , EmptyState} from './ui';
   import BrandLockup from './BrandLockup.svelte';
   import LibraryPreview from './LibraryPreview.svelte';
+  import FeedbackState from './FeedbackState.svelte';
+  import Notice from './ui/Notice.svelte';
   import LibraryDocumentFiles from './LibraryDocumentFiles.svelte';
   import {LibraryPreviewQueue} from '../core/library-preview-queue';
   const previewQueue = new LibraryPreviewQueue();
@@ -11,8 +14,11 @@
   import { countLabel } from '../core/ui-copy';
   import { libraryDocuments, libraryDate, type LibraryDocument, type LibrarySort } from '../core/document-library-view';
 
-  let { documents, currentId, busy='', onopen, onrename, onduplicate, onimport, oncreate }: {
+  let { documents, loading=false, loadError='', onretry, currentId, busy='', onopen, onrename, onduplicate, onimport, oncreate }: {
     documents: LibraryDocument[];
+    loading?: boolean;
+    loadError?: string;
+    onretry: () => Promise<void>;
     currentId?: string;
     busy?: string;
     onopen: (id: string) => void;
@@ -24,9 +30,20 @@
   let query = $state(''), view = $state('grid'), sort = $state<LibrarySort>('recent');
   let searchInput = $state<HTMLInputElement>();
   const visible = $derived(libraryDocuments(documents, query, sort));
+  let container: HTMLDivElement | undefined;
+  async function retry(event: MouseEvent) {
+    const trigger = event.currentTarget as HTMLButtonElement;
+    await onretry(); await tick();
+    const focused = document.activeElement;
+    const dialog = container?.closest<HTMLDialogElement>('dialog[open]');
+    if (container && dialog && !dialog.inert && !trigger.isConnected &&
+      (focused === document.body || dialog.contains(focused) && focused?.matches('.modal-head [tabindex="-1"]'))) {
+      (searchInput ?? container.querySelector<HTMLElement>('.ui-empty-actions button'))?.focus({preventScroll: true});
+    }
+  }
 </script>
 
-<div class="document-library">
+<div class="document-library" bind:this={container}>
   <div class="doc-library-heading">
     <BrandLockup caption={isBrowserEdition ? 'Browser workspace' : 'Local workspace'} />
     {#if documents.length}<div class="doc-library-actions">
@@ -51,10 +68,22 @@
 
   <div class="doc-library-section">
     <h3>{query.trim() ? 'Search results' : 'Your documents'}</h3>
-    <span role="status">{busy || (query.trim() ? `${visible.length} of ${countLabel(documents.length, 'document')}` : countLabel(documents.length, 'document'))}</span>
+    <span role="status">{busy || (loading&&!loadError ? 'Refreshing documents…' : '') || (query.trim() ? `${visible.length} of ${countLabel(documents.length, 'document')}` : countLabel(documents.length, 'document'))}</span>
   </div>{/if}
 
-  {#if visible.length}
+  {#if loadError && documents.length}
+    <Notice tone="error" title="Could not refresh documents" message={loadError}>
+      {#snippet actions()}<Button variant="secondary" busy={loading} onclick={retry}>Try again</Button>{/snippet}
+    </Notice>
+  {/if}
+
+  {#if !documents.length && loadError}
+    <FeedbackState state="error" title="Could not load documents" description={loadError}>
+      <Button variant="secondary" busy={loading} onclick={retry}>Try again</Button>
+    </FeedbackState>
+  {:else if !documents.length && loading}
+    <FeedbackState state="loading" title="Loading documents…"/>
+  {:else if visible.length}
     <LibraryDocumentFiles documents={visible} {view}>
       {#snippet card(document:LibraryDocument,index:number,tabIndex:number)}
         <div class="doc-library-file" data-deck-id={document.id} data-current={currentId === document.id} role="listitem" aria-posinset={index+1} aria-setsize={visible.length}>

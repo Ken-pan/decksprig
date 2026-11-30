@@ -20,7 +20,7 @@ export function restoreFocus(...choices: Array<FocusElement | null | undefined>)
 }
 const plainTab = (event: KeyboardEvent) => event.key === 'Tab' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey;
 
-type PopupFocus = {close: () => void | boolean; origin?: () => FocusElement | null | undefined;focus?:(target:FocusElement)=>void};
+type PopupFocus = {close: () => void | boolean; origin?: () => FocusElement | null | undefined;focus?:(target:FocusElement)=>void;nativeTab?:boolean};
 // Nonmodal popovers let Tab continue the invoking control's sequence. Closing
 // after focus leaves never pulls focus back from the next field or panel.
 export function popoverFocus(node: HTMLElement, options: PopupFocus) {
@@ -28,6 +28,14 @@ export function popoverFocus(node: HTMLElement, options: PopupFocus) {
   const origin = () => options.origin?.() ?? (node.id ? document.querySelector<HTMLElement>(`[aria-controls~="${CSS.escape(node.id)}"]`) : null);
   const key = (event: KeyboardEvent) => {
     if (!plainTab(event) || !node.matches(':popover-open')) return;
+    if (options.nativeTab) {
+      // Restore the starting point before the popover closes. This lets the
+      // native Tab sequence respect browser and OS keyboard settings.
+      event.stopPropagation();
+      restoreFocus(origin());
+      options.close();
+      return;
+    }
     tabbing = true;
     const controls = tabStops(node), active = document.activeElement, index = controls.indexOf(active as HTMLElement);
     if (!(event.shiftKey ? index <= 0 : index === controls.length - 1)) {

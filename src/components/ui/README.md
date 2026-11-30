@@ -73,7 +73,9 @@ Overlay keyboard and focus details:
   dialogs, menus, editable widgets and popovers retain their own Escape first.
   Ignore composition events and key code 229; a tooltip does not consume the
   containing surface's dismissal.
-- `popoverFocus` lets Tab continue from the invoker when reaching a boundary.
+- Action and context menus restart native Tab navigation from the invoker
+  before closing. `popoverFocus` advances through panel controls and follows
+  the invoker's sequence when reaching a panel boundary.
   A validated editor can return `false` from `close` to keep an invalid draft and
   its focus. A focus-out veto restores its invalid field or popup; successful
   departure keeps the next control's focus. Explicit canvas clicks stay on canvas.
@@ -82,6 +84,8 @@ Overlay keyboard and focus details:
   trigger still owned it. Loading failures open the full recovery surface;
   DialogHeader is imported directly so recovery does not require the search chunk.
 - Alignment, page layout and cell context menus follow `visualViewport` changes.
+  The editor context menu retains its active branch and focused item on resize.
+  A compact submenu uses one panel with a Back action.
   Table cells expose actions with Shift+F10 or the Menu key; their inline editor
   retains its cell-navigation Tab/Enter contract.
 - Publishing uses a dedicated, opaque sandbox frame and a source-checked parent
@@ -336,7 +340,18 @@ Use EmptyState for missing content, search misses and unmet setup prerequisites.
 
 Explain the state in a short heading and one sentence, then provide a supported next step. Clear or reset search for no matches, browse for empty favorites/recent lists, and settings for missing configuration. Keep data-loss errors distinct from empty results. Loading exposes busy status and one spinner. Status contains only the title and description; recovery buttons remain outside it. Preserve component-specific keyboard and focus-return behavior, touch targets, document provenance and storage contracts.
 
-Regional loading and failure views use FeedbackState over EmptyState densities. Inline action feedback uses Notice. Put live copy outside busy result containers; recovery actions stay outside live copy. Use one spinner per action and retain the action label. Set Notice indicator=false when its action button already shows progress. Failed module imports offer Refresh app because browsers may cache a failed module request. Preserve entered values after recoverable failures.
+Regional loading and failure views use FeedbackState over EmptyState densities. Inline action feedback uses Notice. Put live copy outside busy result containers; recovery actions stay outside live copy. Use one spinner per action and retain the action label. Set Notice indicator=false when its action button already shows progress. Failed module imports offer Refresh app because browsers may cache a failed module request. A render failure in a loaded optional view offers Try again within that view. Dialog recovery keeps the existing close action and focus return. Preserve entered values after recoverable failures.
+
+## Library results
+
+Open the document library with its loading state. Use a retry action when
+the list cannot load, and keep existing results available during refresh.
+Retry returns focus to search after the recovery button leaves the view.
+
+Typing a new resource query retains the current cards while it loads
+and discards superseded responses during the debounce interval. Place the result
+count above the scrolling cards. When a compact result opens its preview, focus
+Back and restore the same card when returning.
 
 ## Numeric fields
 
@@ -351,15 +366,22 @@ larger steps, Alt adds precision to fractional fields, and Escape cancels the
 gesture. A document gesture makes one undo entry even after a pause; a draft
 gesture restores only its draft value. An external revision ends the gesture.
 Click the input for presets; Alt + Down focuses the options. Escape dismisses
-that menu before its containing dialog. Empty/invalid drafts stay visible and
+that menu before its containing dialog. Escape in the field restores its last
+accepted value, including when the form holds raw text. Empty/invalid drafts stay visible and
 must block Apply; draft forms can use `numericFieldValidity()` to collect child
 validity, including conditionally mounted fields. Use `oninput` to preserve raw
-draft edits and `onchange` to accept valid numeric changes. NumberField owns
+draft edits and `onchange` to accept valid numeric changes. Use
+`validationMessage` for one field-level message from the parent form. NumberField owns
 keyboard arrows; data grids may provide `onkeydown` and `onpaste` to preserve
 cell navigation and tabular paste.
 
 
 ## Inspector property controls
+
+A linked color uses one button for its swatch and token label. Closing the picker
+returns focus to that button. Format changes keep invalid color drafts visible
+and focus the field that needs correction. Escape first clears an active field
+draft; a subsequent Escape closes the picker.
 
 Use `PropertyRow` for labeled color and compact select rows, and
 `ui-property-input` for native selects, URLs and text drafts. Use

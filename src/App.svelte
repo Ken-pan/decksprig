@@ -286,7 +286,7 @@
   function leaveFileDrop(){fileDragDepth=Math.max(0,fileDragDepth-1);if(!fileDragDepth)fileDropActive=false;}
   function resumeDropPointer(event:PointerEvent){if(!event.buttons&&!document.documentElement.hasAttribute('data-pointer-cursor'))clearDropFeedback();}
   let library = $state.raw<LibraryDocument[]>([]);
-  let libraryRequest = 0;
+  let libraryRequest = 0, libraryLoading = $state(false), libraryError = $state('');
   $effect(() => { if (modal !== 'library') library = releaseLibraryPreviews(library); });
   let exportView = $state<'editable'|'reference'>('editable'), printOriginal = $state(false);
   let referenceComplete = $derived(Boolean(editor.deck?.slides.every(s=>s.source?.render)));
@@ -555,12 +555,15 @@
     editor.dropSlides(draggedSlides,target,dropAfter,slideDragBase.revision);clearDropFeedback();
   }
   async function openLibrary() {
-    const request = ++libraryRequest, from = modal;
+    const request = ++libraryRequest;
+    if (modal !== 'library') libraryError = '';
+    modal = 'library'; libraryLoading = true;
+    const isCurrent = () => request === libraryRequest && modal === 'library';
     try {
       const entries = await api<LibraryDocument[]>('/api/decks?view=summary');
-      if (request !== libraryRequest || modal !== from) return;
-      library = entries; modal = 'library';
-    } catch (e: any) { if (request === libraryRequest && modal === from) error = e.message; }
+      if (isCurrent()) { library = entries; libraryError = ''; }
+    } catch (e: any) { if (isCurrent()) libraryError = e.message; }
+    finally { if (isCurrent()) libraryLoading = false; }
   }
   function rememberDocument(id:string){rememberActiveDocument(id);history.replaceState(null,'',workspaceDocumentURL(location.href,id));}
   async function openDeck(id: string, dismiss = true) { try { await exportFinished;loadEditorViews();if (!await editor.open(id)) return; rememberDocument(id); if (dismiss) modal = ''; } catch (e: any) { if (!dismiss) throw e; error = e.message; } }
@@ -1246,9 +1249,9 @@
     {:else if modal === 'history'}
       <AsyncFeature feature="version-history" props={{deckId:historyDeckId,onclose:closeModal,onrestored:(id:string)=>{if(editor.deck?.id!==id)return;rememberDocument(id);if(modal==='history')modal='';editor.notify('Version restored as a new document');}}}/>
     {:else if modal === 'library'}
-      <AsyncFeature feature="document-library" props={{documents:library, currentId:editor.deck?.id, busy, onopen:(id:string) => void openDeck(id), onrename:beginRename, onduplicate:(id:string) => void duplicateDocument(id), onimport:() => modal = 'import', oncreate:() => modal = 'templates'}} />
+      <AsyncFeature feature="document-library" props={{documents:library, loading:libraryLoading, loadError:libraryError, onretry:openLibrary, currentId:editor.deck?.id, busy, onopen:(id:string) => void openDeck(id), onrename:beginRename, onduplicate:(id:string) => void duplicateDocument(id), onimport:() => modal = 'import', oncreate:() => modal = 'templates'}} />
     {:else if modal === 'templates'||modal==='layout'}
-      <AsyncFeature feature="templates" props={{mode:modal==='templates'?'document':'slide',deck:editor.deck,initialCollection:templateStart,oncreate:create,onlayout:addLayout,onlibrary:openLibrary}}/>
+      <AsyncFeature feature="templates" onclose={closeModal} props={{mode:modal==='templates'?'document':'slide',deck:editor.deck,initialCollection:templateStart,oncreate:create,onlayout:addLayout,onlibrary:openLibrary}}/>
     {:else if modal === 'import'}
       <AsyncFeature feature="import-options" props={{cloudTab,cloudUrl,cloudToken,busy,documentImportBusy,onTab:(value:string)=>{cloudTab=value;error='';},onUrl:(value:string)=>cloudUrl=value,onToken:(value:string)=>cloudToken=value,onChooseFile:()=>fileInput.click(),onImport:cloudImport}} />
     {:else if modal === 'export'}

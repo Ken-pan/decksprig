@@ -254,7 +254,7 @@
           <p class="chart-help">CSV or TSV · Up to 250 KB, 100 categories and 8 series.</p>
         {:else}
           <ChartStyleChoices chart={draft} onchoose={patch=>{markNumbers={};change(patch);}}/>
-          <NumberField label="Chart label size" prefix="Size" preset="font" unit="px" min={18} max={28} step="any" value={labelSize} invalid={!labelSizeValid} oninput={raw=>labelSize=raw} onchange={value=>labelSize=value}/>{#if !labelSizeValid}<p class="chart-error">Use a label size from 18 to 28 px.</p>{/if}
+          <NumberField label="Chart label size" prefix="Size" preset="font" unit="px" min={18} max={28} step="any" value={labelSize} invalid={!labelSizeValid} validationMessage="Use 18 to 28 px." oninput={raw=>labelSize=raw} onchange={value=>labelSize=value}/>
           <label class="field-label">Title<input value={draft.title} maxlength="200" aria-label="Chart title" oninput={event => change({title: event.currentTarget.value})}/></label>
           <label class="field-label">Subtitle<input value={draft.subtitle} maxlength="300" aria-label="Chart subtitle" oninput={event => change({subtitle: event.currentTarget.value})}/></label>
           <label class="field-label">Source note<input value={draft.source} maxlength="300" aria-label="Chart source note" oninput={event => change({source: event.currentTarget.value})}/></label>

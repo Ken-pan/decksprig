@@ -38,14 +38,18 @@ export function browserTextSize(e:SlideElement,deck:Pick<Deck,'onlineFonts'>):Te
     host = document.createElement('div'); host.setAttribute('aria-hidden', 'true');
     document.fonts?.addEventListener('loadingdone', clearTextSizeCache);
   }
-  if (!host.isConnected) document.body.append(host);
+  // Prepare the detached host before adding it to the document. WebKit can
+  // return stale dimensions for a reused fixed box updated under a modal.
   const flow=browserTextSize.render(host,e,typography,boxStyle,flowStyle);
-  const rect = host.getBoundingClientRect();
-  const bound = (n: number) => Math.min(20000, Math.max(1, Math.ceil(n * 10) / 10));
-  // CJK and display glyphs can extend below a short line box. Include their
-  // scroll extent so fitted native text is not clipped after the font loads.
-  const padding=e.padding?.top??0,bottom=e.padding?.bottom??0;
-  const size = {w: intrinsic ? bound(rect.width) : e.w, h: bound(Math.max(rect.height,flow.scrollHeight+padding+bottom))};
+  document.body.append(host);
+  let size: TextSize;
+  try {
+    const rect = host.getBoundingClientRect();
+    const bound = (n: number) => Math.min(20000, Math.max(1, Math.ceil(n * 10) / 10));
+    // Include the scroll extent for display glyphs and CJK text below the line box.
+    const padding=e.padding?.top??0,bottom=e.padding?.bottom??0;
+    size = {w: intrinsic ? bound(rect.width) : e.w, h: bound(Math.max(rect.height,flow.scrollHeight+padding+bottom))};
+  } finally { host.remove(); }
   // Keep useful measurements instead of clearing the whole cache mid-document.
   // Bound both entry count and retained text/style key size.
   if (key.length <= MAX_CACHE_CHARACTERS) {
