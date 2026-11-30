@@ -43,7 +43,7 @@
   import {positionFloating} from '../ui-viewport';
   import { holdPointerCursor, isPointerGestureActive } from '../pointer-cursor';
   import {canvasMovableIds,canvasHoverTarget} from '../core/canvas-pointer';
-  import { editor } from '../core/editor.svelte';
+  import { editor, preparedTextSizingEpoch } from '../core/editor.svelte';
   import { textDraftPatch, type TextFormatPatch, type TextFormatState, type TextRange } from '../core/text-range-format';
   import { insertedElement, insertionGeometry, fitTextInsertion, repeatedPlacementClick, type PlacementClick, type InsertTool, type InsertGeometry } from '../core/insertion';
   import { loadLibraryFont, slideFontFamilies } from '../core/font-loading';
@@ -118,6 +118,7 @@
   let formattedText = $state.raw<SlideElement | null>(null);
   let slide = $derived.by(() => {
     fontEpoch;
+    preparedTextSizingEpoch();
     const lineSource=lineEditPreview?{...sourceSlide,elements:sourceSlide.elements.map(e=>e.id===lineEditPreview!.id?{...e,...lineEditPreview!.patch}:e)}:sourceSlide;
     const source = formattedText && formattedText.id === editor.editingId ? {...sourceSlide, elements: lineSource.elements.map(e => e.id === formattedText!.id ? formattedText! : e)} : lineSource;
     if(gesture?.mode==='rotate'&&gesture.active&&gesture.rotation&&rotationTools)return resolveSlideTextSizing(rotationTools.preview(source,gesture.rotation),deck);
