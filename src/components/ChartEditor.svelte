@@ -41,7 +41,9 @@
   const initial = validateChart(initialChart()), instanceId = $props.id(), initialLabelSize=Math.max(18,Math.min(28,seed.fontSize));
   let draft = $state<Chart>(initial), lastValid = $state<Chart>(validateChart(initial));
   let error = $state(''), importError = $state(''), status = $state(''), paste = $state('');
-  let tab = $state<'data' | 'style'>(untrack(()=>initialTab)), importing = $state(false), exporting = $state(false), fontsReady = $state(false), previewOpen = $state(true);
+  const compactWidth=matchMedia('(max-width:760px)');
+  let compact=$state(compactWidth.matches);
+  let tab = $state<'data' | 'style'>(untrack(()=>initialTab)), importing = $state(false), exporting = $state(false), fontsReady = $state(false), previewOpen = $state(untrack(()=>initialTab==='style'||!compactWidth.matches));
   let colorValidity=$state<Record<string,boolean>>({});
   const paletteNames=$derived(isRoundChart(draft)?draft.labels:
     draft.colorCategories&&draft.series.length===1&&['bar','column'].includes(draft.type)?draft.colorCategories:draft.series.map(s=>s.name));
@@ -83,7 +85,17 @@
   const preview = $derived({...seed,fontSize:labelSizeValid?Number(labelSize):initialLabelSize, chart: shown, fill: shown.colors[0]});
   const labelSpacing=$derived(chartLabelLayout(preview,presentationChart(preview)).step);
   const svg = $derived(fontsReady ? renderChartSvg(preview,false,base.onlineFonts?.find(font=>sameFontFamily(font.family,preview.fontFamily))?.category,slide.background) : '');
-  onMount(() => {let active = true; void loadLibraryTypography([{...slide, elements: [seed]}], base.fonts,base.onlineFonts).then(() => document.fonts.ready).catch(() => {}).finally(() => {if (active) fontsReady = true;}); return () => {active = false;};});
+  onMount(() => {
+    let active = true;
+    const resize = () => compact = compactWidth.matches;
+    compactWidth.addEventListener('change', resize);
+    void loadLibraryTypography([{...slide, elements: [seed]}], base.fonts, base.onlineFonts)
+      .then(() => document.fonts.ready).catch(() => {}).finally(() => {if (active) fontsReady = true;});
+    return () => {
+      active = false;
+      compactWidth.removeEventListener('change', resize);
+    };
+  });
   const blocked = $derived(!analysis.chart || importing || exporting || !fontsReady || !labelSizeValid || !colorsValid || markErrors.length>0);
   const changed = $derived(!existing || JSON.stringify(analysis.chart ?? draft) !== JSON.stringify(initial)||Number(labelSize)!==initialLabelSize);
   function focusField(key: string, select = true) {
@@ -222,8 +234,18 @@
     <section class="chart-controls" aria-label="Chart settings">
       <fieldset disabled={importing || exporting}>
         <div class="chart-control-head">
-          <div class="chart-kind" role="group" aria-label="Chart type">{#each chartTypes as type}<button aria-pressed={draft.type === type.id} title={type.hint} onclick={() => selectType(type.id)}>{type.label}</button>{/each}</div>
-          <p class="chart-help type-hint">{chartTypes.find(type => type.id === draft.type)?.hint}.</p>
+          {#snippet chartKinds()}
+            <div class="chart-kind" role="group" aria-label="Chart type">{#each chartTypes as type}<button aria-pressed={draft.type === type.id} title={type.hint} onclick={() => selectType(type.id)}>{type.label}</button>{/each}</div>
+            <p class="chart-help type-hint">{chartTypes.find(type => type.id === draft.type)?.hint}.</p>
+          {/snippet}
+          {#if compact}
+            <details class="chart-disclosure" use:uiDisclosure open={tab==='style'}>
+              <summary>Chart type · {chartTypes.find(type=>type.id===draft.type)?.label}<ChevronDown size={14}/></summary>
+              <div>{@render chartKinds()}</div>
+            </details>
+          {:else}
+            {@render chartKinds()}
+          {/if}
           <div class="chart-tabs" role="group" aria-label="Chart editor view"><button aria-pressed={tab === 'data'} onclick={() => tab = 'data'}>Data</button><button aria-pressed={tab === 'style'} onclick={() => tab = 'style'}>Style</button></div>
         </div>
         {#if round}
@@ -281,12 +303,12 @@
   .chart-workspace,.chart-controls,.chart-preview{scroll-padding-block:16px}
   .chart-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,440px);min-height:0;flex:1}
   .chart-workspace.data-expanded{grid-template-columns:1fr}.data-expanded .chart-preview{display:none}.data-expanded .chart-table{max-height:480px}:global(.chart-dialog .data-preview-action){display:inline-flex}
-  .chart-preview{display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--bg-secondary);min-width:0;overflow:auto;scrollbar-gutter:stable;}
+  .chart-preview{display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--surface-sunken);min-width:0;overflow:auto;scrollbar-gutter:stable;}
   .preview-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:var(--ui-label);color:var(--text-secondary)}
   .preview-heading small,.chart-preview p,.chart-help,.chart-disclosure p,.import-status{font-size:var(--ui-meta);color:var(--text-secondary);line-height:var(--ui-line-reading)}
   .preview-content{display:flex;flex-direction:column;gap:16px;flex:none}.preview-toggle{display:none}
   .preview-stage{flex:none;min-height:140px;display:grid;place-items:center}
-  .preview-chart{width:100%;border:1px solid var(--border-subtle)}.preview-chart :global(svg){display:block;width:100%;height:auto}
+  .preview-chart{width:100%;overflow:hidden;border:1px solid var(--border-default);border-radius:var(--r-item);forced-color-adjust:none}.preview-chart :global(svg){display:block;width:100%;height:auto}
   .svg-background{display:flex;align-items:center;gap:8px;font-size:var(--ui-meta);color:var(--text-secondary);min-height:32px}
   .chart-downloads,.data-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .chart-controls{padding:24px;overflow:auto;border-left:1px solid var(--border-subtle);min-width:0;scrollbar-gutter:stable;}
@@ -325,4 +347,5 @@
   @media(max-width:760px){.chart-workspace .chart-table input[data-chart-field]{min-block-size:max(44px,1lh + 12px)}.chart-table .series-heading input{width:80px;min-width:max(80px,7em)}}
   @media(max-width:760px),(pointer:coarse){.chart-workspace :is(input,select,textarea):not([type='color']):not([type='checkbox']):not([type='range']){font-size:max(16px,var(--ui-label))}}
   @media(max-width:760px),(pointer:coarse){.chart-kind button,.chart-tabs button,.palette-choices button,.chart-disclosure summary,.field-label select,th input,.chart-toggles label,.svg-background,.series-heading button,td button,.preview-toggle{min-height:44px}.series-colors{grid-template-columns:1fr}}
+  @media(forced-colors:active){.preview-chart{border-color:CanvasText}}
 </style>

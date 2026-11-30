@@ -81,7 +81,7 @@
 {/if}
 <style>
   .chart-visual{width:100%;height:100%;pointer-events:none;position:relative}.chart-visual :global(svg){width:100%;height:100%;display:block}
-  .add-chart-title{position:absolute;top:0;left:0;pointer-events:auto;transform:scale(calc(1 / var(--canvas-scale,1)));transform-origin:top left}.add-chart-title :global(button){background:var(--surface-overlay);color:var(--text-secondary);min-height:36px;padding:6px 10px;border:1px solid var(--component-border);border-radius:var(--r-control);font-size:var(--ui-label)}
+  .add-chart-title{position:absolute;top:0;left:0;pointer-events:auto;transform:scale(calc(1 / var(--canvas-scale,1)));transform-origin:top left}.add-chart-title :global(button){background:var(--surface-overlay);color:var(--text-secondary);min-height:36px;padding:6px 10px;border:1px solid var(--dialog-border);border-radius:var(--r-control);font-size:var(--ui-label)}
   .point-editable{pointer-events:auto}.point-editable :global(svg){pointer-events:none}
   .point-editable :global([ecmeta_ssr_type="legend"]){pointer-events:none!important}
   .point-editable :global([data-chart-text]){pointer-events:all!important;cursor:text;outline:none}
@@ -99,5 +99,6 @@
     .chart-visual{forced-color-adjust:none;--canvas-selection:Highlight}
     .chart-state,.add-chart-title{forced-color-adjust:auto}
     .chart-state{background:Canvas;color:CanvasText}
+    .add-chart-title :global(button){border-color:CanvasText}
   }
 </style>

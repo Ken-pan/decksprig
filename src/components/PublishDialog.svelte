@@ -209,10 +209,12 @@
   </DialogFooter>{/snippet}
 </Dialog>
 <style>
-  .website-preview{width:100%;height:clamp(200px,36vh,430px);border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface)}
+  .website-preview{width:100%;height:clamp(200px,36vh,430px);border:1px solid var(--border-default);border-radius:var(--r-item);background:var(--surface-sunken)}
   .hosting-connection{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
   .hosting-connection :global(.field-label){width:100%}
   .hosting-connection .hint{margin:0}
   a.text-btn{text-decoration:none}
   @media(max-width:760px){.website-preview{height:220px}}
+
+  @media(forced-colors:active){.website-preview{border-color:CanvasText}}
 </style>

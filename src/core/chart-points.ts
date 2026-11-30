@@ -19,7 +19,7 @@ export function interactiveChartSvg(svg:string,chart:Chart):string{
     const rendered=attributes.match(/\becmeta_series_index="(\d+)"/),point=rendered&&chartPointFromRender(chart,Number(rendered[1]),Number(index));
     if(!point)return match;
     const data=` data-chart-series="${point.series}" data-chart-category="${point.category}"`,name=escape(`${chart.series[point.series].name} · ${chart.labels[point.category]}: ${formatChartValue(chart,chart.series[point.series].values[point.category])}`);
-    const target=` data-chart-point="true" role="button" tabindex="-1" aria-label="${name}"`;
+    const target=` data-chart-point="true" data-focus-key="chart:point:${point.series}:${point.category}" role="button" tabindex="-1" aria-label="${name}"`;
     if(!line&&chart.series[point.series].values[point.category]!==0)return `<path${attributes}${data} data-chart-mark="true"${target}/>`;
     const hit=attributes.replace(/\s(?:fill|stroke|stroke-width|fill-opacity|stroke-opacity|opacity|class|style)="[^"]*"/g,'');
     return `<path${attributes}${data} data-chart-mark="true" data-chart-marker="true"/><path${hit}${data}${target} data-chart-line-hit="true" fill="transparent" stroke="transparent"/>`;

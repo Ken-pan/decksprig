@@ -921,7 +921,9 @@
 </div>
 
 {#if interactive && dataElement && !dataElement.locked && (dataElement.type==='table'||dataElement.type==='chart')}
-  <AsyncFeature feature={dataElement.type} props={{elementId:dataElement.id,onclose:()=>dataEditorId=''}} modalTitle={dataElement.type==='table'?'Edit table':'Edit chart'} onclose={()=>dataEditorId=''}/>
+  {@const target=untrack(()=>dataElement!)}
+  {@const close=()=>dataEditorId=''}
+  <AsyncFeature feature={target.type as 'table'|'chart'} props={{elementId:target.id,onclose:close}} modalTitle={target.type==='table'?'Edit table':'Edit chart'} onclose={close}/>
 {/if}
 
 {#if interactive&&cellEditor}
