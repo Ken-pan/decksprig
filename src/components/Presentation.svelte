@@ -31,6 +31,7 @@
   let outgoing = $state<Slide | null>(null), direction = $state(1), step = $state(0), replay = $state(0);
   let reduced = $state(false), quiet = $state(false), blackout = $state(false), speaker = $state(false), paused = $state(false);
   let viewer: HTMLDialogElement, stage: HTMLDivElement, canvas: HTMLDivElement;
+  let speakerToggle: HTMLButtonElement;
   let prototypeInteractions = $state<string[]>([]);
   let prototypeActive = $derived(prototypeInteractions.some(id => id.startsWith(`${slide.id}:`)));
   let entering = $state(true), restored = $state(false), outgoingStep = $state(0);
@@ -38,6 +39,7 @@
   let background = $state(false), incomingNode = $state<HTMLDivElement>(), outgoingNode = $state<HTMLDivElement>();
   let orders = $derived(original ? [] : clickOrders(slide));
   let hasPhotoCredits = $derived(!original && deck.slides.some(s => s.elements.some(e => !e.hidden && e.resource?.id.startsWith('unsplash:'))));
+  let firstCue = $derived(previousIndex === null && step === 0);
   let lastCue = $derived(nextIndex === null && step === orders.length);
   let stageSize = $state({width: 0, height: 0});
   let canvasWidth = $derived(Math.min(stageSize.width, stageSize.height * deck.width / deck.height));
@@ -49,6 +51,7 @@
   let nativeTiming=$derived(nativeSlideTransition(slide.transition??{effect:'none',duration:100,easing:'linear'})?.timing);
   const nativeAdvance=createNativeAdvance();
   let elapsed = $state('00:00'), timerRunning = $state(true), speakerWindowOpen = $state(false);
+  let speakerOpening = $state(false), speakerError = $state(''), notesSize = $state(18);
   let pageRun: PageTransitionRun | undefined, epoch = 0, ownedFullscreen = false;
   let hideTimer: ReturnType<typeof setTimeout>, numberTimer: ReturnType<typeof setTimeout>;
   let clock: ReturnType<typeof createPresentationClock> | undefined;
@@ -56,15 +59,15 @@
   let styleObserver: MutationObserver | undefined, lastPanelTrigger: HTMLElement | null = null;
   // Stable proxy shared by the in-place panel and the optional same-origin speaker window.
   // svelte-ignore state_referenced_locally
-  const session: SpeakerSession = $state({deck, original, index: 0, step: 0, steps: 0, elapsed: '00:00', timerRunning: true, blackout: false});
-  $effect(() => { Object.assign(session, {deck, original, index, step, steps: orders.length, elapsed, timerRunning, blackout}); });
+  const session: SpeakerSession = $state({deck, original, index: 0, step: 0, steps: 0, elapsed: '00:00', timerRunning: true, blackout: false, notesSize: 18});
+  $effect(() => { Object.assign(session, {deck, original, index, step, steps: orders.length, elapsed, timerRunning, blackout, notesSize}); });
   let filteredSlides = $derived(deck.slides.map((s,i) => ({slide:s,index:i})).filter(s => !search.trim() || slideSearchText(s.slide,s.index).toLowerCase().includes(search.trim().toLowerCase())));
   onMount(()=>{const listener=async(event:Event)=>{const {action,resolve,reject}=(event as PresentationCommandEvent).detail;try{
     if(action.command==='next')go(1);if(action.command==='previous')go(-1);
     if(action.command==='go_to'){const next=deck.slides.findIndex(s=>s.id===action.slideId);if(next<0)throw new Error('Slide no longer exists.');jump(next);}
     if(action.command==='restart')restart();if(action.command==='pause')paused=true;if(action.command==='resume')paused=false;
     if(action.command==='blackout')blackout=true;if(action.command==='show_slide')blackout=false;
-    if(action.command==='speaker_view')speaker=true;if(action.command==='close_speaker_view')speaker=false;
+    if(action.command==='speaker_view'&&!speakerWindowOpen)speaker=true;if(action.command==='close_speaker_view'){if(speakerWindow)closeSpeakerWindow();else if(speaker)closeSpeakerPanel();}
     if(action.command==='reset_timer')resetClock();if(action.command==='pause_timer'&&clock?.running)toggleClock();if(action.command==='resume_timer'&&!clock?.running)toggleClock();
     if(action.command==='autoplay'){interval=action.interval??10;loop=action.loop??false;autoplay=true;}if(action.command==='stop_autoplay')autoplay=false;
     await tick();resolve({message:`Presentation ${action.command.replaceAll('_',' ')} completed`,slideId:slide.id,state:`slide-${index+1}-cue-${step}`});
@@ -94,6 +97,7 @@
   function restart() { autoplay = false; settlePage(); step = 0; restored = false; replay++; paused = false; void transition(); }
   function pause() { if ((!reduced && !quiet)||nativeTiming?.type==='AFTER_DELAY') paused = !paused; }
   function toggleClock() { clock?.toggle(); timerRunning = Boolean(clock?.running); }
+  function resizeSpeakerNotes(delta: number) { notesSize = Math.max(14, Math.min(32, notesSize + delta)); }
   function resetClock() { clock?.reset(); elapsed = '00:00'; }
   function reveal() {
     chrome = true; clearTimeout(hideTimer);
@@ -104,12 +108,18 @@
   }
   async function openPanel(next: typeof panel, trigger?: Event) {
     if (panel === next) { closePanel(); return; }
-    lastPanelTrigger = trigger?.currentTarget as HTMLElement ?? document.activeElement as HTMLElement;
+    if (!panel) lastPanelTrigger = trigger?.currentTarget as HTMLElement ?? document.activeElement as HTMLElement;
     panel = next; search = ''; reveal(); await tick();
     if (next === 'overview') searchInput?.focus(); else panelNode?.focus();
   }
-  function closePanel() { panel = null; reveal(); void tick().then(() => (lastPanelTrigger?.isConnected ? lastPanelTrigger : canvas)?.focus({preventScroll:true})); }
-  function selectSlide(next: number) { autoplay = false; closePanel(); jump(next); void tick().then(() => canvas?.focus({preventScroll:true})); }
+  function closePanel() {
+    const origin=lastPanelTrigger;
+    lastPanelTrigger=null;
+    panel=null;
+    reveal();
+    void tick().then(()=>{if(!panel)restoreFocus(origin,canvas);});
+  }
+  function selectSlide(next: number) { autoplay=false; lastPanelTrigger=canvas; closePanel(); jump(next); }
   function toggleBlackout() { blackout = !blackout; point = null; reveal(); }
   async function close() { if (ownedFullscreen && document.fullscreenElement) await document.exitFullscreen().catch(() => {}); onclose(); }
   async function fullscreen() {
@@ -162,22 +172,52 @@
       if (key === 'f') void fullscreen();
       if (key === 'p') pause();
       if (key === 'g') void openPanel('overview');
-      if (key === 'n') { if (speakerWindowOpen) void openSpeakerWindow(); else { speaker = !speaker; settlePage(); } }
+      if (key === 'n') toggleSpeakerView();
       if (key === 'l' || key === 's') { pointer = pointer === (key === 'l' ? 'laser' : 'spotlight') ? 'none' : key === 'l' ? 'laser' : 'spotlight'; point = null; }
       if (key === '?') void openPanel('help');
     }
   }
+  function returnToSpeakerControl() {
+    if (!viewer?.open) return;
+    reveal();
+    void tick().then(()=>{if(viewer?.open)restoreFocus(speakerToggle,canvas);});
+  }
+  function closeSpeakerPanel() {
+    speaker=false;
+    returnToSpeakerControl();
+  }
+  function toggleSpeakerView() {
+    if (speakerWindowOpen) void openSpeakerWindow();
+    else if (speaker) closeSpeakerPanel();
+    else { speaker=true; settlePage(); reveal(); }
+  }
+  function speakerKeyboard(event: KeyboardEvent) {
+    if (event.key==='Escape'&&!event.defaultPrevented&&!event.isComposing&&event.keyCode!==229&&!event.metaKey&&!event.ctrlKey&&!event.altKey) {
+      event.preventDefault();
+      closeSpeakerWindow();
+      return;
+    }
+    keyboard(event);
+  }
   function disposeSpeakerWindow(closeWindow = true) {
+    const popup=speakerWindow;
+    speakerWindow=null; speakerWindowOpen=false; speakerOpening=false;
     styleObserver?.disconnect(); styleObserver = undefined;
     if (speakerComponent) { void unmount(speakerComponent); speakerComponent = undefined; }
-    if (closeWindow && speakerWindow && !speakerWindow.closed) speakerWindow.close();
-    speakerWindow = null; speakerWindowOpen = false;
+    popup?.removeEventListener('keydown',speakerKeyboard);
+    if (closeWindow&&popup&&!popup.closed)popup.close();
+  }
+  function closeSpeakerWindow() {
+    disposeSpeakerWindow();
+    returnToSpeakerControl();
   }
   async function openSpeakerWindow() {
     if (speakerWindow && !speakerWindow.closed) { speakerWindow.focus(); return; }
+    if (speakerWindow) disposeSpeakerWindow(false);
+    speakerError='';
     const popup = window.open(new URL('speaker.html',document.baseURI).href, '_blank', 'popup,width=1000,height=800');
-    if (!popup) { status = 'Allow pop-ups to open a speaker window. You can use Speaker view here.'; speaker = true; reveal(); return; }
-    speakerWindow = popup;
+    if (!popup) { speakerError='Allow pop-ups for Decksprig and try again from this panel.'; speaker = true; reveal(); return; }
+    speakerWindow = popup; speakerOpening=true;
     const ready = await new Promise<boolean>(resolve => {
       let attempts = 0;
       const check = () => {
@@ -192,13 +232,13 @@
       if (speakerWindow === popup) {
         const cancelled = popup.closed;
         disposeSpeakerWindow(); speaker = true;
-        if (!cancelled) status = 'The speaker window could not load. Try opening it again.';
+        if (!cancelled) speakerError = 'The speaker window could not load. Try opening it again.';
         reveal();
       }
       return;
     }
     popup.addEventListener('pagehide', () => {
-      if (speakerWindow === popup) disposeSpeakerWindow(false);
+      if (speakerWindow === popup) { disposeSpeakerWindow(false); returnToSpeakerControl(); }
     }, {once: true});
     const doc = popup.document;
     doc.title = `${deck.title} — Speaker view`;
@@ -237,15 +277,17 @@
     if (speakerWindow !== popup) return;
     if (!loaded || popup.closed) {
       disposeSpeakerWindow(); speaker = true;
-      if (!loaded) status = 'The speaker window could not load. Try opening it again.';
+      if (!loaded) speakerError = 'The speaker window could not load. Try opening it again.';
       reveal();
       return;
     }
     doc.body.className = 'speaker-window';
     const root = doc.createElement('main'); doc.body.replaceChildren(root);
-    speakerComponent = mount(SpeakerPanel,{target:root,props:{session,detached:true,onadvance:go,onclock:toggleClock,onreset:resetClock}});
-    popup.addEventListener('keydown',keyboard);
-    speakerWindowOpen = true; speaker = false; settlePage(); reveal();
+    speakerComponent = mount(SpeakerPanel,{target:root,props:{session,detached:true,onadvance:go,onclock:toggleClock,onreset:resetClock,onresize:resizeSpeakerNotes,onclose:closeSpeakerWindow}});
+    popup.addEventListener('keydown',speakerKeyboard);
+    speakerWindowOpen = true; speakerOpening=false; speaker = false; settlePage(); reveal();
+    await tick();
+    if(speakerWindow===popup)root.querySelector<HTMLElement>('.speaker-panel')?.focus({preventScroll:true});
   }
   $effect(() => { const hold=paused || prototypeActive || background || blackout || Boolean(panel);pageRun?.setPaused(hold); });
   $effect(() => { if (quiet || reduced) { settlePage(); paused = false; } });
@@ -273,7 +315,7 @@
     visibility(); document.addEventListener('visibilitychange',visibility); document.addEventListener('fullscreenchange',fullscreenChange);
     const observer = new ResizeObserver(entries => { const rect = entries[0].contentRect; stageSize = {width:rect.width,height:rect.height}; settlePage(); }); observer.observe(stage);
     clock = createPresentationClock(() => performance.now());
-    const clockInterval = setInterval(() => { elapsed = formatPresentationTime(clock!.elapsed()); if (speakerWindowOpen && speakerWindow?.closed) disposeSpeakerWindow(false); },250);
+    const clockInterval = setInterval(() => { elapsed = formatPresentationTime(clock!.elapsed()); if (speakerWindowOpen && speakerWindow?.closed) { disposeSpeakerWindow(false); returnToSpeakerControl(); } },250);
     viewer.showModal(); canvas.focus(); chrome = false; clearTimeout(hideTimer); void transition();
     return () => {
       epoch++; pageRun?.cancel(); observer.disconnect(); clearInterval(clockInterval); clearTimeout(hideTimer); clearTimeout(numberTimer); disposeSpeakerWindow();
@@ -304,10 +346,10 @@
       <header class="presentation-header" inert={Boolean(panel)}>
         <button class="player-button" onclick={close} aria-label="Exit presentation" aria-describedby="player-keyboard-help"><X size={20}/></button>
         {#if original}<span class="presentation-reference">Source reference</span>{/if}
-        <div class="presentation-header-actions"><button class="player-button player-speaker-toggle" onclick={() => { if (speakerWindowOpen) void openSpeakerWindow(); else { speaker = !speaker; settlePage(); reveal(); } }} aria-label={speakerWindowOpen ? 'Speaker window' : 'Speaker view'} aria-pressed={speaker} aria-describedby="player-keyboard-help"><PanelRight size={18}/></button><button class="player-button" onclick={fullscreen} aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'} aria-describedby="player-keyboard-help">{#if isFullscreen}<Minimize2 size={18}/>{:else}<Maximize2 size={18}/>{/if}</button></div>
+        <div class="presentation-header-actions"><button class="player-button player-speaker-toggle" bind:this={speakerToggle} onclick={toggleSpeakerView} aria-label={speakerWindowOpen ? 'Speaker window' : 'Speaker view'} aria-pressed={speakerWindowOpen?undefined:speaker} aria-describedby="player-keyboard-help"><PanelRight size={18}/></button><button class="player-button" onclick={fullscreen} aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'} aria-describedby="player-keyboard-help">{#if isFullscreen}<Minimize2 size={18}/>{:else}<Maximize2 size={18}/>{/if}</button></div>
       </header>
       <footer class="presentation-controls" inert={Boolean(panel)} onpointerenter={reveal}>
-        <div class="player-navigation"><button class="player-button" onclick={() => go(-1)} disabled={previousIndex === null && step === 0} aria-label="Previous slide or step"><ArrowLeft size={20}/></button><button class="player-count" onclick={e => openPanel('overview',e)} aria-label={`All slides · ${index + 1} / ${deck.slides.length}${slide.hidden?' · Hidden slide shown temporarily':''}${orders.length ? ` · ${step}/${orders.length}` : ''}`} aria-describedby="player-keyboard-help"><strong>{index + 1}<span> / {deck.slides.length}</span></strong>{#if orders.length||slide.hidden}<small>{#if slide.hidden}Hidden slide{#if orders.length} · {/if}{/if}{#if orders.length}{step}/{orders.length}{/if}</small>{/if}</button><button class="player-button" onclick={() => go(1)} disabled={lastCue} aria-label="Next slide or step"><ArrowRight size={20}/></button></div>
+        <div class="player-navigation"><button class="player-button" onclick={() => { if (blackout || !firstCue) go(-1); }} aria-disabled={!blackout && firstCue} aria-label="Previous slide or step"><ArrowLeft size={20}/></button><button class="player-count" onclick={e => openPanel('overview',e)} aria-label={`All slides · ${index + 1} / ${deck.slides.length}${slide.hidden?' · Hidden slide shown temporarily':''}${orders.length ? ` · ${step}/${orders.length}` : ''}`} aria-describedby="player-keyboard-help"><strong>{index + 1}<span> / {deck.slides.length}</span></strong>{#if orders.length||slide.hidden}<small>{#if slide.hidden}Hidden slide{#if orders.length} · {/if}{/if}{#if orders.length}{step}/{orders.length}{/if}</small>{/if}</button><button class="player-button" onclick={() => { if (blackout || !lastCue) go(1); }} aria-disabled={!blackout && lastCue} aria-label="Next slide or step"><ArrowRight size={20}/></button></div>
         {#if autoplay}<button class="player-button presentation-autoplay" onclick={() => autoplay = false} aria-label="Stop autoplay"><Pause size={16}/></button>{/if}
         <button class="player-button" onclick={e => openPanel('tools',e)} aria-label="Presentation tools"><Ellipsis size={20}/></button>
       </footer>
@@ -316,7 +358,7 @@
       {#if numberBuffer}<div class="player-message" role="status">Go to slide {numberBuffer}<span>Press Enter</span></div>{/if}
       {#if status}<div class="player-message" role="status">{status}<button class="player-button" onclick={() => status = ''} aria-label="Dismiss message"><X size={16}/></button></div>{/if}
     </div>
-    {#if speaker}<SpeakerPanel {session} onadvance={go} onclock={toggleClock} onreset={resetClock} ondetach={openSpeakerWindow} onclose={() => { speaker = false; canvas?.focus(); reveal(); }}/>{/if}
+    {#if speaker}<SpeakerPanel {session} opening={speakerOpening} error={speakerError} onadvance={go} onclock={toggleClock} onreset={resetClock} onresize={resizeSpeakerNotes} ondetach={openSpeakerWindow} onclose={closeSpeakerPanel}/>{/if}
   </div>
   {#if panel}
     <div class="player-overlay">

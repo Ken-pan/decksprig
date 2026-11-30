@@ -19,6 +19,7 @@ export interface SpeakerSession {
   elapsed: string;
   timerRunning: boolean;
   blackout: boolean;
+  notesSize: number;
 }
 
 export function formatPresentationTime(milliseconds: number) {

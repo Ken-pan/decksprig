@@ -192,6 +192,14 @@ details while the originating action stays available for retry. If saving
 succeeds but updating the proposal status is still pending, the compose pane
 offers a status retry without applying the operations again.
 
+Presentation windows share neutral dark chrome and keep the artwork separate
+from its controls. Speaker view keeps navigation next to the notes, with a
+scroll region for each slide's notes and bounded current and next previews in
+the detached window. Notes size is shared for the presentation session.
+Closing the detached window returns to the audience window's speaker control.
+Closing a tool reached through another player panel returns to the player
+control that opened the panel.
+
 Foreground content does not imply a filled primary control. Contextual toolbars
 use quiet command buttons; their arrow keys move focus without invoking actions.
 `editorToolbar` uses one Tab stop for three or more controls and ordinary grouped
