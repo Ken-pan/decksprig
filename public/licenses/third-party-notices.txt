@@ -9204,7 +9204,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-cross-spawn@7.0.6
+cross-spawn@7.1.2
 License: MIT
 Upstream: git@github.com:moxystudio/node-cross-spawn.git
 
@@ -19364,7 +19364,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-terser@5.51.2
+terser@5.51.4
 License: BSD-2-Clause
 Upstream: https://github.com/terser/terser
 
