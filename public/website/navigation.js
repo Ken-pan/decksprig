@@ -12,7 +12,7 @@
   function setMenu(open) {
     navigation.classList.toggle('open', open);
     menu.setAttribute('aria-expanded', String(open));
-    menu.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+    menu.setAttribute('aria-label', open ? menu.dataset.closeLabel : menu.dataset.openLabel);
     menu.querySelector('use').setAttribute('href', open ? '#close' : '#menu');
     if (open) navigation.querySelector('a').focus();
   }
