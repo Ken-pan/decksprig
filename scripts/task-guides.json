@@ -6,7 +6,7 @@
   "image": "/assets/editor-light.jpg",
   "imageAlt": "Decksprig slide editor with its slide list, canvas and editing panel",
   "home": "/",
-  "zhHome": "/",
+  "zhHome": "/zh/",
   "cta": "Open editable sample",
   "zhCta": "打开可编辑示例",
   "action": "/app?demo=1",

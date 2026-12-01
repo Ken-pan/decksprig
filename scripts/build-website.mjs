@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { publicOrigin } from './public-origin.mjs';
 import { enhanceWebsiteSeo } from './website-seo.mjs';
+import { renderWebsiteHome } from './website-home.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const source = resolve(root, 'public/website');
@@ -26,12 +27,14 @@ async function fingerprint(dir, prefix = '') {
   }
 }
 await fingerprint(source);
+for (const file of ['website-home.mjs', 'website-home-copy.json']) revision.update(await readFile(resolve(root, 'scripts', file)));
 for(const [from] of sharedAssets)revision.update(from).update(await readFile(resolve(root,from)));
 const assetRevision = revision.digest('hex').slice(0, 12);
 // Public marketing assets only; the browser build adds its separate editor entry.
 const out = process.argv[2] ? resolve(process.argv[2]) : resolve(root, 'output/website-only/dist');
 await mkdir(out, { recursive: true });
 await cp(source, out, { recursive: true });
+await renderWebsiteHome(out);
 for(const [from,to] of sharedAssets)await cp(resolve(root,from),resolve(out,'assets',to));
 await mkdir(resolve(out,'docs'),{recursive:true});
 const publicDocs = ['getting-started.md','getting-started.zh-CN.md','agent-guide.md','prompt-examples.zh-CN.md'];
@@ -53,7 +56,7 @@ async function updateOrigin(dir) {
       const source = await readFile(path, 'utf8');
       const updated = source.replaceAll('https://decksprig.kens-toolbox.com', origin)
         .replace(/([?&])v=\d{8}-[\w-]+/g, `$1v=${assetRevision}`)
-        .replace(/(?<![\w-])(assets\/[\w./-]+\.(?:png|jpe?g|webp|svg|mp4|ttf|woff2?|deck\.json))(?=["')\s])/g, `$1?v=${assetRevision}`);
+        .replace(/(?<![\w-])(assets\/[\w./-]+\.(?:png|jpe?g|webp|svg|mp4|ttf|woff2?|deck\.json))(?=["')\s,])/g, `$1?v=${assetRevision}`);
       if (updated !== source) await writeFile(path, updated);
     }
   }
@@ -66,10 +69,19 @@ await mkdir(resolve(out,'brand'),{recursive:true});
 await cp(resolve(root,'public/brand/logo.svg'),resolve(out,'brand/logo.svg'));
 const required = ['llms.txt','docs/agent-guide.md','docs/prompt-examples.zh-CN.md','index.html','site.css','site.js','demo.html','presentation.html','guide.html','guide.zh-CN.html','guide.css','assets/decksprig-demo.mp4','assets/editor-light.jpg','assets/editor-dark.jpg','assets/portfolio.jpg','assets/review.jpg','assets/proposal.jpg','assets/minimal.jpg','assets/pitch.jpg','assets/report.jpg','assets/social.jpg','assets/editorial.deck.json','assets/studio.deck.json','assets/monograph.deck.json','assets/minimalist.deck.json','assets/signal.deck.json','assets/ledger.deck.json','assets/logo.svg','assets/favicon.svg','assets/inter.ttf','assets/manrope.ttf','assets/bodoni-moda.ttf','assets/inter-web.woff2','assets/manrope-web.woff2','assets/inter-latin-web.woff2','assets/manrope-latin-web.woff2'];
 for (const name of required) await stat(resolve(out,name));
-const html = await readFile(resolve(out,'index.html'),'utf8');
-for (const match of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
-  const path = match[1].split(/[?#]/)[0];
-  if (!/^(https?:|#)/.test(match[1]) && path !== '/app') await stat(resolve(out,path.replace(/^\//,'')));
+for (const file of ['index.html', 'zh/index.html']) {
+  const html = await readFile(resolve(out, file), 'utf8');
+  const references = [...html.matchAll(/(?:src|href|data-source)="([^"#]+)"/g)].map(match => match[1]);
+  for (const match of html.matchAll(/srcset="([^"]+)"/g)) {
+    references.push(...match[1].split(',').map(source => source.trim().split(/\s+/)[0]));
+  }
+  for (const reference of new Set(references)) {
+    const path = reference.split(/[?#]/)[0];
+    if (!/^(https?:|#)/.test(reference) && path !== '/app') {
+      const target = path === '/' ? 'index.html' : path.endsWith('/') ? path + 'index.html' : path;
+      await stat(resolve(out, target.replace(/^\//, '')));
+    }
+  }
 }
 const manifest = {};
 await enhanceWebsiteSeo(out, origin);
