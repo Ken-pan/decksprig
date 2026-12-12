@@ -31,6 +31,8 @@
  .workspace .slide-thumb.slide-selected > .thumb-number { display:flex; align-items:center; justify-content:center; gap:4px; }
  .workspace .rail-foot { padding-inline:8px; }
  .workspace .slide-thumb.drop-before::before,.workspace .slide-thumb.drop-after::after { left:2px; right:2px; }
+ /* The first row starts at the scroll clip, with no inter-row gap above. */
+ .workspace .slide-thumb.drop-before:is([aria-posinset="1"],:first-child:not([aria-posinset]))::before {top:0}
 }
 @media(min-width:1101px) and (forced-colors:none) {
  .workspace .slide-list .slide-thumb:is(.slide-selected,:hover) > .thumb-image { border-color:var(--border-subtle); box-shadow:none; }

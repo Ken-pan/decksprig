@@ -151,6 +151,9 @@
   onDestroy(()=>drag.cancel(false));
   $effect(()=>{if(!active)untrack(()=>{drag.cancel(false);renaming=undefined;editor.hovered='';});});
   function dropClass(id:string){return drag.view?.drop?.target===id?drag.view.drop.position:undefined;}
+  const dragging=$derived(Boolean(drag.view&&!drag.view.keyboard));
+  const railEdge=$derived(dragging&&root?root.getBoundingClientRect().left:0);
+  let ghostHeight=$state(40);
   // Follow a change of canvas selection, never a layout edit, a manual fold
   // or an unrelated rerender while the user is reading the list.
   let lastSelection='';
@@ -203,7 +206,7 @@
 <section bind:this={root} class="layer-browser" aria-label="Slide layers" onkeydown={panelKey} onfocusin={focusEntered} onfocusout={event=>drag.focusOut(event)}>
   {#if active}
     <div class="layer-browser-body" bind:this={body}>
-      <div class="layer-browser-header">
+      <div class="layer-browser-header" class:moving={Boolean(drag.view)}>
         <div class="layer-search-field">
           <Search size={16} aria-hidden="true"/>
           <input class="layer-search" type="search" aria-label="Search layers" placeholder="Search layers" aria-describedby="layer-search-help" disabled={Boolean(drag.view)} value={query} oninput={event=>setQuery(event.currentTarget.value)} onkeydown={searchKey}/>
@@ -218,13 +221,18 @@
           {label:'Collapse all groups',disabled:!levelCount||filtering,onselect:()=>setCollapsed(tree?.groups.map(g=>g.id)??[])},
           {label:'Layer shortcuts',icon:Keyboard,onselect:()=>{helpOpen=!helpOpen;if(list)list.scrollTop=0;}},
         ]}><Ellipsis size={16} aria-hidden="true"/></ActionMenu>
+        <!-- Borrow the disabled search area. Inserting a row above the list
+             would shift the destination underneath a stationary pointer. -->
+        {#if drag.view}
+          <div class="layer-root slide-drop" data-layer-root class:drop-inside={drag.view.drop?.target===null} class:drop-invalid={drag.view.drop?.target===null&&Boolean(drag.view.invalid)}>
+            <PanelTop size={16} aria-hidden="true"/><span>Move to slide level</span>
+          </div>
+        {/if}
       </div>
-      <div class="layer-list-context" class:layer-results={!drag.view} hidden={!drag.view&&!filtering}>
-        <div class="layer-root" data-layer-root class:drop-inside={drag.view?.drop?.target===null} class:drop-invalid={drag.view?.drop?.target===null&&Boolean(drag.view.invalid)}>
-          {#if drag.view}<PanelTop size={16} aria-hidden="true"/><span>Move to slide level</span>
-          {:else}<span role="status">{filtering?countLabel(layers.length,'match','matches'):countLabel(contentElements.length,'object')+' · '+countLabel(levelCount,'group')}</span>
-            {#if filtering&&layers.length}<span class="result-hint">Enter to select</span>{/if}
-          {/if}
+      <div class="layer-list-context layer-results" hidden={!filtering}>
+        <div class="layer-root">
+          <span role="status">{countLabel(layers.length,'match','matches')}</span>
+          {#if layers.length}<span class="result-hint">Enter to select</span>{/if}
         </div>
       </div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -308,14 +316,21 @@
       </div>
     </div>
     {#if renameError}<p class="layer-move-status" role="alert">{renameError}</p>{/if}
-    <p class="layer-move-status" role="status">{drag.message}</p>
+    <p class="layer-move-status" class:sr-only={dragging} role="status">{drag.message}</p>
   {/if}
 </section>
-{#if drag.view&&!drag.view.keyboard}<div class="layer-drag-ghost" class:invalid={Boolean(drag.view.invalid)} style:left="{Math.max(12,Math.min(drag.x+12,(root?.ownerDocument.defaultView?.innerWidth??0)-172))}px" style:top="{Math.max(12,Math.min(drag.y+12,(root?.ownerDocument.defaultView?.innerHeight??0)-52))}px" aria-hidden="true"><GripVertical size={14}/><span>{drag.view.name}</span></div>{/if}
+{#if dragging}
+  <div class="layer-drag-ghost" class:invalid={Boolean(drag.view?.invalid)} bind:offsetHeight={ghostHeight}
+    style:left="{Math.max(12,Math.min(drag.x+12,railEdge-244))}px"
+    style:top="{Math.max(12,Math.min(drag.y-ghostHeight/2,(root?.ownerDocument.defaultView?.innerHeight??0)-ghostHeight-12))}px"
+    aria-hidden="true"><GripVertical size={16}/><span>{drag.message}</span></div>
+{/if}
 <style>
   .layer-browser{min-width:0;padding:0 4px 12px;gap:8px}
   .layer-browser-body{display:flex;flex:1;flex-direction:column;gap:8px;min-height:0;min-width:0}
-  .layer-browser-header{margin-inline:8px;display:flex;gap:4px;align-items:center;flex:none}
+  .layer-browser-header{position:relative;margin-inline:8px;display:flex;gap:4px;align-items:center;flex:none}
+  .layer-browser-header.moving{visibility:hidden}
+  .layer-root.slide-drop{position:absolute;inset:0;visibility:visible;justify-content:center;background:var(--field-surface);color:var(--text-primary)}
   .layer-search-field{display:flex;align-items:center;flex:1;min-width:0;gap:8px;border:1px solid var(--field-border);border-radius:var(--r-control);padding:0 8px;background:var(--field-surface)}
   .layer-search-field:focus-within{outline:2px solid var(--accent-line);outline-offset:-2px}
   .layer-search-field :global(svg){flex:none;color:var(--text-secondary)}
@@ -391,6 +406,8 @@
   }
   [data-layer-drop=before]::before,[data-layer-drop=after]::after{content:'';position:absolute;left:0;right:0;height:2px;background:var(--accent-line);border-radius:1px;pointer-events:none;z-index:1}[data-layer-drop=before]::before{top:-2px}[data-layer-drop=after]::after{bottom:-2px}
   .layer-browser [data-layer-drop=inside],.layer-root.drop-inside{outline:2px solid var(--accent-line);outline-offset:-2px;background:var(--state-selected)}.layer-browser .drop-invalid{outline-color:var(--warning-border)}.drop-invalid::before,.drop-invalid::after{background:var(--warning-border)}
-  .layer-drag-ghost{position:fixed;z-index:1000;display:flex;gap:8px;align-items:center;width:160px;max-width:calc(100vw - 24px);min-height:36px;padding:8px 12px;pointer-events:none;border:1px solid var(--border-strong);border-radius:var(--r-control);background:var(--surface-chrome);box-shadow:var(--shadow-floating);font-size:var(--ui-label)}.layer-drag-ghost span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.layer-drag-ghost.invalid{border-color:var(--warning-border)}
+  .layer-drag-ghost{position:fixed;z-index:1000;display:flex;gap:8px;align-items:center;width:232px;max-width:calc(100vw - 24px);min-height:36px;padding:8px 12px;pointer-events:none;border:1px solid var(--overlay-border);border-radius:var(--r-popover);background:var(--surface-overlay);box-shadow:var(--shadow-floating);font-size:var(--ui-label);line-height:var(--ui-line-body);overflow-wrap:anywhere}
+  .layer-drag-ghost :global(svg){flex:none;color:var(--text-secondary)}
+  .layer-drag-ghost.invalid{border-color:var(--warning-border)}
   @media(forced-colors:active){[data-layer-drop=before]::before,[data-layer-drop=after]::after{background:Highlight}.layer-browser [data-layer-drop=inside],.layer-root.drop-inside{outline-color:Highlight}.layer-moving{opacity:1}}
 </style>
