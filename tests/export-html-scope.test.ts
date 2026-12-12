@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {blankSlide, element, newDeck} from '../src/core/model';
 import {buildHtml} from '../src/core/export';
-import {publicationDocument} from '../src/core/publication';
+import {filteredHtmlDocument, publicationDocument} from '../src/core/publication';
 import {htmlDownloadNotice} from '../src/components/export-html-scope';
 
 function fixture() {
@@ -68,4 +68,46 @@ test('the notice reflects local HTML in both rendering modes, separately from th
   }
   assert.equal(htmlDownloadNotice(publicationDocument(deck)), '');
   assert.deepEqual(deck, before);
+});
+
+test('filtered local HTML drops disclosed fields in both modes without changing the source or the ordinary file', async () => {
+  const deck = fixture();
+  deck.provenance!.url = 'https://example.org/private-file';
+  deck.slides[1].hidden = true;
+  const render = 'data:image/png;base64,AAAA';
+  deck.slides[0].source = {provider:'PDF',fidelity:'source-render',label:'Private label',render,warnings:['Private warning']};
+  const before = structuredClone(deck);
+  const summary = htmlDownloadNotice(deck,true);
+  assert.match(summary,/excludes speaker notes on 1 slide, 1 hidden object, the source filename, and the source URL/);
+  assert.match(summary,/Images and links/);
+  assert(!summary.includes('internal-only'));
+  for (const original of [false, true]) {
+    const copy = filteredHtmlDocument(deck,original);
+    assert.equal(copy.slides.length,1);
+    assert.equal(htmlDownloadNotice(copy),'');
+    assert.equal(copy.slides[0].source?.render,original?render:undefined);
+    const html = await (await buildHtml(copy,original)).text();
+    assert.doesNotMatch(html,/Private speaker cue|Private alternate|Private label|Private warning|internal-only|private-file|Second cue/);
+    assert.match(html,/Visible headline/);
+    const ordinary = await (await buildHtml(deck,original)).text();
+    assert.match(ordinary,/Private speaker cue/);
+    assert.match(ordinary,/Private alternate/);
+  }
+  assert.deepEqual(deck,before);
+});
+
+test('filtered HTML retains visible image crops and attribution, and refuses missing references', () => {
+  const deck = fixture();
+  const image = element('image',{sourceRegion:{left:.2,top:0,bottom:0,right:0},
+    resource:{id:'unsplash:sample',kind:'photo',provider:'Unsplash',creator:'Sample artist',title:'Image',
+      sourceUrl:'https://example.org/photo',attribution:'Sample artist',attributionRequired:true,license:'Sample license',licenseUrl:'https://example.org/terms'}});
+  deck.slides[0].elements.push(image);
+  deck.slides[0].source = {provider:'PDF',fidelity:'source-render',render:'data:image/png;base64,AAAA',warnings:['Private warning']};
+  const copy = filteredHtmlDocument(deck,false);
+  assert.equal(copy.slides[0].source?.render,deck.slides[0].source.render);
+  assert.deepEqual(copy.slides[0].source?.warnings,[]);
+  assert.deepEqual(copy.slides[0].elements.find(e=>e.id===image.id)?.resource,image.resource);
+  assert.throws(()=>filteredHtmlDocument(deck,true),/Attach a source reference/);
+  for (const slide of deck.slides) slide.hidden=true;
+  assert.throws(()=>filteredHtmlDocument(deck,false),/Unhide a slide/);
 });

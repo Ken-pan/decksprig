@@ -808,7 +808,7 @@
     const s = cloneDocumentData(source); s.id = uid('slide'); delete s.title;
     editor.commit([{op: 'add_slide', slide: s, afterId: slideId}]); if(activate)editor.chooseSlide(s.id);
   }
-  async function exporting(kind: string):Promise<WorkflowReceipt|undefined> {
+  async function exporting(kind: string, excludeHtmlDetails = false):Promise<WorkflowReceipt|undefined> {
     if (!editor.deck || busy || proposalDeck) return;
     if(kind==='google'){modal='google-export';return {message:'Complete the Google export flow.',state:'awaiting_google_export'};}
     const original=exportView==='reference';
@@ -819,7 +819,7 @@
     const request=exportRequest={controller,finish:finishExport,timer:setTimeout(()=>controller.abort(new DOMException('Export timed out. Try again or export a Deck backup.','TimeoutError')),120000)};
     try {
       const d = await abortable(editor.readDocument(),signal);
-      if (kind !== 'pdf') { const tool=await abortable(import('./core/document-export-download'),signal);exportMessage=await abortable(tool.downloadDocument(d,kind,original,signal),signal); }
+      if (kind !== 'pdf') { const tool=await abortable(import('./core/document-export-download'),signal);exportMessage=await abortable(tool.downloadDocument(d,kind,original,signal,excludeHtmlDetails),signal); }
       signal.throwIfAborted();
       if (kind === 'pdf') {
         const delivery=visibleDeliveryDeck(d);
@@ -839,7 +839,7 @@
         } finally {if(exportRequest===request)printMode=false;}
       }
       else { signal.throwIfAborted();if(exportRequest!==request)return;modal = ''; editor.notify(exportMessage); }
-      return {message:kind==='pdf'?'Print dialog opened':'Export file prepared',state:kind==='pdf'?'awaiting_print':'download_started',fileName:`${deckFilename(d)}.${({json:'deck.json','json-legacy':'deck.json',potx:'potx',keynote:'key',pptx:'pptx',html:'html',broadser:'broadser.json',markdown:'md',pdf:'pdf'} as Record<string,string>)[kind]||kind}`};
+      return {message:kind==='pdf'?'Print dialog opened':'Export file prepared',state:kind==='pdf'?'awaiting_print':'download_started',fileName:`${deckFilename(d)}${kind==='html'&&excludeHtmlDetails?'-filtered':''}.${({json:'deck.json','json-legacy':'deck.json',potx:'potx',keynote:'key',pptx:'pptx',html:'html',broadser:'broadser.json',markdown:'md',pdf:'pdf'} as Record<string,string>)[kind]||kind}`};
     } catch (e: any) {
       if(exportRequest===request&&e.name!=='AbortError')error = /dynamically imported module|loading.*module|module script/i.test(e.message ?? '')
         ? 'The export tool could not load. Refresh the app and try again.'

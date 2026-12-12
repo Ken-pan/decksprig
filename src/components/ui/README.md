@@ -408,6 +408,16 @@ Keep the active import action focusable and expose busy state without allowing a
 second import. Closing the dialog invalidates reads before the library write
 starts. A save already sent to the library can still finish there.
 
+In the import report, link each missing weight to the specific slides that use
+it. Keep total family usage separate. Return focus to the comparison selector
+when jumping to a slide. When no reference is available, offer to attach one.
+
+For Web page downloads, show counts of notes and hidden objects on visible
+slides, plus any source filename or URL, without displaying their private
+values. Filtering is local to this download. Preserve the selected rendering
+mode and explain that images and links can still contain private material.
+Deck backups retain the full document.
+
 Keep export status and Cancel in the dialog footer, outside the scrolling format
 list. Cancel returns focus to the active format or to More options when that
 format is hidden.

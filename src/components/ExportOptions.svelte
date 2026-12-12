@@ -7,14 +7,15 @@
   import {uiDisclosure} from '../ui-motion';
   let {exportView, hiddenCount = 0, slideCount, referenceComplete, hasGoogleSource, hasKeynote, hasNativeSource, busy, exportKind, onView, onExport, onAttachSource}: {
     exportView: 'editable' | 'reference'; hiddenCount?: number; slideCount?: number; referenceComplete: boolean; hasGoogleSource: boolean; hasKeynote: boolean; hasNativeSource: boolean;
-    busy: string; exportKind: string; onView: (value: 'editable' | 'reference') => void; onExport: (kind: string) => void; onAttachSource: () => void;
+    busy: string; exportKind: string; onView: (value: 'editable' | 'reference') => void; onExport: (kind: string, excludeHtmlDetails?: boolean) => void; onAttachSource: () => void;
   } = $props();
   type Format = {id: string; title: string; detail: string; suffix: string; logo?: string};
   const reference = $derived(exportView === 'reference');
   const visibleCount = $derived(slideCount === undefined ? undefined : Math.max(0, slideCount - hiddenCount));
   const visibilityId = $props.id();
   const htmlNoticeId = `${visibilityId}-html`;
-  const htmlNotice = $derived(htmlDownloadNotice(editor.deck));
+  let excludeHtmlDetails = $state(false);
+  const htmlNotice = $derived(htmlDownloadNotice(editor.deck, excludeHtmlDetails));
   function describedBy(format: string) {
     const ids: string[] = [];
     if (hiddenCount && ['pdf','html','json','pptx','potx'].includes(format)) ids.push(visibilityId);
@@ -38,7 +39,7 @@
   ];
 </script>
 
-<div class="export-options ui-control-surface ui-property-surface">
+<div class="export-options ui-control-surface ui-property-surface" data-modal-tabs>
   {#if referenceComplete}
     <div class="export-version">
       <SegmentedControl label="Slide content" value={exportView} disabled={Boolean(busy)} options={[
@@ -91,7 +92,14 @@
     <h3>{title}</h3>
     {#if ids.includes('html') && htmlNotice}
       <div class="export-html-scope" id={htmlNoticeId}>
-        <Notice tone="warning" live={false} title="Before sharing the web page" message={htmlNotice} />
+        <Notice tone={excludeHtmlDetails ? 'info' : 'warning'} live={false} title={excludeHtmlDetails ? 'Filtered web page' : 'Before sharing the web page'} message={htmlNotice} messageId={`${htmlNoticeId}-details`}>
+          {#snippet actions()}
+            <label class="ui-property-check">
+              <input type="checkbox" aria-describedby={`${htmlNoticeId}-details`} bind:checked={excludeHtmlDetails} disabled={Boolean(busy)} />
+              <span>Exclude these details from HTML</span>
+            </label>
+          {/snippet}
+        </Notice>
       </div>
     {/if}
     <div class="export-formats">
@@ -104,7 +112,7 @@
 {/snippet}
 
 {#snippet formatButton(format: Format)}
-  <Button class="export-format" busy={exportKind === format.id} aria-describedby={describedBy(format.id)} disabled={Boolean(busy) && exportKind !== format.id || (reference && ['broadser', 'markdown'].includes(format.id)) || visibleCount===0 && ['pdf','html'].includes(format.id)} onclick={() => onExport(format.id)}>
+  <Button class="export-format" busy={exportKind === format.id} aria-describedby={describedBy(format.id)} disabled={Boolean(busy) && exportKind !== format.id || (reference && ['broadser', 'markdown'].includes(format.id)) || visibleCount===0 && ['pdf','html'].includes(format.id)} onclick={() => onExport(format.id, format.id === 'html' && Boolean(htmlNotice) && excludeHtmlDetails)}>
     <span class="export-logo" aria-hidden="true">
       {#if format.logo}<img src="/export-icons/{format.logo}" alt="" width="24" height="24" />
       {:else if format.id === 'json' || format.id === 'json-legacy'}<span class="brand-mark"></span>
@@ -124,8 +132,10 @@
   .export-version-note { margin: 8px 0 0; }
   .export-group { min-width: 0; }
   .export-html-scope { margin-block: var(--space-2) var(--space-1); }
+  .export-html-scope :global(.ui-notice-actions) { margin-top: 4px; }
+  .export-html-scope .ui-property-check { font-size: var(--ui-text); font-weight: var(--ui-weight-medium); }
   /* Keep the disclosure in view when a keyboard user enters the format row. */
-  .export-html-scope + .export-formats :global(.export-format) { scroll-margin-block-start: min(8rem, 40dvh); }
+  .export-html-scope + .export-formats :global(.export-format) { scroll-margin-block-start: min(12rem, 52dvh); }
   .export-group h3, .export-source h3 { margin: 0 0 4px; font-size: var(--ui-label); font-weight: var(--ui-weight-semibold); }
   .export-source { margin: 12px 8px 0; }
   .export-source p { margin: 0 0 8px; color: var(--text-secondary); font-size: var(--ui-meta); line-height: var(--ui-line-reading); }
