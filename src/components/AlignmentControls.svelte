@@ -1,7 +1,7 @@
 <script lang="ts">
   import Notice from './ui/Notice.svelte';
   import { onMount, tick } from 'svelte';
-  import { positionFloating } from '../ui-viewport';
+  import {positionAlignmentPanel,revealAlignment} from '../alignment-viewport';
   import {uiDisclosure} from '../ui-motion';
   import '../selection-tools.css';
   import { AlignHorizontalJustifyStart,AlignHorizontalJustifyCenter,AlignHorizontalJustifyEnd,AlignVerticalJustifyStart,AlignVerticalJustifyCenter,AlignVerticalJustifyEnd,AlignHorizontalDistributeCenter,AlignVerticalDistributeCenter,ChevronDown,X } from '@lucide/svelte';
@@ -25,6 +25,10 @@
   const distributionHelp=id+'-distribution-help';
   const horizontalGap=$derived(distributionGap(units,'x')),verticalGap=$derived(distributionGap(units,'y'));
   const distributionHint=$derived.by(()=>{
+    if(units.length<3&&editor.selection.some(e=>e.locked)){
+      const needed=['three objects or groups','two more objects or groups','one more object or group'][units.length];
+      return `Locked objects are excluded. Select or unlock ${needed} to distribute.`;
+    }
     if(units.length<3)return 'Select at least three objects or groups to distribute.';
     const horizontalBlocked=(horizontalGap??0)<0,verticalBlocked=(verticalGap??0)<0;
     if(horizontalBlocked&&verticalBlocked)return 'Move the outer objects farther apart before distributing.';
@@ -36,7 +40,11 @@
   let externalAnchor:DOMRect|undefined,externalOrigin:HTMLElement|undefined;
   export function openAt(rect:DOMRect){externalAnchor=rect;externalOrigin=document.activeElement instanceof HTMLElement?document.activeElement:undefined;popup?.showPopover();}
   function close(){popup?.hidePopover();restoreFocus(externalOrigin,trigger);externalAnchor=undefined;externalOrigin=undefined;}
-  function position(){if(open&&popup&&trigger)positionFloating(popup,externalOrigin?.isConnected?externalOrigin.getBoundingClientRect():externalAnchor??trigger.getBoundingClientRect(),{preferredHeight:popup.scrollHeight,minHeight:160});}
+  function position(){
+    if(!open||!popup||!trigger)return;
+    const anchor=externalOrigin?.isConnected?externalOrigin.getBoundingClientRect():externalAnchor??trigger.getBoundingClientRect();
+    positionAlignmentPanel(popup,anchor);
+  }
   function beforeToggle(event:ToggleEvent){
     open=event.newState==='open';
     if(!open||!popup)return;
@@ -47,7 +55,20 @@
   }
   async function toggled(event:ToggleEvent){open=event.newState==='open';if(open){error='';await tick();if(!popup?.matches(':popover-open'))return;position();(matchMedia('(pointer:coarse)').matches?popup:popup.querySelector<HTMLElement>('select,[role="radio"][tabindex="0"]')??popup)?.focus({preventScroll:true});}}
   onMount(()=>{let frame=0;const schedule=(event?:Event)=>{if(event?.target instanceof Node&&popup?.contains(event.target))return;cancelAnimationFrame(frame);frame=requestAnimationFrame(position);};const observer=new ResizeObserver(()=>schedule());if(popup)observer.observe(popup);window.addEventListener('resize',schedule);window.addEventListener('scroll',schedule,true);window.visualViewport?.addEventListener('resize',schedule);window.visualViewport?.addEventListener('scroll',schedule);return()=>{observer.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule,true);window.visualViewport?.removeEventListener('resize',schedule);window.visualViewport?.removeEventListener('scroll',schedule);};});
-  function apply(direction:AlignmentDirection|'x'|'y',event:MouseEvent){if(!editor.deck||!editor.slide)return;error='';try{const ops=direction==='x'||direction==='y'?distributeElements(editor.operationDocument(),editor.slide.id,editor.selected,direction,editor.selectionScope):alignElements(editor.operationDocument(),editor.slide.id,editor.selected,direction,reference,editor.selectionScope);if(compact)close();void objectAction(()=>editor.commit(ops),event);}catch(e:any){error=e.message;}}
+  async function apply(direction:AlignmentDirection|'x'|'y',event:MouseEvent){
+    if(!editor.deck||!editor.slide)return;
+    error='';
+    try{
+      const deck=editor.operationDocument(),slideId=editor.slide.id;
+      const ops=direction==='x'||direction==='y'
+        ?distributeElements(deck,slideId,editor.selected,direction,editor.selectionScope)
+        :alignElements(deck,slideId,editor.selected,direction,reference,editor.selectionScope);
+      if(compact)close();
+      await objectAction(()=>editor.commit(ops),event);
+      if(ops.length&&editor.deck?.id===deck.id&&editor.deck.revision===deck.revision+1&&editor.slide?.id===slideId)
+        revealAlignment(ops.flatMap(op=>op.op==='update_element'?[op.elementId]:[]));
+    }catch(e:any){error=e.message;}
+  }
   function key(event:KeyboardEvent){if(event.key==='Escape'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();event.stopPropagation();close();}}
   import {popoverFocus,restoreFocus} from '../ui-focus';
 </script>
@@ -60,7 +81,7 @@
   <div class="alignment-buttons" role="group" aria-label="Align objects">{#each actions as action}{@const state=flow&&layoutAlignment(flow,action.id as AlignmentDirection)}<button class="icon-btn" disabled={!units.length||Boolean(state?.reason)} aria-label={action.label} title={state?.reason??action.label} aria-pressed={flow&&state?.patch?Object.entries(state.patch).every(([key,value])=>flow.layout[key as keyof typeof flow.layout]===value):undefined} onclick={event=>apply(action.id as AlignmentDirection,event)}><action.icon size={16}/></button>{/each}</div>
 {/snippet}
 {#snippet distributionControls()}
-  <div class="distribution-buttons" role="group" aria-label="Distribute objects" aria-describedby={!flow&&distributionHint?distributionHelp:undefined}>{#each distributions as action}{@const gap=action.axis==='x'?horizontalGap:verticalGap}{@const state=flow&&layoutDistribution(flow,action.axis)}<button class="text-btn" aria-label={action.label} title={flow?state?.reason??action.label:gap===null?'Select at least three objects or groups':gap<0?'Move the outer objects farther apart first':action.label} disabled={flow?Boolean(state?.reason):gap===null||gap<0} aria-pressed={flow&&!state?.reason?flow.layout.justify==='space-between':undefined} onclick={event=>apply(action.axis,event)}><action.icon size={16}/>{action.axis==='x'?'Horizontal':'Vertical'}</button>{/each}</div>
+  <div class="distribution-buttons" role="group" aria-label="Distribute objects" aria-describedby={!flow&&distributionHint?distributionHelp:undefined}>{#each distributions as action}{@const gap=action.axis==='x'?horizontalGap:verticalGap}{@const state=flow&&layoutDistribution(flow,action.axis)}<button class="text-btn" aria-label={action.label} title={flow?state?.reason??action.label:gap===null?distributionHint:gap<0?'Move the outer objects farther apart first':action.label} disabled={flow?Boolean(state?.reason):gap===null||gap<0} aria-pressed={flow&&!state?.reason?flow.layout.justify==='space-between':undefined} onclick={event=>apply(action.axis,event)}><action.icon size={16}/>{action.axis==='x'?'Horizontal':'Vertical'}</button>{/each}</div>
   {#if flow&&flow.complete}<p class="alignment-note">{flow.locked?'Unlock all members to change this layout.':flow.layout.direction==='grid'?'Grid spacing follows column and row gaps.':(flow.layout.direction==='horizontal'?flow.layout.widthMode:flow.layout.heightMode)==='hug'?'Hug follows contents with equal gaps. Use Fixed to spread members.':'Alignment and distribution update the shared layout.'}</p>
   {:else if !flow&&distributionHint}<p class="alignment-note" id={distributionHelp}>{distributionHint}</p>
   {:else if !flow}{#if dense&&!quick}<details class="alignment-help"><summary>Alignment tips</summary><p class="alignment-note">Groups keep their internal spacing. Distribution keeps the outer objects in place. Locked and hidden objects are excluded.</p></details>{:else}<p class="alignment-note">Groups keep their internal spacing. Distribution keeps the outer objects in place. Locked and hidden objects are excluded.</p>{/if}{/if}
