@@ -23,14 +23,32 @@ export async function withBrowserMediaLock<T>(work:()=>Promise<T>):Promise<T>{
  const run=queue.catch(()=>{}).then(work);queue=run;return run;
 }
 async function unpackMediaBackup(backup:any,id:string,context?:MediaDigestContext):Promise<string>{
- if(!(backup?.blob instanceof Blob))throw new Error('Document media is missing or damaged. Restore a browser storage backup.');
- const stream=backup.compression==='gzip'?backup.blob.stream().pipeThrough(new DecompressionStream('gzip')):backup.blob.stream();
+ // Recovery also runs in workers where WebKit may reject Blob.stream().
+ // Read fallback bytes directly without reintroducing a Blob dependency.
+ const payload=backup?.blob instanceof Blob?backup.blob.stream():backup?.bytes instanceof ArrayBuffer?new Response(backup.bytes).body:null;
+ if(!payload)throw new Error('Document media is missing or damaged. Restore a browser storage backup.');
+ const stream=backup.compression==='gzip'?payload.pipeThrough(new DecompressionStream('gzip')):payload;
  const value=JSON.parse(await new Response(stream).text());if(typeof value!=='string'||await mediaDigest(value,context)!==id)throw new Error('The browser media rollback snapshot is damaged.');return value;
 }
-async function mediaBackup(data:string,id:string,context?:MediaDigestContext){
- const original=new Blob([JSON.stringify(data)],{type:'application/json'}),compression=typeof CompressionStream==='undefined'?'none':'gzip';
- const blob=compression==='gzip'?await new Response(original.stream().pipeThrough(new CompressionStream('gzip'))).blob():original;
- const result={id:'media:'+id,blob,compression};if(await unpackMediaBackup(result,id,context)!==data)throw new Error('Browser media backup verification failed.');return result;
+type MediaBackup = {id:string;compression:string} & ({blob:Blob}|{bytes:ArrayBuffer});
+async function mediaBackup(data:string,id:string,context?:MediaDigestContext):Promise<MediaBackup>{
+ const compression=typeof CompressionStream==='undefined'?'none':'gzip';
+ const verify=async(record:MediaBackup)=>{
+  if(await unpackMediaBackup(record,id,context)!==data)throw new Error('Browser media backup verification failed.');
+  return record;
+ };
+ try{
+  const original=new Blob([JSON.stringify(data)],{type:'application/json'});
+  const blob=compression==='gzip'?await new Response(original.stream().pipeThrough(new CompressionStream('gzip'))).blob():original;
+  return await verify({id:'media:'+id,blob,compression});
+ }catch(error){
+  // A WebKit worker may reject newly created Blob streams before IDB is
+  // reached. Keep the compressed representation and verify it identically.
+  if(!(error instanceof DOMException&&error.name==='NotReadableError'))throw error;
+  const input=new Response(JSON.stringify(data));
+  const encoded=compression==='gzip'?new Response(input.body!.pipeThrough(new CompressionStream('gzip'))):input;
+  return verify({id:'media:'+id,bytes:await encoded.arrayBuffer(),compression});
+ }
 }
 export async function readAsset(id:string,cache=new Map<string,Promise<string>>(),context?:MediaDigestContext):Promise<string>{
  let value=cache.get(id);if(!value){value=(async()=>{const db=await mediaDatabase(),asset=await requestValue<any>(db.transaction('assets').objectStore('assets').get(id));if(typeof asset?.data==='string'&&await mediaDigest(asset.data,context)===id)return asset.data;return unpackMediaBackup(await requestValue<any>(db.transaction('backups').objectStore('backups').get('media:'+id)),id,context);})();cache.set(id,value);}return value;
@@ -89,13 +107,38 @@ export async function decodeAndPrepareBrowserRecord(raw:any,context=createBrowse
 }
 
 function hasStored(raw:any):boolean{return isStoredDocument(raw)||Boolean(raw?.deck&&(isStoredDocument(raw.deck)||(raw.recoveries??[]).some(isStoredDocument)));}
+async function writeMediaAsset(db:IDBDatabase,id:string,data:string,backup?:MediaBackup):Promise<void>{
+ const tx=db.transaction(['assets','control','backups'],'readwrite'),done=complete(tx),read=tx.objectStore('assets').get(id);
+ let mismatch=false,blobRejected=false;
+ read.onsuccess=()=>{
+  if(read.result&&read.result.data!==data){mismatch=true;tx.abort();return;}
+  if(backup){
+   // Never replace a snapshot created between the existence check and this transaction.
+   const request=tx.objectStore('backups').add(backup);
+   if('blob' in backup)request.onerror=()=>{
+    blobRejected=request.error?.name==='UnknownError'&&/\bblob\b/i.test(request.error.message);
+   };
+   tx.objectStore('control').put({id:'backup:'+id,bytes:'blob' in backup?backup.blob.size:backup.bytes.byteLength});
+  }
+  if(!read.result){
+   const bytes=new TextEncoder().encode(data).length;
+   tx.objectStore('assets').put({id,data,bytes});
+   tx.objectStore('control').put({id:'asset:'+id,bytes});
+  }
+ };
+ try{await done;}catch(error){
+  if(mismatch)throw new Error('An existing browser media asset is damaged.');
+  if(!blobRejected||!backup||!('blob' in backup))throw error;
+  // Some ephemeral WebKit stores reject even tiny Blobs. After rollback, retry
+  // once with the same verified payload, keeping asset and accounting atomic.
+  await writeMediaAsset(db,id,data,{id:backup.id,compression:backup.compression,bytes:await backup.blob.arrayBuffer()});
+ }
+}
 export async function persistMedia(media:Map<string,string>,backup?:{id:string;record:any},context?:MediaDigestContext){
  const db=await mediaDatabase();
  for(const[id,data]of media){
   const hasBackup=await requestValue(db.transaction('backups').objectStore('backups').getKey('media:'+id)),backup=hasBackup?undefined:await mediaBackup(data,id,context);
-  const tx=db.transaction(['assets','control','backups'],'readwrite'),done=complete(tx),r=tx.objectStore('assets').get(id);let reason:unknown;
-  r.onsuccess=()=>{if(backup){tx.objectStore('backups').put(backup);tx.objectStore('control').put({id:'backup:'+id,bytes:backup.blob.size});}if(r.result&&r.result.data!==data){reason=new Error('An existing browser media asset is damaged.');tx.abort();return;}if(!r.result){const bytes=new TextEncoder().encode(data).length;tx.objectStore('assets').put({id,data,bytes});tx.objectStore('control').put({id:'asset:'+id,bytes});}};
-  try{await done;}catch(error){throw reason??error;}
+  await writeMediaAsset(db,id,data,backup);
  }
  if(backup){const tx=db.transaction('backups','readwrite'),done=complete(tx);tx.objectStore('backups').put(backup);await done;}
 }
