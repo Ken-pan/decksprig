@@ -47,7 +47,52 @@ export function positionAlignmentPanel(popup:HTMLElement,anchor:DOMRect) {
   positionFloating(popup,new DOMRect(bounds.left,bounds.top,anchor.width,bounds.bottom-bounds.top),options,area);
 }
 
-export function revealAlignment(ids:string[]) {
+function scrollView(stage:HTMLElement) {
+  const {scrollLeft:left,scrollTop:top,clientWidth,clientHeight,scrollWidth,scrollHeight}=stage;
+  return {left,top,clientWidth,clientHeight,scrollWidth,scrollHeight};
+}
+type ScrollView=ReturnType<typeof scrollView>;
+export function sameScrollView(a:ScrollView,b:ScrollView) {
+  return a.left===b.left && a.top===b.top && a.clientWidth===b.clientWidth && a.clientHeight===b.clientHeight
+    && a.scrollWidth===b.scrollWidth && a.scrollHeight===b.scrollHeight;
+}
+
+// Undo moves the same before-context from pastContext to futureBeforeContext.
+// Key by its identity so a branch, an evicted entry or a new deck cannot inherit
+// another transaction's pan. Toolbar and inspector may both observe the move.
+export class AlignmentViews {
+  private views=new WeakMap<object,{ids:string[];before:ScrollView;after:ScrollView;applied:boolean}>();
+  record(context:object,ids:string[],before:ScrollView,after:ScrollView) {
+    if (before.left!==after.left||before.top!==after.top)
+      this.views.set(context,{ids,before,after,applied:true});
+  }
+  take(past?:object,future?:object) {
+    const undo=future&&this.views.get(future),redo=past&&this.views.get(past);
+    if (undo?.applied) {
+      undo.applied=false;
+      return {ids:undo.ids,from:undo.after,to:undo.before};
+    }
+    if (redo&&!redo.applied) {
+      redo.applied=true;
+      return {ids:redo.ids,from:redo.before,to:redo.after};
+    }
+  }
+}
+const views=new AlignmentViews();
+
+export function restoreAlignment(past?:object,future?:object) {
+  const change=views.take(past,future);
+  if (!change) return;
+  const stage=document.querySelector<HTMLElement>('.canvas-stage.manual-zoom');
+  if (!stage) return;
+  const current=scrollView(stage);
+  // Respect a subsequent pan, zoom or pane resize. Only reveal clipped objects
+  // in the new view instead of replaying offsets from a different coordinate space.
+  if (!sameScrollView(current,change.from)) return revealAlignment(change.ids);
+  stage.scrollTo({left:change.to.left,top:change.to.top,behavior:'instant'});
+}
+
+export function revealAlignment(ids:string[],context?:object) {
   const stage=document.querySelector<HTMLElement>('.canvas-stage.manual-zoom');
   if (!stage) return;
   const target=renderedBounds(stage,new Set(ids)), view=canvasOverlayBounds(stage);
@@ -58,5 +103,8 @@ export function revealAlignment(ids:string[]) {
   if (header?.offsetHeight) view.top=Math.max(view.top,header.getBoundingClientRect().bottom+8);
   if (status?.offsetHeight) view.bottom=Math.min(view.bottom,status.getBoundingClientRect().top-8);
   const {left,top}=alignmentScroll(target,view);
-  if (left||top) stage.scrollBy({left,top,behavior:'instant'});
+  if (!left&&!top) return;
+  const before=scrollView(stage);
+  stage.scrollBy({left,top,behavior:'instant'});
+  if (context) views.record(context,ids,before,scrollView(stage));
 }

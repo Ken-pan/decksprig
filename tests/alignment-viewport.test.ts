@@ -1,10 +1,46 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {alignmentPanelArea,alignmentScroll} from '../src/alignment-viewport';
+import {alignmentPanelArea,alignmentScroll,AlignmentViews,sameScrollView} from '../src/alignment-viewport';
 import {floatingPlacement} from '../src/ui-viewport';
 
 const view={left:196,top:60,right:1160,bottom:820};
 const aligned={left:262,top:-197,right:1054,bottom:-38};
+
+const original={left:1111,top:640,clientWidth:536,clientHeight:225,scrollWidth:2776,scrollHeight:1490};
+const atTop={...original,top:132};
+
+test('undo and redo restore the exact alignment pan once across multiple controls',()=>{
+  const views=new AlignmentViews(),context={activeId:'page'},ids=['a','b','c'];
+  views.record(context,ids,original,atTop);
+  assert.equal(views.take(context),undefined);
+  assert.deepEqual(views.take(undefined,context),{ids,from:atTop,to:original});
+  assert.equal(views.take(undefined,context),undefined);
+  assert.deepEqual(views.take(context),{ids,from:original,to:atTop});
+  assert.equal(views.take(context),undefined);
+});
+
+test('adjacent alignments follow their own entries while a new branch discards redo',()=>{
+  const views=new AlignmentViews(),first={},second={},other={},left={...atTop,left:120};
+  views.record(first,['a'],original,atTop);
+  views.record(second,['b'],atTop,left);
+  assert.equal(views.take(first,second)?.to,atTop);
+  assert.equal(views.take(undefined,first)?.to,original);
+  assert.equal(views.take(first,second)?.to,atTop);
+  assert.equal(views.take(other),undefined);
+  assert.equal(views.take(first,other),undefined);
+  assert.equal(views.take(undefined,{...first}),undefined);
+  assert.equal(views.take(undefined,first)?.to,original);
+});
+
+test('stationary alignments leave no pan and subsequent navigation invalidates the saved view',()=>{
+  const views=new AlignmentViews(),context={};
+  views.record(context,[],original,{...original});
+  assert.equal(views.take(undefined,context),undefined);
+  assert(sameScrollView(original,{...original}));
+  for(const key of Object.keys(original) as (keyof typeof original)[]){
+    assert(!sameScrollView(original,{...original,[key]:original[key]+30}),key);
+  }
+});
 
 test('aligning to the slide top at 150% reveals only the clipped axis',()=>{
   const {left,top}=alignmentScroll(aligned,view);

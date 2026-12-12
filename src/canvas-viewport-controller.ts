@@ -45,9 +45,17 @@ export function canvasViewport(node:HTMLElement, options:ViewportOptions) {
     node.style.setProperty('--canvas-pan-x',`${options.fit?0:node.clientWidth/2}px`);
     node.style.setProperty('--canvas-pan-y',`${options.fit?0:node.clientHeight/2}px`);
   }
-  function capture(horizontal=.5,vertical=.5) {
+  function capture(horizontal?:number,vertical?:number) {
     const art=artwork();if(!art||!options.scale)return undefined;
-    return captureViewAnchor(geometry(art),horizontal,vertical);
+    const point=captureViewAnchor(geometry(art),horizontal,vertical);
+    // Fit can reserve more space above the slide than below. Default zoom
+    // centers the artwork. Keep explicit pointer and pan anchors unchanged.
+    if(options.fit&&horizontal===undefined&&vertical===undefined){
+      const layout=getComputedStyle(art);
+      point.x=(parseFloat(layout.width)||art.offsetWidth)/options.scale/2;
+      point.y=(parseFloat(layout.height)||art.offsetHeight)/options.scale/2;
+    }
+    return point;
   }
   function geometry(art:HTMLElement):ViewGeometry {return {width:node.clientWidth,height:node.clientHeight,left:node.clientLeft,top:node.clientTop,
     scrollX:node.scrollLeft,scrollY:node.scrollTop,artX:art.offsetLeft,artY:art.offsetTop,scale:options.scale};}
@@ -85,7 +93,7 @@ export function canvasViewport(node:HTMLElement, options:ViewportOptions) {
     panPending=true;const key=options.key;
     // Leaving fit adds workspace gutters. Preserve the artwork's current anchor
     // before applying the first scroll, so navigation starts without a jump.
-    if(options.fit){anchor=capture();options.zoom(options.scale);}
+    if(options.fit){anchor=capture(.5,.5);options.zoom(options.scale);}
     await tick();
     if(!disposed&&options.key===key){
       cancelAnimationFrame(frame);reconcile();

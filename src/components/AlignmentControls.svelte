@@ -1,7 +1,7 @@
 <script lang="ts">
   import Notice from './ui/Notice.svelte';
   import { onMount, tick } from 'svelte';
-  import {positionAlignmentPanel,revealAlignment} from '../alignment-viewport';
+  import {positionAlignmentPanel,revealAlignment,restoreAlignment} from '../alignment-viewport';
   import {uiDisclosure} from '../ui-motion';
   import '../selection-tools.css';
   import { AlignHorizontalJustifyStart,AlignHorizontalJustifyCenter,AlignHorizontalJustifyEnd,AlignVerticalJustifyStart,AlignVerticalJustifyCenter,AlignVerticalJustifyEnd,AlignHorizontalDistributeCenter,AlignVerticalDistributeCenter,ChevronDown,X } from '@lucide/svelte';
@@ -13,6 +13,9 @@
   import {layoutArrangement,layoutAlignment,layoutDistribution} from '../core/arrangement-layout';
   let {compact=false,hiddenTrigger=false,dense=false,quick=false}:{compact?:boolean;hiddenTrigger?:boolean;dense?:boolean;quick?:boolean}=$props();
   const id=$props.id();
+  $effect(()=>{
+    restoreAlignment(editor.pastContext[editor.past.length-1],editor.futureBeforeContext[editor.future.length-1]);
+  });
   let trigger=$state<HTMLButtonElement>(),popup=$state<HTMLDivElement>(),open=$state(false),error=$state('');
   let optionsOpen=$state(false);
   const units=$derived(editor.deck&&editor.slide?arrangementUnits(editor.deck,editor.slide.id,editor.selected,editor.selectionScope):[]);
@@ -66,7 +69,7 @@
       if(compact)close();
       await objectAction(()=>editor.commit(ops),event);
       if(ops.length&&editor.deck?.id===deck.id&&editor.deck.revision===deck.revision+1&&editor.slide?.id===slideId)
-        revealAlignment(ops.flatMap(op=>op.op==='update_element'?[op.elementId]:[]));
+        revealAlignment(ops.flatMap(op=>op.op==='update_element'?[op.elementId]:[]),editor.pastContext.at(-1));
     }catch(e:any){error=e.message;}
   }
   function key(event:KeyboardEvent){if(event.key==='Escape'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();event.stopPropagation();close();}}

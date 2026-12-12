@@ -64,6 +64,32 @@ test('existing modified zoom shortcuts remain intact and disposal removes page h
   h.action.destroy();assert.equal(h.key('PageDown').prevented,0);assert.deepEqual(h.pages,[]);
 });
 
+test('leaving fit by percentage centers the artwork, then follows manual pans and pane changes',async()=>{
+  // The 900 × 540 artwork sits at the top of a 900 × 600 stage.
+  const h=harness();try{
+    h.update({fit:false,scale:2});await Promise.resolve();h.frames();
+    assert.equal(h.node.scrollLeft,450);
+    assert.equal(h.node.scrollTop,240);
+    h.node.scrollTop=480;h.node.dispatch('scroll',{});
+    h.node.clientHeight=480;
+    h.update({scale:1.5});await Promise.resolve();h.frames();
+    assert.equal(h.node.scrollTop,345);
+  }finally{h.action.destroy();}
+});
+
+test('fit keeps an explicit pointer anchor even at the viewport center and preserves the first pan',async()=>{
+  for(const pointer of [true,false]){
+    const h=harness();try{
+      h.node.dispatch('wheel',{target:h.node,clientX:450,clientY:300,ctrlKey:pointer,
+        deltaX:pointer?0:18,deltaY:pointer?-80:0,deltaMode:0,preventDefault(){}});
+      const scale=h.zooms.at(-1);
+      assert.equal(typeof scale,'number');
+      h.update({fit:false,scale});await Promise.resolve();h.frames();
+      assert.equal(h.node.scrollTop,300*scale-300);
+    }finally{h.action.destroy();}
+  }
+});
+
 
 test('desktop selection zoom centers rendered bounds and keeps locked or rotated inspection outside document transactions',()=>{
   const h=harness();try{
