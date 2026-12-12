@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {canvasLayerPick} from '../src/canvas-layer-picker';
+import {canvasLayerPick,routeUnlockPick} from '../src/canvas-layer-picker';
 import {element} from '../src/core/model';
 
 const back=element('rect',{id:'back',x:100,y:204,w:620,h:310,group:'research'});
@@ -40,4 +40,36 @@ test('pointer tolerance remains six screen pixels at different zoom levels',()=>
   const near={x:730,y:364};
   assert.deepEqual(canvasLayerPick(elements,.5,frames,near).stack,[front,back]);
   assert.deepEqual(canvasLayerPick(elements,2,frames,near).stack,[front]);
+});
+
+test('only Alt pointer clicks on Unlock over artwork are claimed by the canvas',()=>{
+  const listeners=new Map<string,(event:Partial<MouseEvent>)=>void>();
+  const stage={
+    addEventListener:(type:string,handler:(event:Partial<MouseEvent>)=>void)=>listeners.set(type,handler),
+    removeEventListener:(type:string)=>listeners.delete(type),
+  } as unknown as HTMLElement;
+  const picked:number[][]=[];
+  const dispose=routeUnlockPick(stage,(x,y)=>{
+    if(!canvasLayerPick(elements,1,frames,{x,y}).stack.length)return false;
+    picked.push([x,y]);return true;
+  });
+  const unlock={closest:()=>unlock} as unknown as Element;
+  const other={closest:()=>null} as unknown as Element;
+  const activate=(downAlt:boolean,altKey:boolean,detail=1,target=unlock,button=0,x=645)=>{
+    let prevented=false,stopped=false;
+    listeners.get('pointerdown')!({target,button,altKey:downAlt});
+    listeners.get('click')!({target,button,altKey,detail,clientX:x,clientY:364,preventDefault:()=>{prevented=true;},stopPropagation:()=>{stopped=true;}});
+    assert.equal(prevented,stopped);
+    return prevented;
+  };
+  assert.equal(activate(true,true),true);
+  assert.equal(activate(true,false),true); // Alt released between press and release.
+  assert.equal(activate(false,false),false);
+  assert.equal(activate(false,true,0),false); // Keyboard activation.
+  assert.equal(activate(true,true,1,other),false);
+  assert.equal(activate(true,true,1,unlock,2),false);
+  assert.equal(activate(true,true,1,unlock,0,40),false);
+  assert.deepEqual(picked,[[645,364],[645,364]]);
+  dispose();
+  assert.equal(listeners.size,0);
 });

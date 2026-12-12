@@ -9,7 +9,7 @@
   import {isBlockSizingFrame} from '../core/block-frame';
   import {observeFontLoading} from '../core/font-events';
   import {hitElements} from '../core/hit-testing';
-  import {canvasLayerPick,registerCanvasPicker} from '../canvas-layer-picker';
+  import {canvasLayerPick,registerCanvasPicker,routeUnlockPick} from '../canvas-layer-picker';
   import CanvasLineHandles from './CanvasLineHandles.svelte';
   import {lineGeometry} from '../core/line-path';
   import {lineLabelElement,lineLabelStyle,lineLabelTransform} from '../core/line-label';
@@ -787,6 +787,14 @@
     window.addEventListener('pointermove',outsideMove,true);window.addEventListener('pointerup',outsideFinish,true);window.addEventListener('lostpointercapture',outsideLoss,true);
     const visibility=()=>{if(document.visibilityState==='hidden')cancelPointer();};document.addEventListener('visibilitychange',visibility);
     const scrollHost=host.closest<HTMLElement>('.canvas-stage');
+    const stopUnlockPick=scrollHost&&routeUnlockPick(scrollHost,(x,y)=>{
+      const point=canvasPoint(x,y);
+      if(point.x<0||point.y<0||point.x>deck.width||point.y>deck.height)return false;
+      if(!hitElements(slide.elements,point).some(e=>!sizingFrames.has(e.id)))return false;
+      // Escape should return to the canvas, not leave Enter poised over Unlock.
+      void focusCanvasSelection().then(()=>openPicker(resolvePick(point)));
+      return true;
+    });
     const scrollDrag=()=>{
       if(gesture?.active){
         pendingDrag??={x:gesture.clientX,y:gesture.clientY,shift:gesture.shift,alt:gesture.alt};
@@ -794,7 +802,7 @@
       }
     };
     scrollHost?.addEventListener('scroll',scrollDrag);
-    return () => { unregisterPicker();document.removeEventListener('pointerdown',additionalPointer,true);window.visualViewport?.removeEventListener('resize',cancelPointer);stopLayoutMotion();host.removeEventListener('pointerdown',stopLayoutMotion,true);window.removeEventListener('keydown',stopLayoutMotion,true);window.removeEventListener('resize',stopLayoutMotion);scrollHost?.removeEventListener('scroll',scrollDrag); cancelAnimationFrame(panFrame);clearTimeout(pickerTimer);clearHold(); window.removeEventListener('keydown', cancelGesture, true);
+    return () => { stopUnlockPick?.();unregisterPicker();document.removeEventListener('pointerdown',additionalPointer,true);window.visualViewport?.removeEventListener('resize',cancelPointer);stopLayoutMotion();host.removeEventListener('pointerdown',stopLayoutMotion,true);window.removeEventListener('keydown',stopLayoutMotion,true);window.removeEventListener('resize',stopLayoutMotion);scrollHost?.removeEventListener('scroll',scrollDrag); cancelAnimationFrame(panFrame);clearTimeout(pickerTimer);clearHold(); window.removeEventListener('keydown', cancelGesture, true);
       window.removeEventListener('keyup', cancelGesture, true);
       window.removeEventListener('resize', cancelPointer);window.removeEventListener('blur',cancelPointer);window.removeEventListener('blur',resetIndividual);window.removeEventListener('resize',positionPicker);window.visualViewport?.removeEventListener('resize',positionPicker);window.visualViewport?.removeEventListener('scroll',positionPicker);window.removeEventListener('pointerup',deferredPicker,true);window.removeEventListener('pointermove',outsideMove,true);window.removeEventListener('pointerup',outsideFinish,true);window.removeEventListener('lostpointercapture',outsideLoss,true);document.removeEventListener('visibilitychange',visibility); };
   }

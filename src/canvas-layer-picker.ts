@@ -15,6 +15,31 @@ export function canvasLayerPick(elements:SlideElement[], scale:number, sizingFra
   return previous&&previous.stack.some(containsTarget)&&!center.stack.some(containsTarget)?previous:center;
 }
 
+// An Alt pick may start over the floating Unlock button. Intercept only
+// pointer activations with a real object underneath, never keyboard clicks.
+export function routeUnlockPick(stage:HTMLElement, pick:(x:number,y:number)=>boolean) {
+  const unlock=(event:MouseEvent)=>(event.target as Element).closest('.selection-context > button[aria-label="Unlock"]');
+  let pressed:Element|null=null;
+  function down(event:PointerEvent) {
+    pressed=event.button===0&&event.altKey?unlock(event):null;
+  }
+  function click(event:MouseEvent) {
+    const start=pressed;
+    pressed=null;
+    if(event.button!==0||!event.detail||!event.altKey&&!start)return;
+    const button=unlock(event);
+    if(!button||!event.altKey&&button!==start||!pick(event.clientX,event.clientY))return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  stage.addEventListener('pointerdown',down,true);
+  stage.addEventListener('click',click,true);
+  return ()=>{
+    stage.removeEventListener('pointerdown',down,true);
+    stage.removeEventListener('click',click,true);
+  };
+}
+
 type Picker=(client:Point|undefined,id?:string)=>(()=>void)|undefined;
 const pickers=new WeakMap<HTMLElement,Picker>();
 
