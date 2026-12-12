@@ -1,4 +1,5 @@
 <script lang="ts">
+  import '../desktop-inspector.css';
   import {rememberPanelScroll} from '../panel-scroll.svelte';
   import {slideLabel} from '../core/slide-label';
   import { editor } from '../core/editor.svelte';

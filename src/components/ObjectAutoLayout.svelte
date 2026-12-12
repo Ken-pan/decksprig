@@ -6,7 +6,7 @@
   import {selectedLayout,groupMembers} from '../core/object-layout';
   import {layoutItemOperations,layoutOverflow,canAddAutoLayout} from '../core/group-commands';
   import {directMembers,descendants,slideGroups} from '../core/container-tree';
-  import type {GroupLayout,LayoutItem} from '../core/model';
+  import type {GroupLayout,LayoutItem,SlideElement} from '../core/model';
   import {Button} from './ui';
   import NumberField from './ui/NumberField.svelte';
   import {layoutNumberPresets} from '../core/numeric-field';
@@ -15,7 +15,8 @@
   import {Minus,ChevronUp,ChevronDown,WrapText,Scan,Group,ArrowRight,ArrowDown,ArrowDownUp,ArrowRightLeft,AlignHorizontalJustifyStart,AlignHorizontalJustifyCenter,AlignHorizontalJustifyEnd,AlignVerticalJustifyStart,AlignVerticalJustifyCenter,AlignVerticalJustifyEnd,AlignHorizontalSpaceBetween,AlignVerticalSpaceBetween,FoldHorizontal,FoldVertical,PanelTop,PanelRight,PanelBottom,PanelLeft} from '@lucide/svelte';
   import {layoutIcons} from './icons/layout-icons';
   import {resizeLayout,layoutResizeAxes} from '../core/layout-resize';
-  let {disclosures=$bindable({limits:false,group:false,order:false,help:false,individualPadding:false})}: {disclosures?:{limits:boolean;group:boolean;order:boolean;help:boolean;individualPadding:boolean}}=$props();
+  let {compactMember=false,disclosures=$bindable({limits:false,group:false,order:false,help:false,individualPadding:false})}: {compactMember?:boolean;disclosures?:{limits:boolean;group:boolean;order:boolean;help:boolean;individualPadding:boolean}}=$props();
+  let memberOpen=$state(false);
   let orderLimit=$state(20);
   let layout=$derived(editor.slide&&selectedLayout(editor.slide,editor.selected,editor.selectedContainer||(!editor.selectedContainer&&editor.selected.length>1?editor.editingGroup:'')));
   let container=$derived(editor.slide?slideGroups(editor.slide).find(g=>g.id===editor.selectedContainer):undefined);
@@ -60,6 +61,13 @@
     if(editor.deck!.revision===revision){memberError=editor.error;editor.error=previousError;return false;}
     memberError='';return true;
   }
+  function memberMode(item:SlideElement,width:boolean):'fixed'|'fill'|'hug' {
+    const mode=width?item.layoutItem?.widthMode:item.layoutItem?.heightMode;
+    if(mode==='fill')return 'fill';
+    if(item.type==='text'&&(item.textSizing==='auto-width'||!width&&item.textSizing==='auto-height'))return 'hug';
+    return 'fixed';
+  }
+  const modeNames={fixed:'Fixed',fill:'Fill',hug:'Hug'};
   function memberSizing(axis:'width'|'height',value:string) {
     if(!member||!editor.slide)return;
     if(value==='hug') {
@@ -105,20 +113,41 @@
   function sort(axis:'x'|'y') {if(layout)patch({order:[...ordered].sort((a,b)=>a[axis]-b[axis]||(axis==='x'?a.y-b.y:a.x-b.x)).map(e=>e.id)});}
 </script>
 {#if layout||canAddAutoLayout(editor.selected.length,editor.selectedContainer)}
-<section class="panel-section inspector-section auto-layout-properties" class:has-layout={Boolean(layout)} class:is-member={isMember} aria-label="Auto layout properties">
+<section class="auto-layout-properties" class:panel-section={!compactMember} class:inspector-section={!compactMember} class:has-layout={Boolean(layout)} class:is-member={isMember} aria-label="Auto layout properties">
   {#if !layout}
     <Button variant="secondary" class="full" disabled={locked} onclick={()=>editor.autoLayout()}><layoutIcons.horizontal size={16}/>Add auto layout</Button>
   {:else}
     {@const LayoutIcon=layoutIcons[layout.direction]}
+    {#if !compactMember}
     <div class="auto-layout-heading"><h3><LayoutIcon size={16}/>{isMember?'Member layout':'Auto layout'}</h3>
       {#if isMember}<button class="icon-btn small" aria-label={`Select group: ${layout.name}`} data-tooltip="Select group" onclick={selectGroup}><Group size={16}/></button>{:else}<button class="icon-btn small" data-tone="danger" aria-label="Remove auto layout" disabled={locked} onclick={()=>editor.commit([{op:'remove_group_layout',slideId:editor.slide!.id,groupId:layout!.id}])}><Minus size={16}/></button>{/if}
     </div>
+    {/if}
     {#if member&&isMember}
+      {#if compactMember}
+        {@const width=modeNames[memberMode(member,true)]}
+        {@const height=modeNames[memberMode(member,false)]}
+        <details class="auto-layout-details member-options" bind:open={memberOpen} use:uiDisclosure={next=>memberOpen=next}>
+          <summary>
+            <span>Member layout</span>
+            <small aria-hidden="true">{width} × {height}</small>
+            <span class="sr-only">Width {width}, height {height}</span>
+            <ChevronDown size={14} aria-hidden="true"/>
+          </summary>
+          <div class="property-stack">
+            {@render memberControls(member,layout)}
+            <Button variant="quiet" aria-label={`Select group: ${layout.name}`} onclick={selectGroup}><Group size={16}/>Select group</Button>
+          </div>
+        </details>
+      {:else}
+        {@render memberControls(member,layout)}
+      {/if}
+    {:else}{@render groupSettings()}{/if}
+  {/if}
+  {#snippet memberControls(member:SlideElement,layout:GroupLayout)}
       <div class="member-sizing" role="group" aria-label="Member sizing">
         {#each ['width','height'] as axis}{@const width=axis==='width'}
-          {@const mode=width?member.layoutItem?.widthMode:member.layoutItem?.heightMode}
-          {@const automatic=member.type==='text'&&mode!=='fill'&&(width?member.textSizing==='auto-width':member.textSizing==='auto-width'||member.textSizing==='auto-height')}
-          <div class="field-label"><span>{width?'Width':'Height'}</span><PropertyChoice label={`Member ${axis} sizing`} value={automatic?'hug':mode??'fixed'} disabled={member.locked} options={[{value:'fixed',label:'Fixed'},{value:'fill',label:'Fill',disabled:member.rotation%360!==0,description:'Fill the available container space'},...(member.type==='text'?[{value:'hug',label:'Hug',description:'Size to text content'}]:[])]} onchange={value=>memberSizing(axis as 'width'|'height',value)}/></div>
+          <div class="field-label"><span>{width?'Width':'Height'}</span><PropertyChoice label={`Member ${axis} sizing`} value={memberMode(member,width)} disabled={member.locked} options={[{value:'fixed',label:'Fixed'},{value:'fill',label:'Fill',disabled:member.rotation%360!==0,description:'Fill the available container space'},...(member.type==='text'?[{value:'hug',label:'Hug',description:'Size to text content'}]:[])]} onchange={value=>memberSizing(axis as 'width'|'height',value)}/></div>
         {/each}
         {#if member.rotation%360!==0}<p class="hint">Reset rotation to use Fill.</p>{/if}
         {#if member.layoutItem?.widthMode==='fill'||member.layoutItem?.heightMode==='fill'}
@@ -133,8 +162,7 @@
         {#if memberError}<Notice tone="error" title="Layout could not update" message={memberError}/>{/if}
       </div>
       <details class="group-settings auto-layout-details" bind:open={disclosures.group} use:uiDisclosure={next=>disclosures.group=next}><summary><span>Group settings</span><small>{layout.name}</small><ChevronDown size={14} aria-hidden="true"/></summary>{@render groupSettings()}</details>
-    {:else}{@render groupSettings()}{/if}
-  {/if}
+  {/snippet}
   {#snippet groupSettings()}
     {#if layout}
     <fieldset class="auto-layout-fields" disabled={locked}>
@@ -191,6 +219,11 @@
 <style>
   .property-stack{display:flex;flex-direction:column;gap:8px;min-width:0}
   .auto-layout-properties{padding:12px;gap:8px;min-width:0}
+  .auto-layout-properties:not(.panel-section),.member-options.auto-layout-details{padding:0;border:0}
+  .member-options>summary{flex-wrap:wrap}
+  .member-options>summary>span:first-child{min-width:min-content}
+  .member-options.auto-layout-details>summary>small{max-width:none}
+  .member-options>.property-stack{padding-block:8px 4px}
   .auto-layout-properties:not(.has-layout){padding:0;border:0;gap:8px}
   .auto-layout-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}.auto-layout-heading h3{display:flex;align-items:center;gap:8px;margin:0;min-width:0;max-width:100%;font-size:var(--ui-label)}
   .auto-layout-fields{margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:12px;min-width:0}

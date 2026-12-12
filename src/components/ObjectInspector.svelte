@@ -88,6 +88,7 @@
   }
   let single = $derived(editor.selection.length === 1);
   let memberLayout=$derived(editor.slide&&selectedLayout(editor.slide,editor.selected));
+  const textMember=$derived(single&&e?.type==='text'&&Boolean(memberLayout));
   let region = $derived(editable.length > 0 && editable.every(isRegionFill));
   let recolorable = $derived(editable.length > 0 && editable.every(v => v.type === 'image' && !v.sourceRegion && canRecolorResource(v.resource)));
   let shapes = $derived(capabilities.shapes);
@@ -175,7 +176,7 @@
     {#if single&&editor.editingId===e.id}
       <InlineTypography id={e.id}/>
     {:else}
-    <section class="panel-section inspector-section" aria-label="Layout properties">
+    <section class="panel-section inspector-section layout-section" aria-label="Layout properties">
       <div class="section-heading"><h3><Ruler size={16} aria-hidden="true"/>Layout</h3></div>
       <div class="layout-fields">
         {#each [[['x','X'],['y','Y']],[['w','Width'],['h','Height']]] as fields,row}
@@ -201,11 +202,29 @@
       <TextOverflow element={e} onexpand={()=>patchText({textSizing:'auto-height'})}/>
     {/if}
       {#if !(single&&e.type==='text')}<div class="property-grid"><NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div>{/if}
-      {#if !single}<p class="compact-hint">Width and height scale the editable selection together.</p><AlignmentControls dense/>{:else}<AlignmentControls dense quick/>{#if e.type==='text'}<details class="inspector-disclosure" bind:open={sections.transform} use:uiDisclosure={next=>sections.transform=next}><summary><span>Transform</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div></details>{/if}{/if}
+      {#if !single}
+        <p class="compact-hint">Width and height scale the editable selection together.</p>
+        <AlignmentControls dense/>
+      {:else}
+        {#if textMember}
+          <ObjectAutoLayout compactMember bind:disclosures={layoutPanels}/>
+        {:else}
+          <AlignmentControls dense quick/>
+        {/if}
+        {#if e.type==='text'}
+          <details class="inspector-disclosure" bind:open={sections.transform} use:uiDisclosure={next=>sections.transform=next}>
+            <summary><span>{textMember?'Alignment and rotation':'Transform'}</span><ChevronDown size={14}/></summary>
+            <div class="inspector-disclosure-body">
+              {#if textMember}<AlignmentControls dense/>{/if}
+              <NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/>
+            </div>
+          </details>
+        {/if}
+      {/if}
       {#if canAddAutoLayout(editor.selected.length,editor.selectedContainer)&&!memberLayout&&!allLocked}<details class="inspector-disclosure" bind:open={sections.layout} use:uiDisclosure={next=>sections.layout=next}><summary><span>Auto layout</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><ObjectAutoLayout bind:disclosures={layoutPanels}/></div></details>{/if}
       {#if !allLocked&&editor.selection.length>1}<div class="inspector-actions"><Button variant="quiet" disabled={editable.length<2} onclick={grouping}><Group size={16}/>Group</Button></div>{/if}
     </section>
-    {#if memberLayout}<ObjectAutoLayout bind:disclosures={layoutPanels}/>{/if}
+    {#if memberLayout&&!textMember}<ObjectAutoLayout bind:disclosures={layoutPanels}/>{/if}
     {#if drawings.all}
       <InspectorSection title="Drawing" icon={PenLine} bind:open={sections.drawing}>
         <DrawingProperties items={propertyItems} {ondraw}/>
@@ -321,12 +340,14 @@
   .weight-field{min-width:0}
   .weight-field select{width:100%;height:max(var(--property-control-height,36px),2em);font-size:var(--ui-label)}
   textarea{background:var(--field-surface);border-color:var(--field-border);font-size:var(--ui-body);line-height:var(--ui-line-reading);resize:vertical}
-  .inspector-format-row{display:flex;align-items:stretch;gap:8px;min-width:0}
-  .decoration-buttons{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+  /* Keep the four format targets and three alignment targets intact, including
+     the 2px gaps and the choice control's 2px inset on each side. */
+  .inspector-format-row{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;min-width:0}
+  .decoration-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:2px;flex:1 0 134px;min-width:0}
   .decoration-buttons button{flex:1;min-width:32px;min-height:36px;height:auto;padding:4px;border-radius:var(--r-sm)}
   .decoration-buttons button[aria-pressed='true']{background:var(--state-selected);color:var(--text-link)}
   .decoration-buttons button[aria-pressed='mixed']{background:var(--state-hover)}
-  .inspector-format-row :global(.property-choice){flex:1;min-width:0}
+  .inspector-format-row :global(.property-choice){flex:1 0 104px;min-width:0}
   .image-mode-row{display:flex;align-items:center;gap:4px;min-width:0}.image-mode-row :global(.property-choice){flex:1}
   .property-choice-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;font-size:var(--ui-label);color:var(--text-secondary)}
   .property-choice-row>span{display:flex;flex-direction:column;flex:none;gap:2px}
@@ -361,16 +382,21 @@
     .stroke-width{padding-left:0}
   }
   @media(min-width:761px){.inspector-section{container-type:inline-size}}
-  @container(max-width:15rem){.inspector-format-row{flex-wrap:wrap}.decoration-buttons{flex-basis:100%}}
+  @container(max-width:245px){.inspector-format-row{column-gap:4px}}
   @media(min-width:761px) and (hover:hover) and (pointer:fine){
+    .layout-section{container-name:layout-properties}
     .layout-field :global(.field-prefix){min-width:24px}
+    /* Each number input has its own container. Only the panel knows whether
+       width and height are stacked or share the linked background. */
+    @container layout-properties (max-width:13.5rem){
+      .dimensions-linked :global(.number-field){--field-surface:var(--state-selected)}
+    }
     @container(max-width:13.5rem){
       .layout-property-row{grid-template-columns:minmax(0,1fr)}
       .layout-property-row.has-ratio-toggle{grid-template-columns:minmax(0,1fr) 32px;gap:8px}
       .has-ratio-toggle :global(.ratio-toggle){grid-column:2;grid-row:1/3}
       /* The linked-field silhouette assumes two side-by-side inputs. */
       .dimensions-linked :global(.dimensions-surface){display:none}
-      .dimensions-linked :global(.number-field){--field-surface:var(--state-selected)}
       .property-choice-row{align-items:stretch;flex-direction:column;gap:4px}
       .property-choice-row>span{flex-direction:row;gap:8px}
     }
