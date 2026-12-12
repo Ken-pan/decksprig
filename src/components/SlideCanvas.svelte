@@ -9,6 +9,7 @@
   import {isBlockSizingFrame} from '../core/block-frame';
   import {observeFontLoading} from '../core/font-events';
   import {hitElements} from '../core/hit-testing';
+  import {canvasLayerPick,registerCanvasPicker} from '../canvas-layer-picker';
   import CanvasLineHandles from './CanvasLineHandles.svelte';
   import {lineGeometry} from '../core/line-path';
   import {lineLabelElement,lineLabelStyle,lineLabelTransform} from '../core/line-label';
@@ -297,7 +298,8 @@
   let gestureCursor = $derived(gesture?.active ? gesture.mode === 'rotate' ? rotationTools?.cursor ?? 'crosshair' : gesture.mode !== 'move' ? resizeCursor(gesture.base, gesture.corner) : 'grabbing' : marquee?.active ? 'crosshair' : insertion?.active ? insertion.type === 'text' ? 'text' : 'crosshair' : null);
   $effect(() => { if (gestureCursor) return holdPointerCursor(gestureCursor); });
   let picker=$state<HTMLDivElement>();
-  let stack=$state<SlideElement[]>([]),pickerX=$state(0),pickerY=$state(0);
+  let stack=$state<SlideElement[]>([]);
+  let lastPick:{selection:string[];point:Point}|undefined;
   let pickerOrigin:HTMLElement|null=null;
   let pickerAnchor:Point={x:0,y:0};
   let pendingPicker:Point|null=null,pickerTimer:ReturnType<typeof setTimeout>|undefined;
@@ -504,7 +506,14 @@
     if(pointerCapture&&capturedViewport!==pointerViewport()){cancelPointer();return;}
     clearHold();
     if(insertion){finishInsertion(event);return;}
-    if(marquee&&event.pointerId===marquee.pointerId){move(event);const g=marquee;marquee=null;releasePointer();if(g&&!g.active&&g.clickId)editor.choose(g.clickId,event.shiftKey||editor.additiveSelection,event.metaKey||event.ctrlKey);return;}
+    if(marquee&&event.pointerId===marquee.pointerId){
+      move(event);const g=marquee;marquee=null;releasePointer();
+      if(g&&!g.active&&g.clickId){
+        editor.choose(g.clickId,event.shiftKey||editor.additiveSelection,event.metaKey||event.ctrlKey);
+        lastPick={selection:editor.selected,point:g.start};
+      }
+      return;
+    }
     if (gesture && event.pointerId !== gesture.pointerId) return;
     if (!gesture) return;
     if(gesture.active)updatePreview(event.clientX,event.clientY,event.shiftKey,event.altKey);
@@ -512,7 +521,13 @@
     const settle=g.active&&g.mode==='move'&&scene?.flowInteraction?captureCanvasLayout(host):undefined;
     pendingDrag=undefined;gesture = null;canvasScene=null;canvasDrop=null; snapGuides=[];snapScene=null;cancelAnimationFrame(panFrame);panFrame=0;
     releasePointer();
-    if (!g.active) { if(g.tapTarget){editor.choose(g.tapTarget);return;}if (g.toggleSelection) editor.choose(g.targetId??g.id, true);else if(g.mode==='move'&&g.ids.length>1&&!g.shift&&!g.altPick&&!editor.additiveSelection&&!editor.selectedContainer)editor.choose(g.targetId??g.id);return; }
+    if (!g.active) {
+      if(g.tapTarget){editor.choose(g.tapTarget);return;}
+      if(g.toggleSelection)editor.choose(g.targetId??g.id,true);
+      else if(g.mode==='move'&&g.ids.length>1&&!g.shift&&!g.altPick&&!editor.additiveSelection&&!editor.selectedContainer)editor.choose(g.targetId??g.id);
+      if(g.mode==='move'&&!g.altPick)lastPick={selection:editor.selected,point:g.startPoint};
+      return;
+    }
     if(editor.deck?.id!==g.deckId||editor.deck.revision!==g.revision||slide.id!==g.slideId){cancelCanvasLayoutMotion(host);return;}
     if(drop?.reason){void settle?.();editor.notify(drop.reason, 'warning');return;}
     if(g.mode==='move'&&scene&&drop){const ops=scene.operations(drop,g.dx,g.dy);if(ops.length){editor.commit(ops,'','manual',g.revision);if(editor.deck.revision!==g.revision)selectMovedLayers(editor,scene.roots,drop.parent);}void settle?.();return;}
@@ -663,20 +678,40 @@
     clearHold();
     if(!pendingPicker)return;
     const point=pendingPicker;pendingPicker=null;
-    pickerTimer=setTimeout(()=>void openPicker(point.x,point.y),0);
+    pickerTimer=setTimeout(()=>void openPicker(resolvePick(canvasPoint(point.x,point.y))),0);
   }
-  async function openPicker(x:number,y:number){
-    if(!interactive||original)return;
-    cancelPointer();stack=hitElements(slide.elements,canvasPoint(x,y),6/scale);if(!stack.length)return;
+  function resolvePick(target:Point|SlideElement){
+    const previous=lastPick?.selection===editor.selected?lastPick.point:undefined;
+    return canvasLayerPick(slide.elements,scale,sizingFrames,target,previous);
+  }
+  function contextPick(client:Point|undefined,id?:string){
+    if(editor.croppingId||editing)return;
+    const target=client?canvasPoint(client.x,client.y):slide.elements.find(e=>e.id===id);
+    if(!target)return;
+    const pick=resolvePick(target);
+    // A dismissed context menu may be reopened from the keyboard on the same selection.
+    if(client)lastPick={selection:editor.selected,point:pick.point};
+    if(pick.stack.length>1)return ()=>openPicker(pick);
+  }
+  async function openPicker(pick:ReturnType<typeof canvasLayerPick>){
+    if(!interactive||original||!pick.stack.length)return;
+    cancelPointer();stack=pick.stack;
     pickerOrigin=document.activeElement as HTMLElement|null;
-    pickerAnchor={x,y};pickerX=x;pickerY=y;
+    pickerAnchor=pick.point;
     await tick();if(!picker?.isConnected)return;picker.showPopover();await tick();
     positionPicker();
     picker.querySelector<HTMLElement>('button')?.focus({preventScroll:true});
   }
-  function positionPicker(){if(picker?.matches(':popover-open'))positionFloating(picker,new DOMRect(pickerAnchor.x,pickerAnchor.y,0,0));}
-  async function pickerForElement(e:SlideElement){const r=host.getBoundingClientRect();await openPicker(r.left+(e.x+e.w/2)*scale,r.top+(e.y+e.h/2)*scale);}
-  async function pickLayer(e:SlideElement){picker?.hidePopover();editor.choose(e.id,editor.additiveSelection,true);await tick();host.querySelector<HTMLElement>(`[data-element-id="${e.id}"]`)?.focus({preventScroll:true});}
+  function positionPicker(){
+    if(!picker?.matches(':popover-open'))return;
+    const r=host.getBoundingClientRect();
+    positionFloating(picker,new DOMRect(r.left+pickerAnchor.x*scale,r.top+pickerAnchor.y*scale,0,0),{maxHeight:360});
+  }
+  async function pickLayer(e:SlideElement){
+    picker?.hidePopover();editor.choose(e.id,editor.additiveSelection,true);
+    lastPick={selection:editor.selected,point:pickerAnchor};
+    await tick();host.querySelector<HTMLElement>(`[data-element-id="${e.id}"]`)?.focus({preventScroll:true});
+  }
   function pickerKey(event:KeyboardEvent){
     if(!picker||event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.metaKey||event.ctrlKey)return;
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();picker.hidePopover();restoreFocus(pickerOrigin);return;}
@@ -685,7 +720,7 @@
       buttons[event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();
     }
   }
-  $effect(()=>{const id=editor.layerPickerId;if(interactive&&id){editor.layerPickerId='';const e=slide.elements.find(e=>e.id===id);if(e)void pickerForElement(e);}});
+  $effect(()=>{const id=editor.layerPickerId;if(interactive&&id){editor.layerPickerId='';const e=slide.elements.find(e=>e.id===id);if(e)void openPicker(resolvePick(e));}});
   $effect(() => { if (!interactive || original || gesture&&(gesture.deckId!==editor.deck?.id||gesture.context!==editor.selectionScope) || marquee&&(marquee.deckId!==editor.deck?.id||marquee.scope!==editor.editingGroup) || [gesture, marquee, insertion].some(g => g && (g.slideId !== slide.id || g.revision !== editor.deck?.revision))) { cancelPointer(); } });
   function cancelGesture(event: KeyboardEvent) {
     if (!interactive || original || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
@@ -732,6 +767,7 @@
     return untrack(installInteractionListeners);
   });
   function installInteractionListeners() {
+    const unregisterPicker=registerCanvasPicker(host,contextPick);
     const stopLayoutMotion=()=>cancelCanvasLayoutMotion(host);
     host.addEventListener('pointerdown',stopLayoutMotion,true);
     window.addEventListener('keydown',stopLayoutMotion,true);
@@ -758,7 +794,7 @@
       }
     };
     scrollHost?.addEventListener('scroll',scrollDrag);
-    return () => { document.removeEventListener('pointerdown',additionalPointer,true);window.visualViewport?.removeEventListener('resize',cancelPointer);stopLayoutMotion();host.removeEventListener('pointerdown',stopLayoutMotion,true);window.removeEventListener('keydown',stopLayoutMotion,true);window.removeEventListener('resize',stopLayoutMotion);scrollHost?.removeEventListener('scroll',scrollDrag); cancelAnimationFrame(panFrame);clearTimeout(pickerTimer);clearHold(); window.removeEventListener('keydown', cancelGesture, true);
+    return () => { unregisterPicker();document.removeEventListener('pointerdown',additionalPointer,true);window.visualViewport?.removeEventListener('resize',cancelPointer);stopLayoutMotion();host.removeEventListener('pointerdown',stopLayoutMotion,true);window.removeEventListener('keydown',stopLayoutMotion,true);window.removeEventListener('resize',stopLayoutMotion);scrollHost?.removeEventListener('scroll',scrollDrag); cancelAnimationFrame(panFrame);clearTimeout(pickerTimer);clearHold(); window.removeEventListener('keydown', cancelGesture, true);
       window.removeEventListener('keyup', cancelGesture, true);
       window.removeEventListener('resize', cancelPointer);window.removeEventListener('blur',cancelPointer);window.removeEventListener('blur',resetIndividual);window.removeEventListener('resize',positionPicker);window.visualViewport?.removeEventListener('resize',positionPicker);window.visualViewport?.removeEventListener('scroll',positionPicker);window.removeEventListener('pointerup',deferredPicker,true);window.removeEventListener('pointermove',outsideMove,true);window.removeEventListener('pointerup',outsideFinish,true);window.removeEventListener('lostpointercapture',outsideLoss,true);document.removeEventListener('visibilitychange',visibility); };
   }
@@ -918,9 +954,9 @@
   {#if interactive}<p class="sr-only" role="status">{canvasDrop?.reason??canvasDrop?.label??''}</p>{/if}
   {#if interactive}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div bind:this={picker} use:popoverFocus={{close:()=>picker?.hidePopover(),origin:()=>pickerOrigin}} popover="auto" class="canvas-layer-picker" role="dialog" tabindex="-1" aria-label="Select an object here" style:left="{pickerX}px" style:top="{pickerY}px" onkeydown={pickerKey}>
-      <p>Objects at this position <small>Front to back</small></p>
-      {#each stack as e(e.id)}<button aria-pressed={selectedIds.has(e.id)} onclick={()=>pickLayer(e)}><span>{e.name}</span><small>{e.locked?'Locked':elementLabel(e)}</small></button>{/each}
+    <div bind:this={picker} use:popoverFocus={{close:()=>picker?.hidePopover(),origin:()=>pickerOrigin}} popover="auto" class="canvas-layer-picker" role="dialog" tabindex="-1" aria-label="Select an object here" onkeydown={pickerKey}>
+      <p>Objects here <small>Front to back</small></p>
+      {#each stack as e(e.id)}<button aria-pressed={selectedIds.has(e.id)} onclick={()=>pickLayer(e)}><span title={e.name}>{e.name}</span><small>{e.locked?'Locked':elementLabel(e)}</small></button>{/each}
     </div>
   {/if}
 </div>
@@ -975,7 +1011,8 @@
   .marquee{position:absolute;z-index:40;border:calc(1px / var(--canvas-scale)) solid var(--canvas-selection);background:color-mix(in srgb,var(--canvas-selection) 9%,transparent);pointer-events:none}
   .marquee-readout{position:absolute;z-index:42;padding:calc(4px / var(--canvas-scale)) calc(8px / var(--canvas-scale));background:var(--surface-overlay);color:var(--text-primary);border-radius:calc(4px / var(--canvas-scale));font:calc(var(--ui-meta) / var(--canvas-scale))/1.4 var(--font-ui);white-space:nowrap;pointer-events:none}
   .canvas-layer-picker{position:fixed;margin:0;width:min(248px,calc(100vw - 24px));max-height:min(360px,calc(100dvh - 24px));overflow:auto;border:1px solid var(--overlay-border);border-radius:var(--r-popover);padding:8px;background:var(--surface-overlay);color:var(--text-primary);box-shadow:var(--shadow-popover);font:var(--ui-label)/var(--ui-line-body) var(--font-ui)}
-  .canvas-layer-picker p{padding:5px 8px 8px;display:flex;justify-content:space-between;color:var(--text-secondary)}
+  .canvas-layer-picker p{padding:4px 8px 8px;display:flex;align-items:baseline;justify-content:space-between;font-size:var(--ui-body);font-weight:600}
+  .canvas-layer-picker small{flex:none;font-size:var(--ui-meta);font-weight:400;color:var(--text-secondary)}
   .canvas-layer-picker button{display:flex;justify-content:space-between;width:100%;gap:12px;min-height:36px;padding:7px 8px;border-radius:var(--r-sm);text-align:left}
   .canvas-layer-picker button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .canvas-layer-picker button[aria-pressed=true]{background:var(--state-selected)}

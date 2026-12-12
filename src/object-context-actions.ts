@@ -1,5 +1,5 @@
 import {canEditText} from './core/shapes';
-import { Copy, Trash2, Lock, Unlock, Eye, EyeOff, Type, Image, Group, Ungroup, BringToFront, SendToBack, AlignHorizontalJustifyCenter, LayoutGrid } from '@lucide/svelte';
+import { Copy, Trash2, Lock, Unlock, Eye, EyeOff, Type, Image, Group, Ungroup, Layers, BringToFront, SendToBack, AlignHorizontalJustifyCenter, LayoutGrid } from '@lucide/svelte';
 import { editor } from './core/editor.svelte';
 import { descendants } from './core/container-tree';
 import { canReorderSelection } from './core/stack-order';
@@ -14,14 +14,16 @@ import {groupExitActions} from './group-exit-actions';
 import {objectClipboardActions} from './clipboard-actions';
 import {arrangeContextActions} from './arrange-context-actions';
 
-export function objectContextActions(options: {properties:()=>void; replace:(id:string)=>void; fromLayer?:boolean}): ContextActions {
+export function objectContextActions(options: {properties:()=>void; replace:(id:string)=>void; fromLayer?:boolean; selectHere?:()=>void}): ContextActions {
   const slide=editor.slide!, selection=editor.selection, first=selection[0], group=editor.selectedContainer;
   const members=group?descendants(slide,group):selection;
   const locked=members.some(e=>e.locked), hidden=members.every(e=>e.hidden);
   const label=group?'Group':selection.length===1?`${elementLabels[first.type]} · ${first.name}`:`${selection.length} objects`;
   const clipboard=objectClipboardActions().filter(item=>item.label==='Cut'||item.label==='Copy');
+  const pick:ContextMenuItem[]=options.selectHere?[{label:'Select object here',icon:Layers,shortcut:'Alt+click',onselect:options.selectHere}]:[];
   // A locked selection needs a way back into editing, not a list of disabled tools.
   if(locked)return {label,items:[
+    ...pick,
     ...clipboard.filter(item=>item.label==='Copy'),
     {label:members.length>1?'Unlock selection':'Unlock',icon:Unlock,onselect:()=>editor.patch({locked:false})},
   ]};
@@ -38,6 +40,7 @@ export function objectContextActions(options: {properties:()=>void; replace:(id:
     ...groupExitActions(),
   ];
   const primary:ContextMenuItem[]=[
+    ...pick,
     ...(selection.length===1&&canEditText(first)&&!hidden?[{label:'Edit text',icon:Type,shortcut:'Enter',onselect:()=>{editor.choose(first.id,false,true);editor.editingId=first.id;}}]:[]),
     ...(selection.length===1&&first?.type==='image'?[{label:'Replace image',icon:Image,onselect:()=>options.replace(first.id)}]:[]),
   ];

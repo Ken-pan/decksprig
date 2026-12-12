@@ -8,6 +8,7 @@
   import { textContext } from './text-context-menu';
   import { editor } from './core/editor.svelte';
   import { focusCanvasSelection } from './editor-focus';
+  import { contextLayerPicker } from './canvas-layer-picker';
   import {pasteFromClipboard,canvasPastePoint,copySelection} from './editor-clipboard';
   import type { ContextActions, ContextMenuItem, ContextRequest } from './context-menu';
   import type { PrimitiveInsertTool, CanvasTool } from './core/insertion';
@@ -75,7 +76,13 @@
       const id=layer?.dataset.layerRow??object?.dataset.elementId??object?.dataset.chromeId;
       if(id){if(layer?.classList.contains('layer-group')){if(editor.selectedContainer!==id)editor.chooseGroup(id);}else if(!editor.selected.includes(id))editor.choose(id,false,Boolean(layer));}
       editor.hovered='';
-      if(editor.selection.length){const key=host.contextKey;const {objectContextActions}=await import('./object-context-actions');if(host.contextKey!==key)return;return objectContextActions({fromLayer:Boolean(layer),properties:()=>showPanel('design'),replace:id=>void openResources(id)});}
+      if(editor.selection.length){
+        const selectHere=canvas&&!layer?contextLayerPicker(target,keyboard?undefined:{x,y},id):undefined;
+        const key=host.contextKey;
+        const {objectContextActions}=await import('./object-context-actions');
+        if(host.contextKey!==key)return;
+        return objectContextActions({fromLayer:Boolean(layer),selectHere,properties:()=>showPanel('design'),replace:id=>void openResources(id)});
+      }
     }
     if(target.closest('.slide-rail'))return{label:'Slides',items:[
       action('Add slide',()=>openModal('layout'),Plus),
