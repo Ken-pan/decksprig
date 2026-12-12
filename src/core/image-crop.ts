@@ -16,16 +16,41 @@ export function resizeCropImage(image:CropBox,handle:string,dx:number,dy:number,
   const w=image.w*k,h=image.h*k;
   return {x:handle.includes('w')?image.x+image.w-w:image.x,y:handle.includes('n')?image.y+image.h-h:image.y,w,h};
 }
+/** Zoom around the crop center, keeping the pixel at that point in place. */
+export function zoomCropImage(image:CropBox,frame:CropBox,width:number):CropBox{
+  if(!Number.isFinite(width)||width<=0||image.w<=0)return image;
+  const factor=width/image.w,cx=frame.x+frame.w/2,cy=frame.y+frame.h/2;
+  return {x:cx+(image.x-cx)*factor,y:cy+(image.y-cy)*factor,w:width,h:image.h*factor};
+}
+
+/** Keep outlying zoom values reachable when stepping the slider back and forth. */
+export function cropZoomRange(percent:number,previous={min:10,max:300}){
+  return {min:Math.min(previous.min,percent),max:Math.max(previous.max,percent)};
+}
+
 export function cropRatioFrame(frame:CropBox,image:CropBox,ratio:number):CropBox{
+  if(!Number.isFinite(ratio)||ratio<=0)return frame;
   const l=Math.max(frame.x,image.x),t=Math.max(frame.y,image.y),r=Math.min(frame.x+frame.w,image.x+image.w),b=Math.min(frame.y+frame.h,image.y+image.h);
-  const w=Math.min(r-l,(b-t)*ratio),h=w/ratio;
-  return {x:l+(r-l-w)/2,y:t+(b-t-h)/2,w,h};
+  // A sliver of overlap can yield a frame smaller than one document pixel.
+  // In that case fit the preset to the original frame, just like a full miss.
+  const minWidth=Math.max(1,ratio);
+  const bounds=Math.min(r-l,(b-t)*ratio)>=minWidth?{x:l,y:t,w:r-l,h:b-t}:frame;
+  const w=Math.max(minWidth,Math.min(bounds.w,bounds.h*ratio)),h=w/ratio;
+  return {x:bounds.x+(bounds.w-w)/2,y:bounds.y+(bounds.h-h)/2,w,h};
 }
 export function resizeCropFrame(frame:CropBox,_image:CropBox,handle:string,dx:number,dy:number,ratio?:number,symmetric=false):CropBox{
-  const min=Math.min(8,frame.w/4,frame.h/4),cx=frame.x+frame.w/2,cy=frame.y+frame.h/2,factor=symmetric?2:1;
+  const min=Math.max(1,Math.min(8,frame.w/4,frame.h/4)),cx=frame.x+frame.w/2,cy=frame.y+frame.h/2,factor=symmetric?2:1;
   let w=Math.max(min,frame.w+(handle.includes('w')?-dx:handle.includes('e')?dx:0)*factor),h=Math.max(min,frame.h+(handle.includes('n')?-dy:handle.includes('s')?dy:0)*factor);
-  if(ratio){if(handle.includes('w')||handle.includes('e'))h=w/ratio;else w=h*ratio;}
-  return {x:symmetric?cx-w/2:handle.includes('w')?frame.x+frame.w-w:frame.x,y:symmetric?cy-h/2:handle.includes('n')?frame.y+frame.h-h:frame.y,w,h};
+  if(ratio){
+    // Corners follow the larger relative displacement in the image's local axes.
+    const useWidth=/[we]/.test(handle)&&(!/[ns]/.test(handle)||Math.abs(dx/frame.w)>=Math.abs(dy/frame.h));
+    w=Math.max(1,ratio,useWidth?w:h*ratio);
+    h=w/ratio;
+  }
+  const centerX=symmetric||(ratio&&!/[we]/.test(handle));
+  const centerY=symmetric||(ratio&&!/[ns]/.test(handle));
+  return {x:centerX?cx-w/2:handle.includes('w')?frame.x+frame.w-w:frame.x,
+    y:centerY?cy-h/2:handle.includes('n')?frame.y+frame.h-h:frame.y,w,h};
 }
 /** Preserve the visible pixels and the frame center through rotation and flips. */
 export function cropImagePatch(e:SlideElement,size:{w:number;h:number},frame:CropBox,image:CropBox):Partial<SlideElement>{

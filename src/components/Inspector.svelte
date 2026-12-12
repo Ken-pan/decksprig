@@ -6,6 +6,7 @@
   import type {TextRole} from '../core/design-system-schema';
   import type { SlideElement } from '../core/model';
   import AsyncFeature from './AsyncFeature.svelte';
+  import ImageCropPreview,{cropPreview} from './ImageCropPreview.svelte';
   import LayerBrowser from './LayerBrowser.svelte';
   import SlideStyles from './SlideStyles.svelte';
   import PageLayoutControls from './PageLayoutControls.svelte';
@@ -26,6 +27,8 @@
   <div bind:this={properties} class="inspector-properties" hidden={layersOnly} inert={layersOnly}>
   {#if editor.sourceMode && editor.slide?.source?.render}
     <div class="panel-section reference-summary"><BookOpen size={20} /><h3>Source reference</h3><p class="hint">{editor.slide.source.provider} · {slideLabel(editor.deck?.slides.findIndex(s=>s.id===editor.slide?.id)??0)}</p><p class="hint">Switch to Editable version to make changes.</p><Button variant="secondary" onclick={onreference}>View import report</Button></div>
+  {:else if e && editor.croppingId===e.id && cropPreview.value?.id===e.id}
+    <ImageCropPreview element={e} draft={cropPreview.value}/>
   {:else if e}
     {#if e.pageElement}<div class="page-element-entry"><Button variant="secondary" disabled={layoutDisabled} onclick={onpageelements}><PanelTop size={16} />Slide details</Button></div>{/if}
     <AsyncFeature feature="object-inspector" props={{active,onfonts,onresources,onprototype,ondraw,onstyles:ondeckstyles}} />
