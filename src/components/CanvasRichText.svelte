@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,untrack} from 'svelte';
+  import {mountedText} from '../text-formatting-popup';
   import {createBodyTextEditor,type BodyTextEditor} from '../body-text-editor';
   import {editor} from '../core/editor.svelte';
   import {fontStack,sameFontFamily} from '../core/font-stack';
@@ -10,9 +11,10 @@
   let mount:HTMLDivElement,handle:BodyTextEditor|undefined;
   const valid=()=>current()&&editor.deck?.id===owner.deck&&editor.activeId===owner.slide&&editor.deck?.revision===owner.revision;
   onMount(()=>{
-    try{handle=createBodyTextEditor(mount,{element:seed,scale,label,placeholder,autofocus:mobile,current:valid,onchange,onselection:()=>window.dispatchEvent(new Event('deck-studio-text-format')),onwarning:message=>editor.notify(message,'warning'),onblur,prepareFont:element=>prepareTextEditingFonts(element,document),stack:family=>fontStack(family,document.onlineFonts?.find(f=>sameFontFamily(f.family,family))?.category)});onready(handle);}
+    try{handle=createBodyTextEditor(mount,{element:seed,scale,label,placeholder,autofocus:mobile,current:valid,onchange,onselection:()=>window.dispatchEvent(new Event('deck-studio-text-format')),onwarning:message=>editor.notify(message,'warning'),onblur,prepareFont:element=>prepareTextEditingFonts(element,document),stack:family=>fontStack(family,document.onlineFonts?.find(f=>sameFontFamily(f.family,family))?.category)});mountedText.set(handle.dom,handle);onready(handle);
+      window.dispatchEvent(new Event('deck-studio-text-format'));}
     catch(error){editor.notify((error as Error).message,'warning');onerror();}
-    return()=>{handle?.destroy();onready(null);};
+    return()=>{if(handle)mountedText.delete(handle.dom);handle?.destroy();onready(null);};
   });
   let available=true;
   $effect(()=>{const next=valid();if(next!==available){available=next;handle?.refresh();}});

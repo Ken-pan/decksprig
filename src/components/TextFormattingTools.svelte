@@ -15,7 +15,7 @@
   import DocumentColorChoices from './DocumentColorChoices.svelte';
   import {swatchInk} from '../selection-color';
   import {propertyColor} from '../core/property-color';
-  import {positionFloating} from '../ui-viewport';
+  import {positionFormatting,closeFormatting} from '../text-formatting-popup';
   import '../selection-tools.css';
   import {editor} from '../core/editor.svelte';
   import {textSelectionState} from '../core/text-properties';
@@ -39,6 +39,9 @@
   const sizeReady=$derived(Boolean(String(numeric??'').trim())&&numericFields.valid);
   const sizes=[12,16,20,24,28,32,40,48,56,64,72,92,120,144];
   const colors=$derived([...new Set((editor.slide?.elements.map(e=>e.fill)||[]).filter(c=>/^#[\da-f]{6}$/i.test(c)&&!Object.values(system.colors).some(v=>v.toLowerCase()===c.toLowerCase())))].slice(0,14));
+  let fromPointer=false;
+  const sizeLabel=$derived(size.mixed?'Mixed':String(Math.round((size.value??32)*10)/10));
+  const scope=$derived(context?.range.start===context?.range.end?'Applies to new text':'Selected text only');
   function refresh() { context=inline ? readInline() : null; }
   $effect(()=>{inline; editor.editingId; untrack(refresh);});
   function origin() { return menu==='size'?sizeButton:menu==='color'?colorButton:styleButton; }
@@ -47,16 +50,17 @@
     const button=origin();if(!button)return;
     const body=popup.querySelector<HTMLElement>('.selection-format-body');
     const header=popup.querySelector<HTMLElement>('header');
-    positionFloating(popup,button.getBoundingClientRect(),{preferredHeight:(body?.scrollHeight??0)+(header?.offsetHeight??0)+2,minHeight:160});
+    positionFormatting(popup,button,(body?.scrollHeight??0)+(header?.offsetHeight??0)+2);
   }
   function schedule() { cancelAnimationFrame(popupFrame);popupFrame=requestAnimationFrame(position); }
-  async function open(next:typeof menu) {
+  async function open(next:typeof menu, event:MouseEvent) {
+    fromPointer=event.detail>0;
     refresh();if(disabled)return;
     if(menu===next&&popup?.matches(':popover-open')){close();return;}
     popup?.hidePopover();menu=next;generation++;colorValid=true; numeric=size.mixed?'':String(size.value??32);hex=color.mixed?'':String(color.value??'#111827');
     await tick();popup?.showPopover();position();popup?.focus({preventScroll:true});
   }
-  function close() { popup?.hidePopover();restoreFocus(origin()); }
+  function close() { popup?.hidePopover();closeFormatting(origin(),fromPointer); }
   async function apply(patch:TextFormatPatch) {
     const focused = document.activeElement as HTMLElement | null, fromPopup = popup?.matches(':popover-open');
     const captured=inline?(readInline()??context):null;
@@ -96,18 +100,18 @@
     window.addEventListener('keydown',formatKey,true);
     return()=>{observer.disconnect();cancelAnimationFrame(popupFrame);document.removeEventListener('selectionchange',refresh);document.removeEventListener('input',refresh);window.removeEventListener('keydown',formatKey,true);window.removeEventListener('deck-studio-text-format',refresh);window.removeEventListener('resize',schedule);window.visualViewport?.removeEventListener('resize',schedule);window.visualViewport?.removeEventListener('scroll',schedule);document.removeEventListener('scroll',schedule,true);};
   });
-  import {popoverFocus,restoreFocus} from '../ui-focus';
+  import {popoverFocus} from '../ui-focus';
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="text-quick-tools" data-text-formatting onpointerdowncapture={refresh}>
   <span id={`${id}-size-description`} hidden>{disabled?'Select text to format':size.mixed?'Mixed font sizes':`Current size ${size.value}`}</span>
   <span id={`${id}-color-description`} hidden>{disabled?'Select text to format':color.mixed?'Mixed text colors':`Current color ${color.value}`}</span>
-  <button bind:this={sizeButton} class="text-btn quick-size" aria-label={`Text style and size · ${size.mixed?'Mixed':Math.round((size.value??32)*10)/10}`} aria-describedby={`${id}-size-description`} title={disabled?'Select text to format':'Text style and size'} aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='size'} disabled={disabled} onclick={()=>open('size')}><span>{size.mixed?'—':Math.round((size.value??32)*10)/10}<small aria-hidden="true">px</small></span><ChevronDown class="quick-chevron" size={14}/></button>
+  {#if inline&&(characters||context?.capabilities?.characters)}<CellTextDetails {readInline} {onformat} {disabled} showFamily={!characters}/>{/if}
+  <button bind:this={sizeButton} class="text-btn quick-size" aria-label={`${sizeLabel}${size.mixed?'':'px'} · Text style and size`} aria-describedby={`${id}-size-description`} title={disabled?'Select text to format':'Text style and size'} aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='size'} disabled={disabled} onclick={event=>open('size',event)}><span>{sizeLabel}{#if !size.mixed}<small aria-hidden="true">px</small>{/if}</span><ChevronDown class="quick-chevron" size={14}/></button>
   <button class="icon-btn" aria-label="Bold" title={disabled?'Select text to format':'Bold'} aria-pressed={bold} disabled={disabled} onpointerdown={event=>event.preventDefault()} onclick={()=>apply({fontWeight:bold===true?400:700})}><Bold size={16}/></button>
-  <button bind:this={colorButton} class="text-btn quick-color" aria-label="Text color" aria-describedby={`${id}-color-description`} title={disabled?'Select text to format':'Text color'} aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='color'} disabled={disabled} onclick={()=>open('color')}><span class="selection-color-glyph text-color-glyph" aria-hidden="true"><Baseline size={16}/><span class="selection-color-mark" class:mixed={color.mixed} style:background={color.mixed?undefined:color.value}></span></span></button>
-  <button bind:this={styleButton} class="text-btn quick-style" aria-label="More text formatting" title="More text formatting" aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='style'} disabled={disabled} onclick={()=>open('style')}><SlidersHorizontal size={16} aria-hidden="true"/><ChevronDown class="quick-chevron" size={14}/></button>
-  {#if inline&&(characters||context?.capabilities?.characters)}<CellTextDetails {readInline} {onformat} {disabled}/>{/if}
+  <button bind:this={colorButton} class="text-btn quick-color" aria-label="Text color" aria-describedby={`${id}-color-description`} title={disabled?'Select text to format':'Text color'} aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='color'} disabled={disabled} onclick={event=>open('color',event)}><span class="selection-color-glyph text-color-glyph" aria-hidden="true"><Baseline size={16}/><span class="selection-color-mark" class:mixed={color.mixed} style:background={color.mixed?undefined:color.value}></span></span></button>
+  <button bind:this={styleButton} class="text-btn quick-style" aria-label="More text formatting" title="More text formatting" aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='style'} disabled={disabled} onclick={event=>open('style',event)}><SlidersHorizontal size={16} aria-hidden="true"/><ChevronDown class="quick-chevron" size={14}/></button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div bind:this={popup} id={id} use:popoverFocus={{close:()=>popup?.hidePopover(), origin:()=>origin()}} popover="auto" data-text-formatting class="text-format-popover selection-tools-popover ui-property-surface canvas-controls-popover" role="dialog" tabindex="-1" aria-label={menu==='size'?'Text style and size options':menu==='color'?'Text color options':'Text formatting options'} onbeforetoggle={event=>opened=event.newState==='open'} onkeydowncapture={key}>
     <header><strong>{menu==='size'?'Text style and size':menu==='color'?'Text color':'Text style'}</strong><button class="icon-btn" aria-label="Close text formatting" onclick={close}><X size={16}/></button></header>
@@ -115,12 +119,12 @@
       {#key generation}{#if menu==='size'}
         <span class="text-format-label">Document styles</span>
         <div class="document-text-choices" role="group" aria-label="Document text styles">{#each choices as choice}<button class="text-btn" aria-pressed={linkedRole===choice.role} disabled={!inline&&!styleElements.length} onclick={()=>chooseTextStyle(choice.role)}><span><strong>{choice.label}</strong><small>{choice.fontFamily}</small></span><span class="style-size">{choice.size===undefined?'Mixed':Math.round(choice.size*10)/10}</span></button>{/each}</div>
-        <p class="hint">{inline?'Selected text only':linkedRole?`${TEXT_LABELS[linkedRole]} · ${typeOverrides?'Custom formatting':'Follows document styles'}`:'Choose a style to follow the document.'}</p>
+        <p class="hint">{inline?scope:linkedRole?`${TEXT_LABELS[linkedRole]} · ${typeOverrides?'Custom formatting':'Follows document styles'}`:'Choose a style to follow the document.'}</p>
         <details class="format-custom-options"><summary><span>Other sizes</span><ChevronDown size={14} aria-hidden="true"/></summary><div class="size-presets">{#each sizes as value}<button class="text-btn" aria-pressed={!size.mixed&&size.value===value} onclick={()=>apply({fontSize:value})}>{value}</button>{/each}</div></details>
         <form class="text-custom-value" onsubmit={customSize}><NumberField label="Custom font size" prefix="Size" preset="font" unit="px" min={4} max={500} step="any" value={numeric} mixed={size.mixed&&!String(numeric??'').trim()} invalid={!numericFields.valid} validationMessage="Use 4 to 500 px." oninput={raw=>numeric=raw} onchange={value=>numeric=value}/><Button variant="secondary" type="submit" disabled={!sizeReady}>Apply</Button></form>
       {:else if menu==='color'}
         <DocumentColorChoices value={colorRole} disabled={!inline&&!styleElements.length} onchoose={chooseColor}/>
-        <p class="hint">{color.mixed?'Mixed text colors':inline?'Selected text only':colorRole&&colorRole!=='mixed'?`${COLOR_LABELS[colorRole]} · Follows document colors`:colorRole==='mixed'?'Mixed color links':'Custom color'}</p>
+        <p class="hint">{color.mixed?'Mixed text colors':inline?scope:colorRole&&colorRole!=='mixed'?`${COLOR_LABELS[colorRole]} · Follows document colors`:colorRole==='mixed'?'Mixed color links':'Custom color'}</p>
         <details class="format-custom-options"><summary><span>Custom color</span><ChevronDown size={14} aria-hidden="true"/></summary>{#if colors.length}<div class="color-presets">{#each colors as value}<button class="color-swatch" style:background={value} style:color={swatchInk(value)} aria-label={`Text color ${value}`} aria-pressed={!color.mixed&&color.value?.toLowerCase()===value.toLowerCase()} onclick={()=>apply({fill:value})}>{#if !color.mixed&&color.value?.toLowerCase()===value.toLowerCase()}<Check size={16}/>{/if}</button>{/each}</div>{/if}<form class="text-custom-value" onsubmit={customColor}><ColorField label="Text color" opaque={opaqueColor} value={hex} allowClear={false} onvaliditychange={valid=>colorValid=valid} onchange={value=>{hex=value;}}/><Button variant="secondary" type="submit" disabled={!colorValid||!numericFields.valid}>Apply</Button></form></details>
       {:else if menu==='style'}
         <div class="text-style-buttons"><button class="text-btn" aria-label="Italic" aria-pressed={italic} onclick={()=>apply({italic:italic!==true})}><Italic size={16}/>Italic</button><button class="text-btn" aria-label="Underline" aria-pressed={underline} onclick={()=>apply({underline:underline!==true,...(underline!==true?{strikethrough:false}:{})})}><Underline size={16}/>Underline</button><button class="text-btn" aria-label="Strikethrough" aria-pressed={strike} onclick={()=>apply({strikethrough:strike!==true,...(strike!==true?{underline:false}:{})})}><Strikethrough size={16}/>Strikethrough</button></div>

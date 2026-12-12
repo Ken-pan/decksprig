@@ -29,3 +29,36 @@ export function positionSelectionToolbar(anchor: ScreenRect, size: ToolbarSize, 
   const topRoom = visible.top - area.top, bottomRoom = area.bottom - visible.bottom;
   return {x, y: clamp(topRoom >= bottomRoom ? above : below, area.top, area.bottom - size.height), placement: topRoom >= bottomRoom ? 'top' as const : 'bottom' as const};
 }
+
+// Keep controls steady as the caret moves within a frame. Prefer clear space
+// below if the default placement would cover a nearby title or another line.
+export function positionEditingToolbar(frame: ScreenRect, selection: ScreenRect | null, size: ToolbarSize, boundary: ScreenRect, neighbors: () => ScreenRect[]) {
+  const placed = positionSelectionToolbar(frame, size, boundary);
+  if (!placed) return null;
+  if (placed.placement === 'top' || placed.placement === 'bottom') {
+    const nearby = neighbors().filter(r => r.right > placed.x && r.left < placed.x + size.width);
+    const blocked = (y:number) => nearby.some(r => r.bottom > y - 3 && r.top < y + size.height + 3);
+    if (blocked(placed.y)) {
+      // At fit-to-window zoom, headings and captions often flank the selection.
+      // Search for the closest clear row, bounded to two toolbar heights.
+      const above = frame.top - size.height, below = frame.bottom;
+      const rows = [above-10, below+10, above-6, below+6];
+      for(const r of nearby){
+        if(r.bottom<=frame.top)rows.push(r.top-size.height-3);
+        if(r.top>=frame.bottom)rows.push(r.bottom+3);
+      }
+      const distance=(y:number)=>Math.min(Math.abs(above-y),Math.abs(below-y));
+      const y=rows.filter(y=>y>=boundary.top+8 && y+size.height<=boundary.bottom-8 &&
+        (y<=above-6 || y>=below+6) && distance(y)<=size.height*2+10)
+        .sort((a,b)=>Math.max(10,distance(a))-Math.max(10,distance(b)))
+        .find(y=>!blocked(y));
+      if(y!==undefined)return {...placed,placement:y<frame.top?'top' as const:'bottom' as const,y};
+    }
+  }
+  // A tall frame may fill the viewport. Fall back to the visible word/caret.
+  if (selection && placed.y < frame.bottom && placed.y + size.height > frame.top &&
+      placed.x < frame.right && placed.x + size.width > frame.left) {
+    return positionSelectionToolbar(selection, size, boundary) ?? placed;
+  }
+  return placed;
+}

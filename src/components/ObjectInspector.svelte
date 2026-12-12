@@ -7,6 +7,8 @@
   import {DEFAULT_LINE,type LineStyle} from '../core/lines';
   import {canAddAutoLayout} from '../core/group-commands';
   import {setContext,tick} from 'svelte';
+  import TextOverflow from './TextOverflow.svelte';
+  import InlineTypography from './InlineTypography.svelte';
   import InspectorTypography from './InspectorTypography.svelte';
   import ImagePositionControls from './ImagePositionControls.svelte';
   import RestoreImageRatio from './RestoreImageRatio.svelte';
@@ -170,6 +172,9 @@
   {:else if mixedLocks}<p class="inspector-selection-note">Changes apply to {editable.length} editable {editable.length===1?'object':'objects'}. Locked objects stay unchanged.</p>{/if}
   <GroupMembership standalone/>
   <fieldset class="object-properties" disabled={allLocked}>
+    {#if single&&editor.editingId===e.id}
+      <InlineTypography id={e.id}/>
+    {:else}
     <section class="panel-section inspector-section" aria-label="Layout properties">
       <div class="section-heading"><h3><Ruler size={16} aria-hidden="true"/>Layout</h3></div>
       <div class="layout-fields">
@@ -192,6 +197,9 @@
       <InspectorSection title="Line" icon={Move}><LineControls value={e.line??DEFAULT_LINE} mixed={(Object.keys(DEFAULT_LINE) as (keyof LineStyle)[]).filter(key=>propertyItems.some(item=>(item.line??DEFAULT_LINE)[key]!== (e.line??DEFAULT_LINE)[key]))} onchange={patch=>editor.slide&&editor.commit(propertyItems.map(item=>({op:'update_element' as const,slideId:editor.slide!.id,elementId:item.id,patch:{line:{...DEFAULT_LINE,...item.line,...patch}}})))}/></InspectorSection>
     {/if}
     {#if sameType&&e.type==='text'}<div class="property-choice-row text-resizing"><span>Resizing{#if sizing===''}<small>Mixed</small>{/if}</span><PropertyChoice label="Text resizing" options={sizingOptions} value={sizing} icons disabled={allLocked} onchange={value=>patchText({textSizing:value as SlideElement['textSizing']})}/></div>{/if}
+    {#if single&&e.type==='text'}
+      <TextOverflow element={e} onexpand={()=>patchText({textSizing:'auto-height'})}/>
+    {/if}
       {#if !(single&&e.type==='text')}<div class="property-grid"><NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div>{/if}
       {#if !single}<p class="compact-hint">Width and height scale the editable selection together.</p><AlignmentControls dense/>{:else}<AlignmentControls dense quick/>{#if e.type==='text'}<details class="inspector-disclosure" bind:open={sections.transform} use:uiDisclosure={next=>sections.transform=next}><summary><span>Transform</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div></details>{/if}{/if}
       {#if canAddAutoLayout(editor.selected.length,editor.selectedContainer)&&!memberLayout&&!allLocked}<details class="inspector-disclosure" bind:open={sections.layout} use:uiDisclosure={next=>sections.layout=next}><summary><span>Auto layout</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><ObjectAutoLayout bind:disclosures={layoutPanels}/></div></details>{/if}
@@ -266,6 +274,7 @@
       {#if shapes}<AsyncFeature feature="shape-effects" props={{value:e.shadow,mixed:shadowMixed,mixedFields:shadowMixedFields,disabled:allLocked,onchange:changeShadow,onpatch:patch=>editor.slide&&editor.commit(shadowPatchOperations(editor.slide,editor.selected,patch),'shadow')}}/>{/if}
     </InspectorSection>{/if}
     {#if !sameType&&!capabilities.fill&&!capabilities.stroke&&styleEligible}<details class="panel-section inspector-section inspector-disclosure" bind:open={sections.colorStyles} use:uiDisclosure={next=>sections.colorStyles=next}><summary><span>Color styles</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><ObjectStyles mode="colors"/></div></details>{/if}
+    {/if}
     {/if}
   </fieldset>
 {/if}

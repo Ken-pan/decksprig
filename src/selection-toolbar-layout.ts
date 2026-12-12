@@ -1,4 +1,4 @@
-import { intersectRect, positionSelectionToolbar, unionRects, type ScreenRect } from './selection-toolbar-position';
+import { positionEditingToolbar, intersectRect, positionSelectionToolbar, unionRects, type ScreenRect } from './selection-toolbar-position';
 import './selection-toolbar.css';
 import {canvasOverlayBounds} from './canvas-overlay-layout';
 
@@ -82,8 +82,8 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
       if (text && selection?.rangeCount) {
         const range = selection.getRangeAt(0);
         if (text.contains(range.startContainer) && text.contains(range.endContainer)) {
-          if(range.collapsed){lastTextRect=null;anchor=unionRects([text.getBoundingClientRect(),...(anchor?[anchor]:[])]);}
-          else {const rects=Array.from(range.getClientRects()).filter(r=>r.height>0);lastTextRect=unionRects(rects)??lastTextRect;anchor=lastTextRect??anchor;}
+          const rects=Array.from(range.getClientRects()).filter(r=>r.height>0);
+          lastTextRect=unionRects(rects)??(range.collapsed?null:lastTextRect);
         }
       }
     }
@@ -99,6 +99,10 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
       ? intersectRect(anchor, boundary) && rect.height + 16 <= boundary.bottom - boundary.top
         ? {x: boundary.left + (boundary.right - boundary.left - rect.width) / 2, y: boundary.top + 8, placement: 'dock'}
         : null
+      : currentTextId || (elements.length===1 && elements[0].dataset.elementType==='text' && matchMedia('(pointer:fine)').matches)
+      ? positionEditingToolbar(anchor, currentTextId?lastTextRect:null, rect, boundary, () =>
+          Array.from(render.querySelectorAll<HTMLElement>('.slide-element[data-element-type="text"]'))
+            .filter(el=>el.dataset.elementId!==(currentTextId||elements[0]?.dataset.elementId)).map(el=>el.getBoundingClientRect()))
       : positionSelectionToolbar(anchor, rect, boundary, !rotationTargets.length&&matchMedia('(pointer:coarse)').matches&&!options.editingId&&!options.draft?40:10);
     if (!position) { hide(); return; }
     node.style.left = `${Math.round(position.x)}px`;

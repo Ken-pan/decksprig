@@ -533,7 +533,7 @@
   }
   let textFontRequest = 0;
   let loadingTextId = $state('');
-  let preparedText:{deck:string;revision:number;id:string}|undefined;
+  let preparedText:{deck:string;revision:number;id:string;point?:{left:number;top:number}}|undefined;
   $effect(()=>{const id=editing;if(!id||bodyEditor?.dom.isConnected&&bodyEditor.element().id===id||preparedText&&preparedText.deck===editor.deck?.id&&preparedText.revision===editor.deck?.revision&&preparedText.id===id)return;const target=sourceSlide.elements.find(e=>e.id===id);if(target)untrack(()=>{editor.editingId='';void edit(target);});});
   let readyTextFonts = $state(new Map<string,string>());
   $effect(() => {
@@ -546,7 +546,7 @@
   $effect(() => {
     if (loadingTextId && (editor.selected.length !== 1 || editor.selected[0] !== loadingTextId)) {textFontRequest++; loadingTextId = '';}
   });
-  async function edit(e: SlideElement) {
+  async function edit(e: SlideElement, point?:{left:number;top:number}) {
     if (!interactive || original || e.locked || !canEditText(e)) return;
     const document = editor.deck!, slideId = sourceSlide.id, request = ++textFontRequest;
     editor.choose(e.id,false,true); editor.additiveSelection=false;
@@ -557,7 +557,7 @@
       if (request !== textFontRequest || editor.deck?.id !== document.id || editor.deck.revision !== document.revision || sourceSlide.id !== slideId || editor.selected.length !== 1 || editor.selected[0] !== e.id || !interactive || original) return;
       const native=nativeTextSpans(e);if(native)readyTextFonts=new Map(readyTextFonts).set(e.id,native.fingerprint);
       mobileTextEditing=canEditText(e)&&matchMedia('(max-width:760px), (pointer:coarse)').matches;
-      preparedText={deck:document.id,revision:document.revision,id:e.id};editor.editingId=e.id;
+      preparedText={deck:document.id,revision:document.revision,id:e.id,point};editor.editingId=e.id;
     } catch(error) {
       if (request === textFontRequest && editor.deck?.id === document.id && editor.deck.revision === document.revision && editor.selected[0] === e.id) editor.notify((error as Error).message.startsWith('Text editing tools')?(error as Error).message:'The original font is unavailable. Import the font file or choose a font from the font library.', 'warning');
     } finally {
@@ -624,8 +624,9 @@
     if (!id || !host) return;
     void tick().then(() => {
       if (editing !== id) return;
-      const target = editableText();
-      if (target) { target.focus({preventScroll: true}); const range = document.createRange(); range.selectNodeContents(target); const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range); }
+      const point=preparedText?.id===id?preparedText.point:undefined;
+      if(preparedText)preparedText.point=undefined;
+      bodyEditor?.enter(mobileTextEditing?undefined:point);
     });
   });
   function canvasPoint(x:number,y:number):Point{const r=host.getBoundingClientRect();return {x:(x-r.left)/scale,y:(y-r.top)/scale};}
@@ -814,7 +815,7 @@
           onpointerenter={ev=>hoverCanvas(ev,e.id)} onpointermove={ev=>hoverCanvas(ev,e.id)} onpointerleave={()=>leaveCanvas(e.id)}
           onfocus={(ev) => { if (interactive && ev.target === ev.currentTarget && !editing && ev.currentTarget.matches(':focus-visible')) editor.hovered = ''; }} onblur={(ev) => { if (interactive && ev.target === ev.currentTarget && editor.hovered === e.id) editor.hovered = ''; }}
           onpointerdown={(event) => {const cell=e.type==='table'?(event.target as Element).closest<HTMLElement>('[data-table-row]'):null;tablePointerCell=cell?{id:e.id,row:Number(cell.dataset.tableRow),column:Number(cell.dataset.tableColumn)}:null;start(event,e);}}
-          ondblclick={(event) => { if(!interactive||original||e.designPattern)return;event.stopPropagation();if(editor.drillInto(e.id))return;if(canEditText(e))edit(e);else {editor.choose(e.id,false,true);if(!e.locked&&e.type==='table'){const cell=(event.target as Element).closest<HTMLElement>('[data-table-row]');const hit=tablePointerCell?.id===e.id?tablePointerCell:null;openCell(e.id,Number(cell?.dataset.tableRow??hit?.row??0),Number(cell?.dataset.tableColumn??hit?.column??0));}else if(!e.locked&&e.type==='chart')openChartPoint(e.id);else if(!e.locked&&e.type==='image'&&!e.sourceRegion&&!isDrawingElement(e))editor.croppingId=e.id;} }}>
+          ondblclick={(event) => { if(!interactive||original||e.designPattern)return;event.stopPropagation();if(editing===e.id||editor.drillInto(e.id))return;if(canEditText(e))edit(e,{left:event.clientX,top:event.clientY});else {editor.choose(e.id,false,true);if(!e.locked&&e.type==='table'){const cell=(event.target as Element).closest<HTMLElement>('[data-table-row]');const hit=tablePointerCell?.id===e.id?tablePointerCell:null;openCell(e.id,Number(cell?.dataset.tableRow??hit?.row??0),Number(cell?.dataset.tableColumn??hit?.column??0));}else if(!e.locked&&e.type==='chart')openChartPoint(e.id);else if(!e.locked&&e.type==='image'&&!e.sourceRegion&&!isDrawingElement(e))editor.croppingId=e.id;} }}>
           <div class="element-motion" use:lazyElementPlayback={{slide,elementId:e.id,animation:e.animation,enabled:playback,step,replay,reduced,paused,entering,restored,shared:sharedIds.includes(e.id)}}>
           <div class="element-visual" style:visibility={interactive&&editor.croppingId===e.id?'hidden':undefined} style:opacity={e.opacity} style:filter={shadowFilter(e)}>
           {#if e.type === 'prototype' && e.prototype}

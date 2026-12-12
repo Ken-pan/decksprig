@@ -26,3 +26,10 @@
   .canvas-touch-hint { display:inline; }
   .selection-context button:has(.selection-completion-label) { gap:4px; }
 }
+
+.selection-context[data-anchor=text] > span { display:none; }
+.selection-context[data-anchor=text] .selection-completion-actions {
+  border-inline-start:1px solid var(--border-subtle);
+  padding-inline-start:4px;
+}
+.selection-context[data-anchor=text] .selection-completion-actions button:first-child { font-weight:500; }

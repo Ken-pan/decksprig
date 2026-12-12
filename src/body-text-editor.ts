@@ -4,6 +4,7 @@ import {DOMSerializer} from 'prosemirror-model';
 import {history,undo,redo,closeHistory} from 'prosemirror-history';
 import {keymap} from 'prosemirror-keymap';
 import {baseKeymap,splitBlock,chainCommands,deleteSelection,joinBackward,selectNodeBackward,joinForward,selectNodeForward} from 'prosemirror-commands';
+import {wordAtPointer} from './core/text-word';
 import {bodyTextSchema,bodyDocument,bodyElement,bodySelection,selectBodyText,bodyFormat,bodyParagraphStyle,bodyTextContent,bodyDisplayContext,bodyCaretContext} from './core/body-text-model';
 import {bodyTextClipboard,externalBodyClipboard,pasteBodyText,type BodyTextClipboard} from './core/body-text-clipboard';
 import {prepareBodyTextClipboard} from './core/body-text-clipboard-reader';
@@ -15,7 +16,7 @@ import {textFlowStyle} from './core/typography';
 import type {SlideElement} from './core/model';
 import {bodyTextPatch,type BodyTextLayout} from './core/body-text-patch';
 import {contextActions,type ContextActions,type ContextMenuItem} from './context-menu';
-export type BodyTextEditor={element:()=>SlideElement;patch:(base:SlideElement,layout?:BodyTextLayout|null)=>Partial<SlideElement>|null;formatState:()=>TextFormatState;format:(patch:TextFormatPatch,range?:TextRange)=>Promise<void>;select:(range:TextRange)=>void;focus:()=>void;composing:()=>boolean;current:()=>boolean;refresh:()=>void;destroy:()=>void;dom:HTMLElement};
+export type BodyTextEditor={element:()=>SlideElement;patch:(base:SlideElement,layout?:BodyTextLayout|null)=>Partial<SlideElement>|null;formatState:()=>TextFormatState;format:(patch:TextFormatPatch,range?:TextRange)=>Promise<void>;select:(range:TextRange)=>void;enter:(point?:{left:number;top:number})=>void;focus:()=>void;composing:()=>boolean;current:()=>boolean;refresh:()=>void;destroy:()=>void;dom:HTMLElement};
 type Options={element:SlideElement;scale?:number;label?:string;placeholder?:string;autofocus?:boolean;stack?:typeof fontStack;prepareFont?:(element:SlideElement)=>Promise<void>;current:()=>boolean;onchange:(element:SlideElement)=>void;onselection:()=>void;onwarning:(message:string)=>void;onblur?:(event:FocusEvent)=>void};
 /** Browser editing/history stays local. The owning canvas alone commits the model. */
 export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyTextEditor{
@@ -115,6 +116,27 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
     },handleScrollToSelection:()=>{scheduleCaret();return true;},
   });
   view.dom.style.cssText=flowStyle();
+  function enter(point?:{left:number;top:number}){
+    if(disposed||!allowed())return;
+    const {doc}=view.state;
+    if(!point){
+      dispatch(selectBodyText(view.state,{start:0,end:bodyTextContent(doc).length}));
+    }else{
+      // Map through the mounted editor so zoom, hard breaks and inline marks all
+      // share the same character positions as the first subsequent keystroke.
+      const result=view.posAtCoords(point);
+      const pos=TextSelection.near(doc.resolve(result?.pos??1)).$head;
+      const line=pos.parent.textBetween(0,pos.parent.content.size,'','\n'),base=pos.start();
+      const range=wordAtPointer(line,pos.parentOffset,({start,end})=>{
+        const a=view.domAtPos(base+start,1),b=view.domAtPos(base+end,-1);
+        const span=document.createRange();
+        span.setStart(a.node,a.offset);span.setEnd(b.node,b.offset);
+        return Array.from(span.getClientRects()).some(rect=>point.left>=rect.left&&point.left<=rect.right&&point.top>=rect.top-2&&point.top<=rect.bottom+2);
+      });
+      dispatch(view.state.tr.setSelection(TextSelection.create(doc,base+range.start,base+range.end)));
+    }
+    view.focus();
+  }
   const context=contextActions(view.dom,menuContext);
-  return {element:()=>model(),patch:(base,layout)=>bodyTextPatch(base,model(),layout),formatState,format,select:range=>dispatch(selectBodyText(view.state,range)),focus:()=>view.focus(),composing:()=>view.composing,current:allowed,refresh:()=>view.setProps({editable:()=>allowed()}),destroy:()=>{disposed=true;pasteGeneration++;cancelAnimationFrame(caretFrame);context.destroy();view.destroy();},dom:view.dom};
+  return {enter,element:()=>model(),patch:(base,layout)=>bodyTextPatch(base,model(),layout),formatState,format,select:range=>dispatch(selectBodyText(view.state,range)),focus:()=>view.focus(),composing:()=>view.composing,current:allowed,refresh:()=>view.setProps({editable:()=>allowed()}),destroy:()=>{disposed=true;pasteGeneration++;cancelAnimationFrame(caretFrame);context.destroy();view.destroy();},dom:view.dom};
 }
