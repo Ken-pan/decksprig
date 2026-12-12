@@ -4,7 +4,8 @@
   import {slideLabel} from '../core/slide-label';
   import { editor } from '../core/editor.svelte';
   import {prepareThemeArtwork} from '../core/theme-artwork';
-  import {documentStylePreview} from '../core/document-style-preview';
+  import {documentStyleCandidate,documentStylePreview,styleQualifier,type StyleSource} from '../core/document-style-preview';
+  import {fontStack,sameFontFamily} from '../core/font-stack';
   import NumberField from './ui/NumberField.svelte';
   import ColorField from './ui/ColorField.svelte';
   import PropertyChoice from './ui/PropertyChoice.svelte';
@@ -15,7 +16,7 @@
   import { download } from '../core/download';
   import { loadLibraryFont } from '../core/font-loading';
   import { localFontChoices, fontDisplayName, fontWeights, nearestWeight, WEIGHT_LABELS } from '../core/fonts';
-  import { DOCUMENT_STYLE_PRESETS, readDeckStyleLibrary, saveDeckStyle, removeDeckStyle, isPresetSelected, mergeStylePreset, customizeStyleName, improveStyleContrast, type PresetScope, type SavedDeckStyle } from '../core/deck-style-library';
+  import { DOCUMENT_STYLE_PRESETS, readDeckStyleLibrary, saveDeckStyle, removeDeckStyle, isPresetSelected, customizeStyleName, improveStyleContrast, type PresetScope, type SavedDeckStyle } from '../core/deck-style-library';
   import { onMount,onDestroy,setContext,tick } from 'svelte';
   import {restoreFocus} from '../ui-focus';
   import { uiDisclosure } from '../ui-motion';
@@ -26,7 +27,8 @@
   let {onclose,initialRole,returnFocus}:{onclose:()=>void;initialRole?:typeof TEXT_ROLES[number];returnFocus?:()=>HTMLElement|undefined}=$props();
   const base=cloneDocumentData(editor.operationDocument());
   const validationErrorId=$props.id();
-  let draft=$state<DesignSystem>(cloneDocumentData(deckDesignSystem(base)));
+  const original=deckDesignSystem(base);
+  let draft=$state<DesignSystem>(cloneDocumentData(original));
   let adopt=$state(!base.designSystem||designSystemCoverage(base).objects===0);
   let previewIndex=$state(Math.max(0,base.slides.findIndex(s=>s.id===editor.activeId)));
   let presetScope=$state<PresetScope>('all');
@@ -40,9 +42,16 @@
   function resetFields(){editVersion++;fieldErrors={};}
   let previewPane:HTMLDivElement;
   async function showPreview(){if(compact){mobilePreview=!mobilePreview;await tick();if(!mobilePreview){restoreFocus(editOrigin);return;}}previewPane.scrollIntoView({block:'start'});previewPane.focus({preventScroll:true});}
-  function reset(){draft=cloneDocumentData(deckDesignSystem(base));adopt=!base.designSystem||designSystemCoverage(base).objects===0;presetScope='all';savedId='';libraryNotice='';libraryError='';fileError='';resetFields();}
+  function reset(){draft=cloneDocumentData(original);adopt=!base.designSystem||designSystemCoverage(base).objects===0;presetScope='all';savedId='';libraryNotice='';libraryError='';fileError='';resetFields();}
   const visiblePresets=$derived(DOCUMENT_STYLE_PRESETS.filter((system,index,all)=>all.findIndex(other=>isPresetSelected(other,system,presetScope))===index));
   let savedStyles=$state<SavedDeckStyle[]>([]),savedId=$state(''),libraryNotice=$state(''),libraryError=$state('');
+  const styleVersions=$derived([original,draft,...savedStyles.map(item=>item.system)]);
+  const draftSource=$derived.by<StyleSource>(()=>{
+    if(isPresetSelected(draft,original,'all'))return 'Document';
+    if(DOCUMENT_STYLE_PRESETS.some(p=>isPresetSelected(draft,p,'all')))return 'Preset';
+    return savedId?'Saved':'Custom';
+  });
+  const draftQualifier=$derived(styleQualifier(draft,[...DOCUMENT_STYLE_PRESETS,...styleVersions],draftSource,presetScope));
   let libraryAction=$state<'save'|'remove'>('save');
   onMount(()=>{editingRole=initialRole??'title';advancedOpen=Boolean(initialRole);savedStyles=readDeckStyleLibrary(localStorage);for(const family of new Set(DOCUMENT_STYLE_PRESETS.flatMap(s=>TEXT_ROLES.map(role=>s.typography[role].fontFamily))))void loadLibraryFont(family,base.fonts).catch(()=>{});});
   onMount(()=>{const media=matchMedia('(max-width:760px)'),resize=()=>compact=media.matches;resize();media.addEventListener('change',resize);return()=>media.removeEventListener('change',resize);});
@@ -98,7 +107,18 @@
     }
   });
   const contrasts=$derived([{label:'Text',value:contrastRatio(draft.colors.ink,draft.colors.background)},{label:'Secondary text',value:contrastRatio(draft.colors.muted,draft.colors.background)},{label:'Text on dark',value:contrastRatio(draft.colors.onDark,draft.colors.dark)}].filter(c=>c.value<4.5));
-  function preset(system:DesignSystem,id=''){draft=mergeStylePreset(draft,system,presetScope);savedId=id;libraryNotice='';fileError='';resetFields();}
+  function selectStyle(system:DesignSystem,id=''){
+    draft=system;
+    savedId=id;
+    libraryNotice='';
+    fileError='';
+    resetFields();
+  }
+  function selectSavedStyle(id:string){
+    const item=savedStyles.find(style=>style.id===id);
+    if(item)selectStyle(documentStyleCandidate(draft,item.system,presetScope).system,item.id);
+    else savedId='';
+  }
   function custom(){draft.name=customizeStyleName(draft.name);savedId='';}
   function changePattern(kind:DesignSystem['pattern']['kind']){
     draft.pattern.kind=kind;
@@ -106,7 +126,26 @@
     custom();
   }
   function setFont(roles:(typeof TEXT_ROLES[number])[],family:string){if(family==='__mixed__')return;for(const role of roles){draft.typography[role].fontFamily=family;draft.typography[role].fontWeight=nearestWeight(fontWeights(family,base.fonts,base.onlineFonts),draft.typography[role].fontWeight);}custom();}
-  const previewStatus=$derived(changed ? `Preview · Applies to all ${base.slides.length} ${base.slides.length===1?'slide':'slides'}` : 'Current style · No changes');
+  const multiple=base.slides.length>1;
+  const previewStatus=$derived(changed
+    ? multiple ? `Preview · Applies to all ${base.slides.length} slides` : 'Preview · Applies to this slide'
+    : 'Current style · No changes');
+  const currentSlide=$derived(base.slides[previewIndex]);
+  const canSample=$derived(!currentSlide.elements.length&&!currentSlide.source&&!base.provenance&&!base.nativeSource&&!base.googleSource);
+  let sampleMode=$state(true);
+  // A blank slide has no linked text to preview. Keep the specimen out of the slide tree.
+  const sampleSystem=$derived(preview.deck.designSystem??original);
+  // Match the usual 1440 × 810 type scale. Fit the whole specimen if custom sizes need more room.
+  let sampleWidth=$state(0),sampleHeight=$state(0),sheetWidth=$state(0),sheetHeight=$state(0);
+  const sampleScale=$derived(Math.min(sampleWidth/Math.max(1440,sheetWidth+230),sampleHeight/Math.max(810,sheetHeight+128)));
+  const sampleText={title:'Form and light',heading:'A study in contrast',body:'Shadows give each shape a sense of depth.',caption:'Plate 01  /  Material studies'};
+  $effect(()=>{
+    if(!canSample||!sampleMode)return;
+    for(const family of new Set(TEXT_ROLES.map(role=>sampleSystem.typography[role].fontFamily))){
+      void loadLibraryFont(family,base.fonts).catch(()=>{});
+    }
+  });
+  const firstThumbnail=$derived(Math.max(0,previewIndex-1));
   const scopeSummary=$derived(`${coverage.objects} linked ${coverage.objects===1?'object':'objects'} · ${coverage.slides} of ${base.slides.length} ${base.slides.length===1?'background':'backgrounds'}`);
   let preparingArtwork=$state(false),artworkError=$state(''),active=true;
   onDestroy(()=>active=false);
@@ -135,13 +174,36 @@
         <h3>Start with a style</h3>
         <PropertyChoice label="Preset changes" options={[{value:'all',label:'Style'},{value:'colors',label:'Colors'},{value:'fonts',label:'Fonts'}]} value={presetScope} onchange={value=>{presetScope=value as PresetScope;savedId='';}}/>
         {#if presetScope!=='all'}<p class="hint">{presetScope==='fonts'?'Sizes, spacing, colors, and patterns':'Fonts and patterns'} stay as they are.</p>{/if}
-        {#if savedStyles.length}<div class="saved-style-row"><label class="field-label">Saved styles<select aria-label="Saved style" bind:this={savedStylePicker} value={savedId} onchange={ev=>{savedId=ev.currentTarget.value;const item=savedStyles.find(s=>s.id===savedId);if(item)preset(item.system,item.id);}}><option value="">Choose a saved style</option>{#each savedStyles as item}<option value={item.id}>{item.system.name}</option>{/each}</select></label><button class="icon-btn" data-tone="danger" disabled={!savedId} aria-label="Remove saved style" title="Remove saved style from this browser" onclick={removeStyle}><Trash2 size={16}/></button></div>{/if}
+        {#if savedStyles.length}
+          <div class="saved-style-row">
+            <label class="field-label">Saved styles
+              <select aria-label="Saved style" bind:this={savedStylePicker} value={savedId} onchange={ev=>selectSavedStyle(ev.currentTarget.value)}>
+                <option value="">Choose a saved style</option>
+                {#each savedStyles as item}
+                  {@const qualifier=styleQualifier(item.system,[...DOCUMENT_STYLE_PRESETS,original,draft],'Saved',presetScope)}
+                  <option value={item.id}>{item.system.name}{qualifier?` · ${qualifier}`:''}</option>
+                {/each}
+              </select>
+            </label>
+            <button class="icon-btn" data-tone="danger" disabled={!savedId} aria-label="Remove saved style" title="Remove saved style from this browser" onclick={removeStyle}><Trash2 size={16}/></button>
+          </div>
+        {/if}
         {#if libraryAction==='remove'}{#if libraryNotice}<p class="hint" role="status">{libraryNotice}</p>{/if}{#if libraryError}<Notice tone="error" title="Style library could not update" message={libraryError}/>{/if}{/if}
         <div class="style-presets">
           {#each visiblePresets as system}
-            <button class="style-preset" aria-pressed={isPresetSelected(draft,system,presetScope)} onclick={()=>preset(system)}>
-              <span class="sr-only">Use </span><span class="preset-specimen" aria-hidden="true" style:background={presetScope==='fonts'?draft.colors.background:system.colors.background} style:color={presetScope==='fonts'?draft.colors.ink:system.colors.ink}><span style:font-family={system.typography.title.fontFamily}>Aa</span><i style:background={presetScope==='fonts'?draft.colors.accent:system.colors.accent}></i></span>
-              <span>{system.name}</span>{#if isPresetSelected(draft,system,presetScope)}<Check size={14} aria-hidden="true" />{/if}
+            {@const candidate=documentStyleCandidate(draft,system,presetScope)}
+            {@const sample=candidate.specimen}
+            {@const category=base.onlineFonts?.find(font=>sameFontFamily(font.family,sample.fontFamily))?.category}
+            {@const qualifier=styleQualifier(system,styleVersions,'Preset',presetScope)}
+            {@const selected=isPresetSelected(draft,system,presetScope)}
+            <button class="style-preset" aria-pressed={selected} onclick={()=>selectStyle(candidate.system)}>
+              <span class="sr-only">Use </span>
+              <span class="preset-specimen" aria-hidden="true" style:background={sample.background} style:color={sample.ink}>
+                <span style:font-family={fontStack(sample.fontFamily,category)} style:font-weight={sample.fontWeight}>Aa</span>
+                <i style:background={sample.accent}></i>
+              </span>
+              <span class="preset-name">{system.name}{#if qualifier}<span>{qualifier}</span>{/if}</span>
+              {#if selected}<Check size={14} aria-hidden="true" />{/if}
             </button>
           {/each}
         </div>
@@ -201,16 +263,70 @@
         {#if preview.error||stale}<div id={validationErrorId}><Notice tone={stale ? 'warning' : 'error'} title={stale ? 'Document changed' : 'Check document styles'} message={stale?'Close and reopen Document styles to use the current version.':preview.error}/></div>{/if}
       </section>
     </div>
-    <div class="style-preview" inert={compact&&!mobilePreview} role="region" aria-label="Style preview" tabindex="-1" bind:this={previewPane}>
-      <div class="preview-heading"><div><strong>{draft.name || 'Custom'}</strong><span role="status">{previewStatus}</span></div><Button variant="quiet" aria-label="Reset document style changes" disabled={!changed&&!invalidDraft} onclick={reset}><RotateCcw size={14}/>Reset</Button></div>
-      <div class="style-preview-canvas"><SlideCanvas deck={preview.deck} slide={preview.deck.slides[previewIndex]}/></div>
-      <div class="preview-navigation"><button class="icon-btn" aria-label="Previous style preview slide" disabled={previewIndex===0} onclick={()=>previewIndex--}><ArrowLeft size={16}/></button><span>{previewIndex+1} / {base.slides.length}</span><button class="icon-btn" aria-label="Next style preview slide" disabled={previewIndex===base.slides.length-1} onclick={()=>previewIndex++}><ArrowRight size={16}/></button></div>
-      <div class="preview-thumbnails">{#each preview.deck.slides.slice(Math.max(0,previewIndex-1),Math.max(0,previewIndex-1)+3) as slide}<button aria-pressed={slide.id===preview.deck.slides[previewIndex].id} onclick={()=>previewIndex=preview.deck.slides.indexOf(slide)}><span class="sr-only">Preview styles on </span><div aria-hidden="true"><SlideCanvas deck={preview.deck} {slide}/></div><span>{slideLabel(preview.deck.slides.findIndex(s=>s.id===slide.id))}</span></button>{/each}</div>
-      <p class="hint">Custom formatting stays unchanged.</p>
+    <div class="style-preview" inert={compact&&!mobilePreview} role="region" aria-label="Style preview" tabindex="-1" bind:this={previewPane} style:--slide-ratio={base.width/base.height}>
+      <div class="preview-heading">
+        <div>
+          <strong>{draft.name || 'Custom'}{#if draftQualifier}<span>{` · ${draftQualifier}`}</span>{/if}</strong>
+          <span role="status">{previewStatus}</span>
+        </div>
+        <Button variant="quiet" aria-label="Reset document style changes" disabled={!changed&&!invalidDraft} onclick={reset}><RotateCcw size={14}/>Reset</Button>
+      </div>
+      <div class="preview-stage">
+        <div class="style-preview-canvas">
+          <SlideCanvas deck={preview.deck} slide={preview.deck.slides[previewIndex]}/>
+          {#if canSample&&sampleMode}
+            <div class="style-sample" role="group" aria-label="Style sample" bind:clientWidth={sampleWidth} bind:clientHeight={sampleHeight}
+              style:background={preview.deck.slides[previewIndex].background===sampleSystem.colors.background?'transparent':sampleSystem.colors.background}>
+              <div class="sample-sheet" bind:offsetWidth={sheetWidth} bind:offsetHeight={sheetHeight} style:transform={`scale(${sampleScale})`}>
+                {#each TEXT_ROLES as role}
+                  {@const type=sampleSystem.typography[role]}
+                  {@const category=base.onlineFonts?.find(font=>sameFontFamily(font.family,type.fontFamily))?.category}
+                  <span class="sample-line" data-role={role}
+                    style:font-family={fontStack(type.fontFamily,category)} style:font-weight={type.fontWeight}
+                    style:font-size={`${type.fontSize}px`}
+                    style:letter-spacing={`${type.letterSpacing}px`} style:line-height={type.lineHeight}
+                    style:color={role==='caption'?sampleSystem.colors.muted:sampleSystem.colors.ink}>{sampleText[role]}</span>
+                {/each}
+                <div class="sample-palette">
+                  {#each COLOR_ROLES as role}
+                    {@const label=`${COLOR_LABELS[role]} · ${sampleSystem.colors[role]}`}
+                    <span role="img" aria-label={label} title={label} style:background={sampleSystem.colors[role]}></span>
+                  {/each}
+                </div>
+              </div>
+            </div>
+          {/if}
+        </div>
+      </div>
+      {#if canSample}
+        <div class="sample-options">
+          <PropertyChoice label="Blank slide preview" options={[{value:'sample',label:'Style sample'},{value:'slide',label:'Actual slide'}]} value={sampleMode?'sample':'slide'} onchange={value=>sampleMode=value==='sample'}/>
+          <p class="hint">Sample text and swatches won’t be added to your slide.</p>
+        </div>
+      {/if}
+      {#if multiple}
+        <div class="preview-navigation">
+          <div class="preview-pages">
+            <button class="icon-btn" aria-label="Previous style preview slide" disabled={previewIndex===0} onclick={()=>previewIndex--}><ArrowLeft size={16}/></button>
+            <span role="status">{previewIndex+1} / {base.slides.length}</span>
+            <button class="icon-btn" aria-label="Next style preview slide" disabled={previewIndex===base.slides.length-1} onclick={()=>previewIndex++}><ArrowRight size={16}/></button>
+          </div>
+          <div class="preview-thumbnails">
+            {#each preview.deck.slides.slice(firstThumbnail,firstThumbnail+3) as slide,offset (slide.id)}
+              {@const index=firstThumbnail+offset}
+              <button aria-pressed={index===previewIndex} onclick={()=>previewIndex=index}>
+                <div aria-hidden="true"><SlideCanvas deck={preview.deck} {slide}/></div>
+                <span class="sr-only">Preview styles on {slideLabel(index)}</span>
+                <span class="preview-number" aria-hidden="true">{index+1}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
   </div>
   {#snippet footer()}<DialogFooter>
-    {#snippet info()}<div class="style-footer-info"><p role={artworkError?'alert':'status'}>{artworkError?artworkError:preparingArtwork?'Preparing illustration colors…':preview.error||invalidDraft?'Check style values':stale?'Document changed':'All slides · One undo step'}</p><span class="mobile-preview-action"><Button variant="quiet" onclick={showPreview}>{mobilePreview?'Edit styles':'Preview'}</Button></span></div>{/snippet}
+    {#snippet info()}<div class="style-footer-info"><p role={artworkError?'alert':'status'}>{artworkError?artworkError:preparingArtwork?'Preparing illustration colors…':preview.error||invalidDraft?'Check style values':stale?'Document changed':multiple?'All slides · One undo step':'One undo step'}</p><span class="mobile-preview-action"><Button variant="quiet" onclick={showPreview}>{mobilePreview?'Edit styles':'Preview'}</Button></span></div>{/snippet}
     {#snippet actions()}<Button variant="secondary" onclick={onclose}>Cancel</Button><Button variant="primary" disabled={!changed||stale||Boolean(preview.error)||invalidDraft} busy={preparingArtwork} onclick={apply}>Apply styles</Button>{/snippet}
   </DialogFooter>{/snippet}
 </Dialog>
@@ -220,17 +336,54 @@
   .style-section{display:flex;flex-direction:column;gap:12px;padding:16px 0;border-bottom:1px solid var(--border-subtle)}
   .style-controls input,.style-controls select{scroll-margin-block:32px}.style-controls input[aria-invalid='true']{border-color:var(--danger)}.style-section:last-child{border:0}.style-section h3{font-size:var(--ui-label);font-weight:var(--ui-weight-semibold)}
   .style-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}.style-preset{display:grid;grid-template-columns:1fr auto;gap:8px;text-align:left;padding:8px;border:1px solid var(--border-default);border-radius:var(--r-control);font-size:var(--ui-label);min-width:0}.style-preset[aria-pressed='true']{background:var(--state-selected);border-color:var(--accent)}
+  .preset-name, .preview-heading>div {min-width:0;overflow-wrap:anywhere}
+  .preset-name>span {display:block;color:var(--text-secondary);font-weight:var(--ui-weight-normal)}
+  .preview-heading strong span {font-weight:var(--ui-weight-normal)}
   .preset-specimen{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:8px 12px;border-radius:var(--r-sm)}.preset-specimen>span{font-size:32px;line-height:1.2}.preset-specimen i{width:16px;height:16px;border-radius:50%}
   .paired-fonts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.paired-fonts label,.paired-fonts select{min-width:0;width:100%}.color-role-fields,.save-style-group{display:flex;flex-direction:column;gap:12px}.color-role-fields{padding-top:12px}.save-style-group{border-top:1px solid var(--border-subtle);padding-top:16px}.pattern-strength>span{display:flex;justify-content:space-between}.pattern-strength output{font-variant-numeric:tabular-nums}.style-footer-info{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.style-footer-info>p{flex:1 1 9rem;min-width:0}.style-footer-info .mobile-preview-action{flex:none}.mobile-preview-action :global(button){min-inline-size:max-content;white-space:nowrap}.mobile-preview-action{display:none}
   .basic-colors{display:flex;flex-direction:column;gap:12px}.style-color-row{display:flex;flex-direction:column;gap:4px;min-width:0}.style-color-row>span{font-size:var(--ui-label);color:var(--text-secondary)}
   .style-section :global(.property-choice){width:100%}.style-section :global(.property-choice button){flex:1;min-width:0}.pattern-strength{gap:4px}.pattern-strength input{width:100%;padding:0}
   details.advanced{display:block}summary{font-size:var(--ui-label);font-weight:var(--ui-weight-semibold);padding-block:4px;cursor:pointer}.advanced-content{display:flex;flex-direction:column;gap:12px;padding-top:16px}.advanced-content h3{margin-top:8px}.type-style{border:0;padding:8px 0;min-width:0;display:flex;flex-direction:column;gap:8px}.type-style legend{font-size:var(--ui-label);font-weight:var(--ui-weight-semibold)}.type-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.type-grid select{width:100%;min-width:0}
-  .scope-toggle{display:flex;gap:8px;align-items:center;font-size:var(--ui-label)}.scope-toggle input{width:16px;height:16px;padding:0}.scope-section p,.style-preview>.hint{line-height:var(--ui-line-reading)}
+  .scope-toggle{display:flex;gap:8px;align-items:center;font-size:var(--ui-label)}.scope-toggle input{width:16px;height:16px;padding:0}.scope-section p,.sample-options .hint{line-height:var(--ui-line-reading)}
   .style-file-actions{display:flex;flex-wrap:wrap;gap:8px}.style-file-input{display:none}
   .saved-style-row{display:flex;align-items:end;gap:8px}.saved-style-row label{flex:1;min-width:0}.saved-style-row select{width:100%;min-width:0}.saved-style-row>.icon-btn{flex:none}.scope-result{font-size:var(--ui-label);line-height:var(--ui-line-reading);color:var(--text-primary)}.contrast-note :global(button){margin-top:8px;width:100%;justify-content:center}
-  .style-preview{min-width:0;overflow:auto;display:flex;flex-direction:column;gap:16px;padding:20px var(--dialog-gutter);background:var(--surface-sunken);scrollbar-gutter:stable;}.preview-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}.preview-heading>div{display:flex;flex-direction:column;gap:4px}.preview-heading strong{font-size:var(--ui-body)}.preview-heading span{font-size:var(--ui-label);color:var(--text-secondary)}.style-preview-canvas{border:1px solid var(--border-default);flex:none}.preview-navigation{display:flex;align-items:center;gap:8px}.preview-navigation>span{flex:1;text-align:center;font-size:var(--ui-label);color:var(--text-secondary);overflow-wrap:anywhere}.preview-thumbnails{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.preview-thumbnails>button{display:flex;flex-direction:column;gap:8px;text-align:left;min-width:0;padding:4px;border:1px solid transparent;border-radius:var(--r-sm)}.preview-thumbnails>button[aria-pressed='true']{--text-secondary:var(--text-primary);background:var(--state-selected);border-color:var(--accent)}.preview-thumbnails span{font-size:var(--ui-meta);color:var(--text-secondary);overflow-wrap:anywhere}.contrast-note{padding:12px;background:var(--surface-top);border:1px solid var(--border-default);border-radius:var(--r-control);font-size:var(--ui-label);line-height:var(--ui-line-reading)}
+  .style-preview{
+    display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;overflow:auto;
+    padding:16px var(--dialog-gutter);background:var(--surface-sunken);
+  }
   .style-preview:focus-visible{outline:2px solid var(--accent-line);outline-offset:-2px}
-  .preview-thumbnails>button>div{width:100%;min-width:0;pointer-events:none}
-  @media(max-width:760px){.mobile-preview-action{display:block}.mobile-preview-action :global(button){min-height:44px}.deck-style-workspace{display:flex;flex-direction:column;overflow:auto;scrollbar-gutter:stable;}.deck-style-workspace:not(.mobile-preview) .style-preview{display:none}.deck-style-workspace.mobile-preview .style-controls{display:none}.style-controls{overflow:visible;border:0}.style-preview{overflow:visible;gap:12px;padding:16px var(--dialog-gutter)}.preview-thumbnails{display:none}.style-preview>.hint{display:none}.style-section{padding:16px 0}.style-controls select,.style-controls input:not([type='checkbox']):not([type='range']),summary{min-height:44px}.scope-toggle{min-height:44px}.style-presets{grid-template-columns:1fr 1fr}}
+  .preview-heading,.preview-navigation,.sample-options{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex:none}
+  .preview-heading>div{display:flex;flex-direction:column;gap:4px}
+  .preview-heading strong{font-size:var(--ui-body)}
+  .preview-heading span,.preview-pages>span{font-size:var(--ui-label);color:var(--text-secondary)}
+  /* The page uses only the space left after the heading, navigation and any dialog feedback. */
+  .preview-stage{display:grid;place-items:center;grid-template:100% / 100%;flex:1 0 0;min-height:80px;container-type:size}
+  .style-preview-canvas{
+    position:relative;width:min(100%,calc(100cqh * var(--slide-ratio)));aspect-ratio:var(--slide-ratio);
+    overflow:hidden;outline:1px solid var(--border-default);border-radius:var(--r-control);
+  }
+  .style-preview-canvas :global(.canvas-wrap),.preview-thumbnails :global(.canvas-wrap){width:100%}
+  .sample-options,.preview-navigation{flex-wrap:wrap}
+  .sample-options p{flex:1 1 14rem;min-width:0;text-align:end}
+  .style-sample{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    overflow:clip;user-select:none;
+  }
+  .sample-sheet{display:flex;flex-direction:column;gap:24px;flex:none;width:max-content;min-width:1210px}
+  .sample-line{white-space:nowrap}
+  .sample-palette{display:flex;margin-top:48px;height:84px}
+  .sample-palette span{flex:1;box-shadow:inset 0 0 0 2px var(--border-subtle)}
+  .preview-pages,.preview-thumbnails{display:flex;align-items:center;gap:8px}
+  .preview-pages>span{min-width:56px;text-align:center;font-variant-numeric:tabular-nums}
+  .preview-thumbnails button{position:relative;display:grid;place-items:center;padding:4px;min-width:36px;min-height:36px;border-radius:var(--r-control)}
+  .preview-thumbnails button>div{width:min(88px,calc(52px * var(--slide-ratio)));pointer-events:none;border-radius:var(--r-sm);overflow:hidden}
+  .preview-thumbnails button[aria-pressed='true']{outline:2px solid var(--accent-line);outline-offset:-2px}
+  .preview-thumbnails button:focus-visible{outline:3px solid var(--accent-line);outline-offset:-3px}
+  .preview-thumbnails .preview-number{
+    position:absolute;bottom:8px;left:8px;padding:0 4px;border-radius:var(--radius-sm);
+    background:rgb(0 0 0 / 66%);color:#fff;font-size:var(--ui-meta);font-variant-numeric:tabular-nums;
+  }
+  .contrast-note{padding:12px;background:var(--surface-top);border:1px solid var(--border-default);border-radius:var(--r-control);font-size:var(--ui-label);line-height:var(--ui-line-reading)}
+  @media(max-width:760px){.mobile-preview-action{display:block}.mobile-preview-action :global(button){min-height:44px}.deck-style-workspace{display:flex;flex-direction:column;overflow:auto;scrollbar-gutter:stable;}.deck-style-workspace:not(.mobile-preview) .style-preview{display:none}.deck-style-workspace.mobile-preview .style-controls{display:none}.style-controls{overflow:visible;border:0}.style-preview{overflow:visible;gap:12px;padding:16px var(--dialog-gutter)}.preview-thumbnails{display:none}.style-section{padding:16px 0}.style-controls select,.style-controls input:not([type='checkbox']):not([type='range']),summary{min-height:44px}.scope-toggle{min-height:44px}.style-presets{grid-template-columns:1fr 1fr}}
   @container(max-width:15rem){.paired-fonts,.type-grid,.style-presets{grid-template-columns:minmax(0,1fr)}}
 </style>

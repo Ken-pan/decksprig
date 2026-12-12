@@ -222,12 +222,14 @@
     <div class="template-collections" role="group" aria-label="Templates" aria-describedby={gridHelp}>
       {#each previews as preview (preview.collection.id)}
         {@const collection=preview.collection}
-        <button id={`template-${collection.id}`} class="template-collection" aria-label={`Preview ${collection.name} template`}
+        <button id={`template-${collection.id}`} class="template-collection"
           aria-describedby={`template-summary-${collection.id}`} disabled={creating}
           tabindex={(focusedChoice||previews[0].collection.id)===collection.id?0:-1}
           onfocus={()=>focusedChoice=collection.id} onkeydown={navigateGrid} onclick={()=>choose(collection.id)}>
+          <span class="sr-only">Preview template</span>
           <div class="template-cover" aria-hidden="true"><SlideThumbnail deck={preview.deck} slide={preview.deck.slides[0]}/></div>
-          <div class="template-collection-heading"><strong>{collection.name}</strong><span id={`template-summary-${collection.id}`}>{collection.category}<span class="sr-only">. {collection.caption}</span></span></div>
+          <div class="template-collection-heading"><strong>{collection.name}</strong><span>{collection.category}</span></div>
+          <span hidden id={`template-summary-${collection.id}`}>{collection.caption}</span>
         </button>
       {/each}
     </div>

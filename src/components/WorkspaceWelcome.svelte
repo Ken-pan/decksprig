@@ -87,7 +87,8 @@
   </div>
   <div class="welcome-templates" role="group" aria-labelledby="featured-templates">
     {#each starters as starter, index}
-      <button class="welcome-template" disabled={!!pending} aria-label={`Preview ${starter.name} template`} onclick={() => ontemplates(starter.id)}>
+      <button class="welcome-template" disabled={!!pending} onclick={() => ontemplates(starter.id)}>
+        <span class="sr-only">Preview template</span>
         <div class="welcome-cover" aria-hidden="true">
           {#if !live}<img src={starter.cover} alt="" onerror={() => { live = true; }} />
           {:else if SlideCanvas && previews[index]}<SlideCanvas deck={previews[index]} slide={previews[index].slides[0]} />

@@ -5,7 +5,7 @@
   import {slideLabel} from './core/slide-label';
   import {flip} from 'svelte/animate';
   import {uiCurrentSlide,uiPresence,reducedUI} from './ui-motion';
-  import {Eye,EyeOff,Check,Plus,Copy,MoveUp,MoveDown,Trash2,Ellipsis,SquareDashedMousePointer,GripVertical} from '@lucide/svelte';
+  import {Grid2X2,Eye,EyeOff,Check,Plus,Copy,MoveUp,MoveDown,Trash2,Ellipsis,SquareDashedMousePointer,GripVertical} from '@lucide/svelte';
   import Button from './components/ui/Button.svelte';
   import ActionMenu from './components/ui/ActionMenu.svelte';
   import SlideThumbnail from './components/SlideThumbnail.svelte';
@@ -15,11 +15,11 @@
   import {slideRailWindow} from './slide-rail-window';
   import {tick} from 'svelte';
   let touchDrop=$state(''),touchAfter=$state(false),touchMoving=$state(false);
-  let {proposalDeck,previewDocument=null,previewActiveId='',onPreviewSelect,viewportWidth,leftWidth,draggedSlide,draggedSlides,dropSlide,dropAfter,onDragStart,slideDragOver,onDragLeave,slideDrop,onDragEnd,toggleSlideHidden,setSelectedSlidesHidden,onAdd,duplicateSlide,slideOrder}: {
+  let {proposalDeck,previewDocument=null,previewActiveId='',onPreviewSelect,viewportWidth,leftWidth,draggedSlide,draggedSlides,dropSlide,dropAfter,onDragStart,slideDragOver,onDragLeave,slideDrop,onDragEnd,toggleSlideHidden,setSelectedSlidesHidden,onSort,onAdd,duplicateSlide,slideOrder}: {
     proposalDeck:boolean;viewportWidth:number;leftWidth:number;draggedSlide:string;draggedSlides:string[];dropSlide:string;dropAfter:boolean;
     previewDocument?:Deck|null;previewActiveId?:string;onPreviewSelect?:(id:string)=>void;
     onDragStart:(event:DragEvent,id:string)=>void;slideDragOver:(event:DragEvent,id:string)=>void;onDragLeave:(event:DragEvent)=>void;slideDrop:(event:DragEvent,id:string)=>void;onDragEnd:()=>void;
-    toggleSlideHidden:()=>void;setSelectedSlidesHidden:(hidden:boolean)=>void;onAdd:()=>void;duplicateSlide:()=>void;slideOrder:(step:number)=>void;
+    toggleSlideHidden:()=>void;setSelectedSlidesHidden:(hidden:boolean)=>void;onSort:()=>void;onAdd:()=>void;duplicateSlide:()=>void;slideOrder:(step:number)=>void;
   }=$props();
   let shownDrop=$derived(touchMoving?touchDrop:dropSlide),shownAfter=$derived(touchMoving?touchAfter:dropAfter);
 
@@ -96,7 +96,10 @@
     else editor.selectSlide(id);
     void focusSlide(id);
   }
-  function slideActions(){return slideSelecting?selectedSlideActions(setSelectedSlidesHidden):[
+  function slideActions(){
+    const organize = {label:'Slide sorter',icon:Grid2X2,onselect:onSort};
+    return slideSelecting ? [organize, ...selectedSlideActions(setSelectedSlidesHidden)] : [
+    organize,
     {label:editor.slide?.hidden?'Unhide slide':'Hide slide',icon:editor.slide?.hidden?Eye:EyeOff,shortcut:'⇧⌘H',onselect:()=>toggleSlideHidden()},
     {label:'Select slides',icon:SquareDashedMousePointer,onselect:beginSlideSelection},
     {label:'Select all slides',shortcut:'⌘A',onselect:()=>editor.selectAllSlides()},
@@ -123,7 +126,13 @@
   }
 </script>
         <div class="rail-head">
-          <span>Slides</span>
+          {#if proposalDeck}
+            <span>Slides</span>
+          {:else}
+            <Button size="sm" class="sorter-trigger" aria-label="Slides · Open slide sorter" title="Slide sorter" onclick={onSort}>
+              <Grid2X2 size={16} /><span>Slides</span>
+            </Button>
+          {/if}
           <label class="slide-position">
             <input type="text" inputmode="numeric" autocomplete="off" aria-label="Go to slide"
               aria-describedby="slide-number-help" aria-invalid={jumpError} spellcheck="false"
@@ -143,10 +152,21 @@
           bind:this={list} class:windowed={windowReady} style:--rail-item-size={windowReady?`${size}px`:undefined} style:--rail-item-count={windowReady?shownIds.length:undefined}
           use:uiCurrentSlide={`${shownActiveId}:${windowReady}:${horizontal}`} use:slideRailWindow={{enabled:windowed,horizontal,count:shownIds.length,active:shownActiveId,update:updateWindow}}>
           {#each mountedIndices as i (shownIds[i])}{@const id=shownIds[i]}{@const slide=shownDeck!.slides[i]}<button class="slide-thumb" role="option" aria-selected={selectedSlideIds.has(slide.id)} aria-setsize={windowed?shownIds.length:undefined} aria-posinset={windowed?i+1:undefined}
-          style:grid-row={windowReady&&!horizontal?i+1:undefined} style:grid-column={windowReady&&horizontal?i+1:undefined} onfocus={()=>focusedId=id} class:slide-selected={slideSelecting&&selectedSlideIds.has(slide.id)} data-slide-id={slide.id} draggable={!proposalDeck} class:dragging={draggedSlides.includes(slide.id)||touchMoving&&selectedSlideIds.has(slide.id)} class:drop-before={shownDrop===slide.id&&!shownAfter} class:drop-after={shownDrop===slide.id&&shownAfter} ondragstart={event=>onDragStart(event,slide.id)} ondragover={event=>slideDragOver(event,slide.id)} ondragleave={onDragLeave} ondrop={event=>slideDrop(event,slide.id)} ondragend={onDragEnd} animate:flip={{duration: reducedUI() ? 0 : 220}} in:uiPresence={{y: 4}} class:current={slide.id === shownActiveId} class:hidden-slide={slide.hidden} onpointerdown={event=>{if(event.button===2)event.preventDefault();}} onclick={event => proposalDeck?onPreviewSelect?.(slide.id):editor.selectSlide(slide.id,{toggle:event.metaKey||event.ctrlKey,range:event.shiftKey,additive:event.metaKey||event.ctrlKey})} onkeydown={slideKey} tabindex={slide.id === shownActiveId ? 0 : -1} aria-describedby="slide-rail-help" aria-label={`${slideLabel(i)}${slide.hidden?' · Hidden from presentation':''}`} aria-current={slide.id === shownActiveId ? 'page' : undefined}><span class="sr-only">Slide </span><span class="thumb-number">{String(i + 1).padStart(2, '0')}</span><div class="thumb-image" aria-hidden="true"><SlideThumbnail deck={shownDeck!} {slide} active={slide.id === shownActiveId} original={editor.sourceMode&&!proposalDeck} /></div>{#if slideSelecting}<span class="thumb-selection-mark" aria-hidden="true">{#if selectedSlideIds.has(slide.id)}<Check size={12}/>{/if}</span>{/if}{#if slide.hidden}<span class="thumb-hidden-mark" aria-hidden="true"><EyeOff size={14}/></span>{/if}</button>{/each}</div>
+          style:grid-row={windowReady&&!horizontal?i+1:undefined} style:grid-column={windowReady&&horizontal?i+1:undefined} onfocus={()=>focusedId=id} class:slide-selected={slideSelecting&&selectedSlideIds.has(slide.id)} data-slide-id={slide.id} draggable={!proposalDeck} class:dragging={draggedSlides.includes(slide.id)||touchMoving&&selectedSlideIds.has(slide.id)} class:drop-before={shownDrop===slide.id&&!shownAfter} class:drop-after={shownDrop===slide.id&&shownAfter} ondragstart={event=>onDragStart(event,slide.id)} ondragover={event=>slideDragOver(event,slide.id)} ondragleave={onDragLeave} ondrop={event=>slideDrop(event,slide.id)} ondragend={onDragEnd} animate:flip={{duration: reducedUI() ? 0 : 220}} in:uiPresence={{y: 4}} class:current={slide.id === shownActiveId} class:hidden-slide={slide.hidden} onpointerdown={event=>{if(event.button===2)event.preventDefault();}} onclick={event => proposalDeck?onPreviewSelect?.(slide.id):editor.selectSlide(slide.id,{toggle:event.metaKey||event.ctrlKey,range:event.shiftKey,additive:event.metaKey||event.ctrlKey})} onkeydown={slideKey} tabindex={slide.id === shownActiveId ? 0 : -1} aria-describedby="slide-rail-help" aria-current={slide.id === shownActiveId ? 'page' : undefined}><span class="sr-only">{slideLabel(i)}{slide.hidden?' · Hidden from presentation':''}</span><span aria-hidden="true" class="thumb-number">{i+1}</span><div class="thumb-image" aria-hidden="true"><SlideThumbnail deck={shownDeck!} {slide} active={slide.id === shownActiveId} original={editor.sourceMode&&!proposalDeck} /></div>{#if slideSelecting}<span class="thumb-selection-mark" aria-hidden="true">{#if selectedSlideIds.has(slide.id)}<Check size={12}/>{/if}</span>{/if}{#if slide.hidden}<span class="thumb-hidden-mark" aria-hidden="true"><EyeOff size={14}/></span>{/if}</button>{/each}</div>
         <div class="rail-foot rail-actions" role="group" aria-label="Slide actions"><button class="text-btn full" disabled={!editor.deck||Boolean(proposalDeck)} aria-label="Add slide" title="Add slide" onclick={onAdd}><Plus /><span>{leftWidth<160?'Add':'Add slide'}</span></button><ActionMenu label={slideSelecting?'Selected slide actions':'Current slide actions'} iconOnly disabled={!editor.slide||Boolean(proposalDeck)} items={slideActions()}><Ellipsis size={16} /></ActionMenu></div>
 
 <style>
+  .rail-head :global(.sorter-trigger) {
+    padding-inline: var(--space-2);
+    margin-inline-start: -8px;
+    gap: var(--space-2);
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  .rail-head { container-type: inline-size; }
+  @container (max-width: 9.5rem) {
+    .rail-head :global(.sorter-trigger span) { display: none; }
+  }
   .slide-position {
     display: flex;
     align-items: center;

@@ -1,6 +1,9 @@
 <script lang="ts">
   import { ChevronDown, FileText, Presentation, Globe, EyeOff } from '@lucide/svelte';
   import { Button, SegmentedControl } from './ui';
+  import Notice from './ui/Notice.svelte';
+  import { editor } from '../core/editor.svelte';
+  import { htmlDownloadNotice } from './export-html-scope';
   import {uiDisclosure} from '../ui-motion';
   let {exportView, hiddenCount = 0, slideCount, referenceComplete, hasGoogleSource, hasKeynote, hasNativeSource, busy, exportKind, onView, onExport, onAttachSource}: {
     exportView: 'editable' | 'reference'; hiddenCount?: number; slideCount?: number; referenceComplete: boolean; hasGoogleSource: boolean; hasKeynote: boolean; hasNativeSource: boolean;
@@ -10,6 +13,14 @@
   const reference = $derived(exportView === 'reference');
   const visibleCount = $derived(slideCount === undefined ? undefined : Math.max(0, slideCount - hiddenCount));
   const visibilityId = $props.id();
+  const htmlNoticeId = `${visibilityId}-html`;
+  const htmlNotice = $derived(htmlDownloadNotice(editor.deck));
+  function describedBy(format: string) {
+    const ids: string[] = [];
+    if (hiddenCount && ['pdf','html','json','pptx','potx'].includes(format)) ids.push(visibilityId);
+    if (format === 'html' && htmlNotice) ids.push(htmlNoticeId);
+    return ids.join(' ') || undefined;
+  }
   const formats: Format[] = $derived([
     {id: 'json', title: 'Deck file', detail: 'Complete Decksprig document', suffix: '.deck.json'},
     ...(!reference?[{id:'figma',title:'Figma Slides',detail:'Import with the Figma plugin',suffix:'.figma.deck.json'}]:[]),
@@ -78,6 +89,11 @@
 {#snippet formatGroup(title: string, ids: string[])}
   <section class="export-group" aria-label={title}>
     <h3>{title}</h3>
+    {#if ids.includes('html') && htmlNotice}
+      <div class="export-html-scope" id={htmlNoticeId}>
+        <Notice tone="warning" live={false} title="Before sharing the web page" message={htmlNotice} />
+      </div>
+    {/if}
     <div class="export-formats">
       {#each ids as id (id)}
         {@const format = formats.find(item => item.id === id)}
@@ -88,7 +104,7 @@
 {/snippet}
 
 {#snippet formatButton(format: Format)}
-  <Button class="export-format" busy={exportKind === format.id} aria-describedby={hiddenCount && ['pdf','html','json','pptx','potx'].includes(format.id) ? visibilityId : undefined} disabled={Boolean(busy) && exportKind !== format.id || (reference && ['broadser', 'markdown'].includes(format.id)) || visibleCount===0 && ['pdf','html'].includes(format.id)} onclick={() => onExport(format.id)}>
+  <Button class="export-format" busy={exportKind === format.id} aria-describedby={describedBy(format.id)} disabled={Boolean(busy) && exportKind !== format.id || (reference && ['broadser', 'markdown'].includes(format.id)) || visibleCount===0 && ['pdf','html'].includes(format.id)} onclick={() => onExport(format.id)}>
     <span class="export-logo" aria-hidden="true">
       {#if format.logo}<img src="/export-icons/{format.logo}" alt="" width="24" height="24" />
       {:else if format.id === 'json' || format.id === 'json-legacy'}<span class="brand-mark"></span>
@@ -107,6 +123,9 @@
   .export-version-note, .export-availability, .export-guidance { color: var(--text-secondary); font-size: var(--ui-meta); line-height: var(--ui-line-reading); }
   .export-version-note { margin: 8px 0 0; }
   .export-group { min-width: 0; }
+  .export-html-scope { margin-block: var(--space-2) var(--space-1); }
+  /* Keep the disclosure in view when a keyboard user enters the format row. */
+  .export-html-scope + .export-formats :global(.export-format) { scroll-margin-block-start: min(8rem, 40dvh); }
   .export-group h3, .export-source h3 { margin: 0 0 4px; font-size: var(--ui-label); font-weight: var(--ui-weight-semibold); }
   .export-source { margin: 12px 8px 0; }
   .export-source p { margin: 0 0 8px; color: var(--text-secondary); font-size: var(--ui-meta); line-height: var(--ui-line-reading); }

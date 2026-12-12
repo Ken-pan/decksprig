@@ -24,7 +24,7 @@
   import {clipboardScope,copySelection,pasteEvent,pasteFromClipboard} from './editor-clipboard';
   import { holdPointerCursor } from './pointer-cursor';
   import { onMount, tick, setContext, untrack } from 'svelte';
-  import {loadDocumentLibraryActions} from './features';
+  import {loadDocumentLibraryActions, loadFeature} from './features';
   import { installVisualViewport } from './ui-viewport';
   import AsyncFeature from './components/LazyFeature.svelte';
   import SlideVisibilityNotice from './components/SlideVisibilityNotice.svelte';
@@ -85,7 +85,7 @@
   }
   import type { AISettings } from '../server/ai';
 
-  type Modal = 'ai-create' | '' | 'library' | 'templates' | 'layout' | 'auto-layout' | 'import' | 'export' | 'google-export' | 'publish' | 'fidelity' | 'help' | 'settings' | 'resources' | 'search' | 'fonts' | 'prototype' | 'rename' | 'history' | 'deck-styles' | 'page-elements' | 'chart' | 'notifications' | 'illustration-colors' | 'blocks';
+  type Modal = 'sorter' | 'ai-create' | '' | 'library' | 'templates' | 'layout' | 'auto-layout' | 'import' | 'export' | 'google-export' | 'publish' | 'fidelity' | 'help' | 'settings' | 'resources' | 'search' | 'fonts' | 'prototype' | 'rename' | 'history' | 'deck-styles' | 'page-elements' | 'chart' | 'notifications' | 'illustration-colors' | 'blocks';
   let documentStyleRole=$state<TextRole|undefined>();
   let blockInitialId = $state<BlockId|undefined>();
   let insertBlock = $state<DeckBlock|null>(null);
@@ -852,7 +852,24 @@
     try { download(await (await import('./core/document-json')).documentJsonBlob(draft, {space:2}), `${deckFilename(draft)}-recovery-draft.deck.json`); }
     catch (e: any) { error = e.message; }
   }
+  function openSorter() {
+    if (!editor.deck || proposalDeck) return;
+    if (editor.editingId || insertingText) finishInlineText();
+    cancelInsertion();
+    modal = 'sorter';
+  }
+  async function openLayers() {
+    const origin = document.activeElement;
+    showPanel('design', false);
+    inspectorView = 'layers';
+    await tick();
+    try { await loadFeature('inspector'); } catch { return; } // AsyncFeature presents recovery.
+    await tick();
+    // Do not reclaim focus if the user moved on during a cold inspector load.
+    if (document.activeElement === origin || document.activeElement?.id === 'editing-panel') document.querySelector<HTMLInputElement>('.layer-search')?.focus();
+  }
   const commands = [
+    {label: 'Slide sorter', key: '', run: openSorter},
     {label: 'Recent notifications', key: '', run: () => modal = 'notifications'},
     {label: 'Open document library', key: '', run: openLibrary}, {label: 'Create document from template', key: '', run: () => modal = 'templates'},
     {label: 'Import document', key: '', run: () => modal = 'import'}, {label: 'New slide', key: '', run: () => modal = 'layout'},
@@ -873,15 +890,26 @@
     {label:'Publish presentation website',key:'',run:()=>{hostingConnectOnly=false;publishIncludeNotes=false;modal='publish';}},
     {label: 'Open font library', key: '', run: ()=>openFonts()},
     {label: 'Exit AI preview', key: '', run: returnCurrentVersion},
+    {label: 'Open layers', key: '', run: openLayers},
     {label: 'Open slides panel', key: '', run: () => void openSlidesPanel()}, {label: 'Open editing panel', key: '', run: () => void openEditingPanel()},
     {label: 'Toggle focus view', key: '⇧⌘\\', run: () => void setCanvasFocus(!canvasFocus)},
     {label: 'Settings', key: '⌘,', run: () => void toggleSettingsMenu()}, {label: 'Keyboard shortcuts', key: '?', run: () => modal = 'help'},
   ];
-  const searchSuggestions = new Set(['Open document library','New slide','Insert text','Browse photos, icons, and illustrations']);
+  // Changing a selection must not reindex the text of every slide.
+  let documentResults = $derived(searchProviders?.documentSearchActions(editor.deck, jumpToSearchResult, Boolean(proposalDeck)) ?? []);
   let searchActions = $derived<SearchAction[]>([
-    ...commands.filter(c => (c.label !== 'Exit AI preview' || Boolean(proposalDeck)) && (c.label !== 'Import report' || hasImportReport)).map(c => ({id:`command:${c.label}`, kind:'command' as const, label:c.label === 'Hide current slide' ? slideSelecting?(selectedSlidePages.every(slide=>slide.hidden)?'Unhide selected slides':'Hide selected slides'):editor.slide?.hidden?'Unhide current slide':'Hide current slide' : c.label === 'Browse photos, icons, and illustrations' ? 'Resource library' : c.label === 'Open document library' ? 'Document library' : c.label, searchText:c.label==='Hide current slide'?'Hide unhide skip unskip current slide 隐藏 跳过':c.label, key:c.key, suggested:searchSuggestions.has(c.label), disabled:commandBlocked(c), run:() => commandRun(c)})),
+    ...(searchProviders?.workspaceSearchActions(commands, {
+      preview: Boolean(proposalDeck), hasImportReport, multiple: slideSelecting,
+      hidden: slideSelecting ? selectedSlidePages.every(slide => slide.hidden) : Boolean(editor.slide?.hidden),
+      blocked: commandBlocked, run: commandRun,
+    }) ?? []),
+    ...(searchProviders?.selectionSearchActions(editor, {
+      blocked: () => Boolean(proposalDeck || editor.sourceMode || slideSelecting || editor.editingId || insertTool || canvasCellsSelected || editor.croppingId),
+      group: ungroup => void containerAction(() => editor.group(ungroup), document.activeElement instanceof HTMLElement ? document.activeElement : document.body),
+      lock: locked => void objectAction(() => editor.patch({locked})),
+    }) ?? []),
     ...(searchProviders?.blockSearchActions(openBlocks, !editor.deck || Boolean(proposalDeck) || editor.sourceMode) ?? []),
-    ...(searchProviders?.documentSearchActions(editor.deck, jumpToSearchResult, Boolean(proposalDeck)) ?? []),
+    ...documentResults,
   ]);
   function jumpToSearchResult(slideId: string, objectId?: string) {
     const slide = editor.deck?.slides.find(slide => slide.id === slideId), object = objectId ? slide?.elements.find(object => object.id === objectId) : undefined;
@@ -892,8 +920,9 @@
     if (innerWidth <= 760) rightOpen = false;
     void focusCanvasSelection();
   }
-  const previewBlockedCommands = new Set(['Insert blocks', 'Import document', 'Create document from template', 'New slide', 'Layout suggestions', 'Document styles', 'Insert text', 'Insert image', 'Browse photos, icons, and illustrations', 'Embed interactive prototype', 'Edit motion and transitions', 'Insert rectangle', 'Insert ellipse', 'Insert table', 'Insert chart', 'Hide current slide', 'Duplicate current slide', 'Undo', 'Redo', 'Present document', 'Export document', 'Publish presentation website', 'Open font library']);
-  function commandBlocked(c: typeof commands[number]) { return Boolean(proposalDeck) && previewBlockedCommands.has(c.label); }
+  function commandBlocked({label}: typeof commands[number]) {
+    return searchProviders?.workspaceCommandBlocked(label, editor, Boolean(proposalDeck)) ?? true;
+  }
   function commandRun(c: typeof commands[number]) { if (commandBlocked(c)) return; searchRequest++; modal = ''; c.run(); }
   function finishInlineText(cancel = false) {
     if (insertingText) { canvasHandle?.finishTextDraft(cancel); return; }
@@ -1141,7 +1170,7 @@
     <div class="workspace-feedback" class:feedback-in-dialog={Boolean(notificationUI.dialog)} inert={Boolean(notificationUI.dialog)} aria-hidden={Boolean(notificationUI.dialog)}><NotificationOutlet kind="feedback"/></div>
       <aside id="slides-panel" class="slide-rail" aria-label="Slides" inert={!editor.deck || slidesHidden || canvasFocus}><div class="rail-content">
 
-        {#if SlideRail}<SlideRail proposalDeck={Boolean(proposalDeck)} previewDocument={proposalDeck} {previewActiveId} onPreviewSelect={id=>previewActiveId=id} {viewportWidth} {leftWidth} {draggedSlide} {draggedSlides} {dropSlide} {dropAfter} onDragStart={startSlideDrag} {slideDragOver} onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!(event.currentTarget as HTMLElement).contains(event.relatedTarget))dropSlide='';}} {slideDrop} onDragEnd={clearDropFeedback} {toggleSlideHidden} {setSelectedSlidesHidden} onAdd={()=>modal='layout'} {duplicateSlide} slideOrder={step=>slideOrder(step)}/>{/if}
+        {#if SlideRail}<SlideRail onSort={openSorter} proposalDeck={Boolean(proposalDeck)} previewDocument={proposalDeck} {previewActiveId} onPreviewSelect={id=>previewActiveId=id} {viewportWidth} {leftWidth} {draggedSlide} {draggedSlides} {dropSlide} {dropAfter} onDragStart={startSlideDrag} {slideDragOver} onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!(event.currentTarget as HTMLElement).contains(event.relatedTarget))dropSlide='';}} {slideDrop} onDragEnd={clearDropFeedback} {toggleSlideHidden} {setSelectedSlidesHidden} onAdd={()=>modal='layout'} {duplicateSlide} slideOrder={step=>slideOrder(step)}/>{/if}
       </div><!-- Keyboard adjustable split-pane separator. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="pane-resizer left-resizer" class:gesture-pane={resizing&&paneGesture?.side==='left'} role="separator" tabindex="0" aria-label="Resize slides panel" aria-orientation="vertical" aria-valuemin="140" aria-valuemax="320" aria-valuenow={leftWidth} onpointerdown={event=>resizePane(event,'left')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'left')}></div></aside>
@@ -1262,6 +1291,10 @@
   <Dialog title="Settings" wide onclose={closeModal} returnFocus={() => document.querySelector<HTMLButtonElement>('.workspace-tools button[aria-label="Settings"]') ?? undefined}>
     {@render settingsContent(false)}
   </Dialog>
+{:else if modal === 'sorter'}
+  {#if editor.deck && !proposalDeck}
+    <AsyncFeature feature="slide-sorter" props={{onclose:closeModal}} onclose={closeModal} modalTitle="Slide sorter" />
+  {/if}
 {:else if modal && modal !== 'auto-layout' && modal !== 'deck-styles' && modal !== 'page-elements' && modal !== 'chart' && modal !== 'blocks'}
   <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', rename:'Rename document', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
     {#if modal === 'prototype'}

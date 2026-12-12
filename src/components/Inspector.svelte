@@ -49,10 +49,10 @@
       {@const fonts = [...new Set([typography.title.fontFamily, typography.body.fontFamily])].join(' · ')}
       <section class="panel-section document-style-section">
         <div class="section-label"><h3>Document style</h3><span>All slides</span></div>
-        <Button variant="secondary" class="current-style" aria-label={`Document styles · ${name}`} aria-description={fonts} disabled={layoutDisabled} onclick={()=>ondeckstyles?.()}>
+        <Button variant="secondary" class="current-style" disabled={layoutDisabled} onclick={()=>ondeckstyles?.()}>
           <span aria-hidden="true" class="style-specimen" style:background={colors.background} style:color={colors.ink}
             style:font-family={fontStack(typography.title.fontFamily)} style:font-weight={typography.title.fontWeight}>Aa</span>
-          <span class="current-style-info"><span>{name}</span><small>{fonts}</small></span>
+          <span class="current-style-info"><span><span class="sr-only">Document styles · </span>{name}</span><small>{fonts}</small></span>
           <ChevronRight size={14} aria-hidden="true" />
           <span class="current-style-colors" aria-hidden="true">
             {#each [colors.ink, colors.accent, colors.muted, colors.line, colors.surface, colors.background] as color}
