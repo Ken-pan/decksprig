@@ -521,7 +521,7 @@
     {:else}
       {#if !graphicsBrowse}<label>Collection<select class="ui-property-input" aria-label="Illustration collection" bind:value={collection} disabled={importing} onchange={() => { category = ''; family = ''; void search(); }}>{#each illustrationCollections as set}<option value={set.id}>{set.label}</option>{/each}</select></label>{/if}
       {#if collection==='deck-graphics'}<label>Family<select class="ui-property-input" aria-label="Graphic family" bind:value={family} disabled={importing} onchange={()=>search()}><option value="">All families</option>{#each families as f}<option value={f.id} disabled={!f.count && f.id!==family}>{f.label} ({f.count})</option>{/each}</select></label>{/if}
-      {#if graphicsBrowse}<label>Type<select class="ui-property-input" aria-label="Graphic type" bind:value={category} disabled={importing} onchange={() => { family = ''; void search(); }}>{#each GRAPHIC_CATEGORIES as c}<option value={c.id}>{c.label}</option>{/each}</select></label>
+      {#if graphicsBrowse}<label class="graphic-type-filter">Type<select class="ui-property-input" aria-label="Graphic type" bind:value={category} disabled={importing} onchange={() => { family = ''; void search(); }}>{#each GRAPHIC_CATEGORIES as c}<option value={c.id}>{c.label}</option>{/each}</select></label>
       {:else if illustrationType !== 'accent' && collection !== 'deck-graphics'}<label>Topic<select class="ui-property-input" aria-label="Illustration topic" bind:value={category} disabled={importing} onchange={() => search()}>{#each RESOURCE_CATEGORIES as c}<option value={c.id}>{c.label}</option>{/each}</select></label>{/if}
     {/if}
     <button class="text-btn" disabled={importing} onclick={() => clearFilter()}>Reset filters</button>

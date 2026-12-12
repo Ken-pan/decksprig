@@ -81,3 +81,12 @@
     padding-inline:10px;
   }
 }
+@media (min-width:1440px) and (min-height:760px) and (hover:hover) and (pointer:fine) {
+  /* Let the font picker yield its extra width before clipping Done or Cancel. */
+  .selection-context[data-anchor=text][data-row] > .text-quick-tools {flex:0 1 auto}
+  .selection-context[data-anchor=text][data-row] .cell-type {min-width:72px}
+  .selection-context[data-anchor=text][data-row] .cell-type .font-trigger {min-width:0;max-width:100%}
+  .selection-context[data-anchor=text][data-row] .text-quick-tools > button {flex:none}
+  .selection-context[data-anchor=text][data-tight-type] .selection-completion-actions svg {display:none}
+  .selection-context[data-anchor=text][data-tight-type] .selection-completion-actions button {padding-inline:8px}
+}

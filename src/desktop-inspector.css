@@ -14,9 +14,9 @@
   }
   .inspector-properties .panel-section h3,
   .inspector-content .inspector-layers .layers-disclosure > span {font-weight:var(--ui-weight-semibold)}
-  /* A 32px title with 12px above and below shares the object row's centre. */
+  /* Keep slide and object titles centred opposite the slide counter. */
   .inspector-properties .panel-section.slide-properties {padding-top:12px}
-  .inspector-properties .slide-properties > .section-label {min-height:32px}
+  .inspector-properties .slide-properties > .section-label {min-height:calc(var(--workspace-heading) - 24px)}
   .inspector-properties .panel-section.slide-layout-section {padding-top:16px}
   .inspector-properties .panel-section.document-style-section {padding-top:20px}
   .inspector-properties :is(.slide-layout-section,.slide-properties) > button:is(.ui-button,.page-layout-trigger) {
@@ -28,12 +28,17 @@
   .inspector-content .inspector-layers .layers-heading {padding-right:12px}
   .inspector-content .inspector-layers:not(.expanded) .layers-heading {min-height:calc(var(--workspace-footer,45px) - 1px)}
   .inspector-content .inspector-layers .layers-disclosure {padding-inline-start:var(--workspace-inset,16px);gap:8px}
-  .inspector-content .layers-disclosure > svg:first-child {width:16px;height:16px}
+  .inspector-content .layers-disclosure > svg:first-child,
+  .inspector-properties :is(.object-type-icon,h3) > svg,
+  .inspector-properties :is(.slide-layout-section,.slide-properties) > button > svg:first-child {
+    width:var(--workspace-icon);height:var(--workspace-icon)
+  }
   .inspector-content .inspector-layers.layersOnly .layers-disclosure {min-height:56px}
   .inspector-content .inspector-layers .layer-browser-header {margin-inline:calc(var(--workspace-inset,16px) - 4px)}
   .inspector-content .inspector-properties .object-summary {padding-block:10px}
-  .inspector-properties .object-summary .object-heading {gap:8px}
-  .inspector-properties .object-summary .object-type-icon {width:16px}
+  .inspector-properties .object-summary .object-heading {gap:8px;min-height:calc(var(--workspace-heading) - 20px)}
+  .inspector-properties .object-summary .object-heading .object-name {min-height:calc(var(--workspace-heading) - 20px);padding-block:2px;line-height:1.35}
+  .inspector-properties .object-summary .object-type-icon {width:var(--workspace-icon)}
   .inspector-properties .container-name > svg {width:16px;height:16px}
   .inspector-content .inspector-properties .group-membership .compact {padding-block:0 8px}
   .inspector-properties .inspector-section h3 {gap:8px}

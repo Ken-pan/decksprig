@@ -398,7 +398,7 @@
     --library-width:calc(var(--ui-panel-width) - 1px - 2 * var(--workspace-inset));
   }
   .workspace:not(.right-hidden) > .resource-popover .ui-popover-head {
-    min-height:56px;
+    min-height:var(--workspace-heading);
     border-bottom:0;
     padding-right:8px;
   }
@@ -419,7 +419,7 @@
   .resource-library.compact.replacing .resource-replacement-target {
     border-bottom:0;
     padding-bottom:0;
-    margin-bottom:16px;
+    margin-bottom:12px;
   }
   /* Source stays in place when the selected label grows bolder. Reserve more
      space for Photos and Graphics, and leave keyboard focus its own outline. */
@@ -454,4 +454,27 @@
     background:var(--surface-chrome);
   }
   .resource-library.compact.replacing .resource-detail .resource-replacement-fit + .hint {margin-bottom:16px}
+
+  .workspace:not(.right-hidden) > .resource-popover .resource-library.compact.replacing {
+    container:replacement / inline-size;
+  }
+  .resource-library.compact.replacing .resource-query input {min-height:max(32px,calc(1.25rem + 6px))}
+  /* Reserve both caption lines even before a candidate is chosen. */
+  .resource-library.compact.replacing .resource-replacement-choice {min-height:max(44px,calc(2.25rem + 2px))}
+  @container replacement (max-width:14rem) {
+    .resource-library.compact .resource-replacement-target {gap:4px}
+  }
+  /* Keep the browse controls one step apart. The graphic type buttons
+     above the filter already offer every type when they are visible. */
+  .resource-library.compact.replacing.graphics-browsing .resource-search {margin-bottom:8px}
+  .resource-library.compact.replacing.graphics-browsing .resource-filters label {gap:4px}
+  .resource-library.compact.replacing.graphics-browsing .resource-graphics-categories ~ .resource-filters {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:12px;
+    scrollbar-gutter:auto;
+    padding:0 2px 2px;
+    margin-bottom:8px;
+  }
+  .resource-library.compact.replacing .resource-graphics-categories ~ .resource-filters .graphic-type-filter {display:none}
+  .resource-library.compact.replacing.graphics-browsing .resource-filters > button {min-height:max(36px,1.125rem + 14px)}
 }

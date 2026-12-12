@@ -17,6 +17,7 @@ export function desktopToolRow(stage:HTMLElement,footer:HTMLElement,toolbar:HTML
     button.style.removeProperty('justify-content');
     delete footer.dataset.canvasTools;
     delete toolbar.dataset.row;
+    toolbar.removeAttribute('data-tight-type');
     toolbar.style.removeProperty('--row-width');
     active=false;insertion=false;focusNext=false;
   };
@@ -72,6 +73,9 @@ export function desktopToolRow(stage:HTMLElement,footer:HTMLElement,toolbar:HTML
       const width=row.right-row.left;
       const density=width<560?'small':width<820?'medium':'wide';
       if(toolbar.dataset.row!==density)toolbar.dataset.row=density;
+      // At large text sizes reserve room for both completion labels before their icons.
+      toolbar.toggleAttribute('data-tight-type',editing&&density==='medium'&&spacious.matches&&innerWidth>=1440&&
+        width<25*parseFloat(getComputedStyle(document.documentElement).fontSize));
       const measure=Math.floor(width-16)+'px';
       if(toolbar.style.getPropertyValue('--row-width')!==measure)toolbar.style.setProperty('--row-width',measure);
       if(focusNext){

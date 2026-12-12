@@ -167,9 +167,11 @@
           {#if proposalDeck}
             <span>Slides</span>
           {:else}
-            <Button size="sm" class="sorter-trigger" aria-label="Slides · Open slide sorter" title="Slide sorter" onclick={onSort}>
-              <Grid2X2 size={16} /><span>Slides</span>
-            </Button>
+            <div class="sorter-slot">
+              <Button size="sm" class="sorter-trigger" aria-label="Slides · Open slide sorter" title="Slide sorter" onclick={onSort}>
+                <Grid2X2 size={16} /><span>Slides</span>
+              </Button>
+            </div>
           {/if}
           <label class="slide-position">
             <input type="text" inputmode="numeric" autocomplete="off" aria-label="Go to slide"
@@ -199,19 +201,35 @@
             <div class="thumb-image" aria-hidden="true"><SlideThumbnail deck={shownDeck!} {slide} active={slide.id === shownActiveId} original={editor.sourceMode&&!proposalDeck} /></div>
             {#if horizontal&&slideSelecting}<span class="thumb-selection-mark" aria-hidden="true">{#if selectedSlideIds.has(slide.id)}<Check size={12}/>{/if}</span>{/if}
             {#if slide.hidden}<span class="thumb-hidden-mark" aria-hidden="true"><EyeOff size={14}/></span>{/if}</button>{/each}</div>
-        <div class="rail-foot rail-actions" role="group" aria-label="Slide actions"><button class="text-btn full" disabled={!editor.deck||Boolean(proposalDeck)} aria-label="Add slide" title="Add slide" onclick={event=>{event.currentTarget.focus({preventScroll:true});onAdd();}}><Plus /><span>{leftWidth<160?'Add':'Add slide'}</span></button><ActionMenu label={slideSelecting?'Selected slide actions':'Current slide actions'} iconOnly disabled={!editor.slide||Boolean(proposalDeck)} items={slideActions()}><Ellipsis size={16} /></ActionMenu></div>
+        <div class="rail-foot rail-actions" role="group" aria-label="Slide actions"><button class="text-btn full" disabled={!editor.deck||Boolean(proposalDeck)} aria-label="Add slide" title="Add slide" onclick={event=>{event.currentTarget.focus({preventScroll:true});onAdd();}}><Plus /><span>Add<span class="add-scope">{' slide'}</span></span></button><ActionMenu label={slideSelecting?'Selected slide actions':'Current slide actions'} iconOnly disabled={!editor.slide||Boolean(proposalDeck)} items={slideActions()}><Ellipsis size={16} /></ActionMenu></div>
 
 <style>
   .rail-head :global(.sorter-trigger) {
     padding-inline: var(--space-2);
     margin-inline-start: -8px;
+    min-height: 32px;
     gap: var(--space-2);
     font-size: inherit;
     font-weight: inherit;
   }
-  .rail-head { container-type: inline-size; }
-  @container (max-width: 9.5rem) {
-    .rail-head :global(.sorter-trigger span) { display: none; }
+  /* Let the page counter take its natural width, including a full last page. */
+  .sorter-slot { display: flex; flex: 1; min-width: 24px; container-type: inline-size; }
+  @container (width < calc(6px + 2.3rem)) {
+    .sorter-slot span { display: none; }
+  }
+  @container (width >= calc(6px + 2.3rem)) and (width < calc(32px + 2.4rem)) {
+    .sorter-slot :global(svg) { display: none; }
+  }
+  @media (min-width: 1101px) {
+    @container (width < calc(110px + 4.5rem)) {
+      .slide-selection-status { grid-template-columns: 44px minmax(0,1fr); }
+      .slide-selection-status > span { grid-column: 1 / -1; }
+      .slide-selection-status > :global(button) { justify-self: end; }
+    }
+    .rail-foot { container-type: inline-size; }
+    @container (width < calc(90px + 3.5rem)) {
+      .add-scope { display: none; }
+    }
   }
   .slide-position {
     display: flex;

@@ -60,7 +60,7 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
     const editRow=spacious&&!manual&&editing;
     // At manual zoom the selection bar can sit over the next Shift-click target.
     // Keep insert tools one switch away, leaving the artwork free for selection.
-    const objectRow=spacious&&manual&&!editing;
+    const objectRow=manual&&!editing&&(spacious||largeScreen.matches&&innerWidth>=1440);
     const useRow=page&&(editRow||objectRow||options.docked||useDesktopToolRow(page,boundary,manual));
     if(!useRow)shared?.clear();
     const contextDock = (options.docked||useRow) && footer && slot;

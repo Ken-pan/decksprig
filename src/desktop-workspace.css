@@ -5,6 +5,8 @@
   .editor-app:not(.welcome-workspace) .workspace,
   .canvas-crop-toolbar.docked {
     --workspace-inset: 16px;
+    --workspace-heading: max(56px, 1.5rem + 16px);
+    --workspace-icon:clamp(16px, .8125rem, 20px);
     --workspace-edge: 1px solid light-dark(#e8e9eb,#353639);
     --surface-chrome: light-dark(#fff,#242528);
     --surface-navigation: var(--surface-chrome);
@@ -44,7 +46,7 @@
     margin-inline:max(0px,calc(50% - 50cqi + var(--workspace-inset) - 4px));
     width:auto;
   }
-  .workspace .rail-content .rail-head {padding-inline:var(--workspace-inset);min-height:56px}
+  .workspace .rail-content .rail-head {padding-inline:var(--workspace-inset);min-height:var(--workspace-heading)}
   .workspace .rail-content .rail-foot,
   .workspace .inspector-content .inspector-layers:not(.layersOnly) {border-top:var(--workspace-edge)}
   .workspace .rail-content .rail-foot {margin-top:auto;padding:8px 12px;gap:8px}
