@@ -123,3 +123,16 @@ test('PPTX includes the chosen background pattern and resolves its theme fonts/c
   assert.match(theme,/a:latin typeface="Manrope"/);assert.match(xml,/typeface="(?:Manrope|\+m[nj]-lt)"/);assert.match(xml,/pattern-/);
   const media=Object.values(zip.files).filter(f=>f.name.endsWith('.svg'));assert.ok(media.length>0);assert.match(await media[0].async('string'),/<pattern/);
 });
+
+test('renaming, hiding and moving a bound layer preserve an absent override list',()=>{
+  const slide=blankSlide(),layer=element('rect',{name:'Divider',design:{stroke:'line'}});
+  slide.elements.push(layer);
+  const update=(deck:ReturnType<typeof newDeck>,patch:Partial<typeof layer>)=>applyOperations(deck,[{op:'update_element',slideId:slide.id,elementId:layer.id,patch}]);
+  let deck=newDeck('Layer properties',[slide]);
+  for(const patch of [{name:'Margin rule'},{hidden:true},{hidden:false},{x:64},{locked:true},{locked:false}]){
+    deck=update(deck,patch);
+    assert.deepEqual(deck.slides[0].elements[0].design,{stroke:'line'});
+  }
+  const changed=update(deck,{stroke:'#00ff00'});
+  assert.equal(changed.slides[0].elements[0].design?.stroke,undefined);
+});
