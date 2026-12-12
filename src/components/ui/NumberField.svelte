@@ -3,12 +3,12 @@
   import {Check,ArrowLeftRight} from '@lucide/svelte';
   import {positionFloating} from '../../ui-viewport';
   import {holdPointerCursor} from '../../pointer-cursor';
-  import {snappedScrubNumber,numberPresets,numberMenuPresets,type NumberPreset,type NumberPresetKind} from '../../core/numeric-field';
+  import {layoutNumberText,snappedScrubNumber,numberPresets,numberMenuPresets,type NumberPreset,type NumberPresetKind} from '../../core/numeric-field';
   import {nextIncrement} from '../../core/numeric-increment';
   import {beginPropertyGesture} from '../../core/property-gesture';
   import type {Editor} from '../../core/editor.svelte';
-  let {label,prefix=label,icon,value,mixed=false,automatic=false,unit='',min,max,step=1,increment,keyboardStep,disabled=false,hint,preset='number',presets,compact=false,scrubbable=true,invalid=false,validationMessage,descriptionId,scopeKey='',input=$bindable<HTMLInputElement>(),inputAttributes={},oninput,onkeydown,onpaste,onchange,onvaliditychange}: {
-    label:string;prefix?:string;icon?:Component<any>;value?:number|string;mixed?:boolean;automatic?:boolean;unit?:string;min?:number;max?:number;step?:number|string;increment?:number;keyboardStep?:number;disabled?:boolean;hint?:string;preset?:NumberPresetKind;presets?:readonly NumberPreset[];compact?:boolean;scrubbable?:boolean;invalid?:boolean;validationMessage?:string;descriptionId?:string;scopeKey?:string;input?:HTMLInputElement;inputAttributes?:Record<string,unknown>;oninput?:(raw:string)=>void;onkeydown?:(event:KeyboardEvent)=>void;onpaste?:(event:ClipboardEvent)=>void;onchange:(value:number)=>unknown;onvaliditychange?:(valid:boolean)=>void;
+  let {label,prefix=label,icon,value,mixed=false,automatic=false,geometry=false,unit='',min,max,step=1,increment,keyboardStep,disabled=false,hint,preset='number',presets,compact=false,scrubbable=true,invalid=false,validationMessage,descriptionId,scopeKey='',input=$bindable<HTMLInputElement>(),inputAttributes={},oninput,onkeydown,onpaste,onchange,onvaliditychange}: {
+    label:string;prefix?:string;icon?:Component<any>;value?:number|string;mixed?:boolean;automatic?:boolean;geometry?:boolean;unit?:string;min?:number;max?:number;step?:number|string;increment?:number;keyboardStep?:number;disabled?:boolean;hint?:string;preset?:NumberPresetKind;presets?:readonly NumberPreset[];compact?:boolean;scrubbable?:boolean;invalid?:boolean;validationMessage?:string;descriptionId?:string;scopeKey?:string;input?:HTMLInputElement;inputAttributes?:Record<string,unknown>;oninput?:(raw:string)=>void;onkeydown?:(event:KeyboardEvent)=>void;onpaste?:(event:ClipboardEvent)=>void;onchange:(value:number)=>unknown;onvaliditychange?:(valid:boolean)=>void;
   }=$props();
   const id=$props.id(),editScope=getContext<()=>string|undefined>('property-edit-scope'),documentEditor=getContext<Editor|undefined>('numeric-editor');
   const readScope=()=>`${editScope?.()??(documentEditor?`${documentEditor.deck?.id}:${documentEditor.activeId}:${documentEditor.selected.join(',')}:${documentEditor.selectedContainer}`:'')}:${scopeKey}`;
@@ -22,7 +22,11 @@
   type Gesture=ReturnType<typeof beginPropertyGesture>;
   type Drag={pointerId:number;node:HTMLButtonElement;startX:number;lastX:number;base:number;lastValue:number;original:number;originalRaw:string;targets:number[];snap?:number;precision:string;active:boolean;applied:boolean;scope:string;gesture?:Gesture;release?:()=>void;pending?:number};
   let drag:Drag|undefined;
-  const Icon=$derived(icon),displayed=$derived(mixed?'':String(value??''));
+  const Icon=$derived(icon),displayed=$derived(mixed?'':geometry&&typeof value==='number'?layoutNumberText(value):String(value??''));
+  function currentNumber(node:HTMLInputElement){
+    if(geometry&&draftStart===undefined&&node.value===displayed&&typeof value==='number')return value;
+    return node.valueAsNumber;
+  }
   const handleName=$derived([
     !Icon&&prefix&&prefix!==label ? prefix : '',
     automatic ? 'Auto' : '',
@@ -56,7 +60,7 @@
     if(!enabled()||scope!==readScope()||!node.isConnected)return;
     if(!node.validity.badInput&&!node.value.trim()&&(mixed||automatic)){clearDraft();error='';validity(true);return;}
     if(!validInput()){validity(false);error=node.validity.stepMismatch?`Use increments of ${step}.`:min!==undefined&&max!==undefined?`Use ${min} to ${max}.`:min!==undefined?`Use ${min} or more.`:max!==undefined?`Use ${max} or less.`:'Enter a valid number.';return;}
-    clearDraft();validity(true);const next=Number(node.value);error='';if(next===submitted||!mixed&&!automatic&&next===Number(value))return;
+    const next=currentNumber(node);clearDraft();validity(true);error='';if(next===submitted||!mixed&&!automatic&&next===Number(value))return;
     if(onchange(next)===false){node.value=displayed;return;}submitted=next;
   }
   function applyValue(next:number){if(!input)return;input.value=String(next);commitInput(input);}
@@ -76,7 +80,7 @@
     event.preventDefault();hidePresets();
     if(!validInput()){focusInput();commitInput(input);return;}
     if(input.value.trim())commitInput(input);
-    const current=input.value.trim()?input.valueAsNumber:Number(value);
+    const current=input.value.trim()?currentNumber(input):Number(value);
     if(!Number.isFinite(current)){focusInput();return;}
     const node=event.currentTarget as HTMLButtonElement;
     drag={pointerId:event.pointerId,node,startX:event.clientX,lastX:event.clientX,base:current,lastValue:current,original:current,originalRaw:input.value,targets:choices.map(item=>item.value),precision:'',active:false,applied:false,scope:readScope()};
@@ -127,14 +131,14 @@
     else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(input)commitInput(input);hidePresets();}
     else if(!event.metaKey&&!event.ctrlKey&&['ArrowUp','ArrowDown'].includes(event.key)&&input){
       event.preventDefault();event.stopPropagation();
-      const current=input.value.trim()?input.valueAsNumber:mixed?Number(value):NaN;if(!Number.isFinite(current))return;
+      const current=input.value.trim()?currentNumber(input):mixed?Number(value):NaN;if(!Number.isFinite(current))return;
       const direction=event.key==='ArrowUp'?1:-1,amount=keyboardStep??(typeof step==='number'?step:1);
       const next=event.shiftKey&&increment?nextIncrement(current,direction,increment):current+direction*amount*(event.shiftKey?10:event.altKey&&step==='any'?.1:1);
       applyValue(Math.max(min??-Infinity,Math.min(max??Infinity,Math.round(next*1e10)/1e10)));
     }
   }
   $effect(()=>{
-    const next=displayed;label;automatic;
+    const next=displayed;label;automatic;if(geometry)value;
     const nextScope=readScope(),sameScope=scope===nextScope;
     if(!sameScope||disabled){finish();hidePresets();}
     scope=nextScope;

@@ -32,6 +32,11 @@ export function snappedScrubNumber(current: number, delta: number, options: Scru
   return {value};
 }
 
+/** Compact geometry labels only. Keep the original number for relative edits. */
+export function layoutNumberText(value:number) {
+  return String(Number(value.toFixed(Math.abs(value)>=1000?1:2)));
+}
+
 export function layoutNumberPresets(key: string, slide: {width: number; height: number}, frame: {w: number; h: number}): NumberPreset[] {
   const dimension = key === 'x' || key === 'w' ? slide.width : slide.height;
   if (key === 'w' || key === 'h') return [.25, .5, .75, 1].map(fraction => ({value: Math.round(dimension * fraction * 10) / 10, label: `${fraction * 100}% of slide`}));
