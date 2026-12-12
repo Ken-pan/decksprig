@@ -61,16 +61,37 @@ export function layerMove(slide:Slide,source:string[],drop:LayerDrop,tree=create
   const operations:Operation[]=[];
   for(const id of ids)if(parentOf(id)!==parent){const group=tree.groupById.get(id);operations.push(group?{op:'set_group',slideId:slide.id,group:{...group,parent,layoutItem:undefined}}:{op:'update_element',slideId:slide.id,elementId:id,patch:{group:parent,layoutItem:undefined}});}
   for(const [p,order] of siblingOrders){const layout=p?tree.layouts.get(p):undefined;if(layout&&order.length)operations.push({op:'set_group_layout',slideId:slide.id,layout:{...layout,order}});}
-  // Flow changes use the saved layout order. Plain siblings use the paint stack.
-  if([...siblingOrders.keys()].some(p=>!p||!tree.layouts.has(p))){
-    function paint(at?:string):string[]{
-      const order=siblingOrders.get(at)??layerChildren(tree,at);
-      // Auto-layout paint order remains independent from its spatial flow.
-      const stack=at&&tree.layouts.has(at)?[...order].sort((a,b)=>(tree.rank.get(a)??-1)-(tree.rank.get(b)??-1)):[...order].reverse();
-      return stack.flatMap(id=>tree.groupById.has(id)?paint(id):[id]);
+  // Flow order is independent of paint order. For a plain destination only
+  // splice the moved leaves. Rebuilding the whole tree would restack unrelated
+  // objects interleaved with imported groups, including locked objects.
+  if(!parent||!tree.layouts.has(parent)){
+    const leaves=(id:string)=>tree.groupById.has(id)?tree.descendants(id):[tree.elements.get(id)!];
+    const paint=[...ordered].reverse().flatMap(leaves).filter(e=>!e.designPattern).map(e=>e.id);
+    const moving=new Set(paint);
+    const rest=slide.elements.filter(e=>!e.designPattern&&!moving.has(e.id)).map(e=>e.id);
+    const rank=new Map(rest.map((id,i)=>[id,i]));
+    const places=(id:string)=>leaves(id).flatMap(e=>rank.has(e.id)?[rank.get(e.id)!]:[]);
+    const target=drop.target?places(drop.target):[];
+    let insert=0;
+    if(drop.position==='inside'){
+      // Appending to a front-first list places the new child at the back.
+      if(target.length)insert=Math.min(...target);
+    }else if(target.length){
+      if(drop.position==='before')insert=Math.max(...target)+1;
+      else{
+        // A group may straddle its next sibling. Keep that sibling behind
+        // the drop without moving any of the group's existing leaves.
+        const below=destination.slice(position+ordered.length).flatMap(places);
+        insert=Math.max(Math.min(...target),Math.max(-1,...below)+1);
+      }
+    }else{
+      // The destination may be an emptied wrapper of the selected objects.
+      const former=tree.rank.get(drop.target!)??0;
+      insert=rest.filter(id=>tree.rank.get(id)!<former).length;
     }
-    const painted=paint().filter(id=>!tree.elements.get(id)?.designPattern);let offset=0;
-    const order=slide.elements.map(e=>e.designPattern?e.id:painted[offset++]);
+    rest.splice(insert,0,...paint);
+    let offset=0;
+    const order=slide.elements.map(e=>e.designPattern?e.id:rest[offset++]);
     if(order.some((id,i)=>id!==slide.elements[i].id))operations.push({op:'reorder_elements',slideId:slide.id,ids:order});
   }
   return {ids:ordered,parent,operations};

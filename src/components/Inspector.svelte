@@ -10,9 +10,11 @@
   import PageLayoutControls from './PageLayoutControls.svelte';
   import { fontStack } from '../core/font-stack';
   import { deckDesignSystem } from '../core/deck-design-system';
-  import { Button } from './ui';
-  import { BookOpen, PanelTop, LayoutTemplate, ChevronRight, ChevronDown, Layers } from '@lucide/svelte';
+  import { Button, IconButton } from './ui';
+  import { BookOpen, PanelTop, LayoutTemplate, ChevronRight, ChevronDown, Layers, Maximize2, Minimize2 } from '@lucide/svelte';
   let {active=true,view=$bindable<'properties'|'layers'>('properties'),onfonts,onresources,onprototype,ondraw,onreference,onlayout,ondeckstyles,onpageelements,onviewchange,layoutDisabled=false}: {active?:boolean;view?: 'properties'|'layers';onfonts:()=>void;ondraw?:()=>void;onresources?:(replaceId?:string)=>void;onprototype?:(element:SlideElement)=>void;onreference?:()=>void;onlayout?:()=>void;onpageelements?:()=>void;ondeckstyles?:(role?:TextRole)=>void;onviewchange?:(value:'properties'|'layers')=>void;layoutDisabled?:boolean}=$props();
+  let enlarged=$state(false);
+  const layersOnly=$derived(enlarged&&view==='layers'&&!editor.sourceMode);
   let properties=$state<HTMLDivElement>();
   rememberPanelScroll(()=>active,()=>`${editor.deck?.id}:${editor.activeId}:${editor.selected.join(',')}`,()=>[properties]);
   let e=$derived(editor.selection.find(e=>!e.locked)??editor.selection[0]);
@@ -20,7 +22,7 @@
   function changeView(value:string){view=value as typeof view;onviewchange?.(view);}
 </script>
 <div class="inspector-content">
-  <div bind:this={properties} class="inspector-properties">
+  <div bind:this={properties} class="inspector-properties" hidden={layersOnly} inert={layersOnly}>
   {#if editor.sourceMode && editor.slide?.source?.render}
     <div class="panel-section reference-summary"><BookOpen size={20} /><h3>Source reference</h3><p class="hint">{editor.slide.source.provider} · {slideLabel(editor.deck?.slides.findIndex(s=>s.id===editor.slide?.id)??0)}</p><p class="hint">Switch to Editable version to make changes.</p><Button variant="secondary" onclick={onreference}>View import report</Button></div>
   {:else if e}
@@ -66,10 +68,17 @@
 
   </div>
   {#if !editor.sourceMode}
-    <section class="inspector-layers" class:expanded={view==='layers'} aria-label="Layers">
-      <button class="layers-disclosure" aria-expanded={view==='layers'} aria-controls="inspector-slide-layers" onclick={()=>changeView(view==='layers'?'properties':'layers')}>
+    <section class="inspector-layers" class:layersOnly class:expanded={view==='layers'} aria-label="Layers">
+      <div class="layers-heading">
+      <button class="layers-disclosure" aria-expanded={view==='layers'} aria-controls="inspector-slide-layers" onclick={()=>{enlarged=false;changeView(view==='layers'?'properties':'layers');}}>
         <Layers size={16} aria-hidden="true" /><span>Layers</span><small>{editor.slide?.elements.filter(e=>!e.designPattern).length||0}</small><ChevronDown size={14} aria-hidden="true" />
       </button>
+      {#if view==='layers'}
+        <IconButton size="sm" label={layersOnly?'Restore properties':'Expand layers panel'} title={layersOnly?'Restore properties':'Expand layers panel'} aria-controls="inspector-slide-layers" aria-expanded={layersOnly} onclick={()=>enlarged=!enlarged}>
+          {#if layersOnly}<Minimize2 size={16}/>{:else}<Maximize2 size={16}/>{/if}
+        </IconButton>
+      {/if}
+      </div>
       <div id="inspector-slide-layers" class="inspector-layer-content" hidden={view!=='layers'} inert={view!=='layers'}>
         {#if view==='layers'}<LayerBrowser {active} disabled={layoutDisabled}/>{/if}
       </div>
@@ -130,7 +139,10 @@
   }
   .inspector-layers{display:flex;flex-direction:column;flex:none;min-height:0;border-top:1px solid var(--border-subtle)}
   .inspector-layers.expanded{height:45%;min-height:140px;max-height:60%}
-  .layers-disclosure{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:12px;text-align:left;font-size:var(--ui-label);flex:none}
+  .inspector-properties[hidden]{display:none}
+  .inspector-layers.layersOnly{height:100%;max-height:100%;border-top:0}
+  .layers-heading{display:flex;flex:none;align-items:center;padding-right:8px;gap:4px}
+  .layers-disclosure{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;padding:8px 4px 8px 12px;text-align:left;font-size:var(--ui-label);flex:1}
   .layers-disclosure>span{flex:1;font-weight:var(--ui-weight-medium)}
   .layers-disclosure>small{font-size:var(--ui-meta);font-variant-numeric:tabular-nums;color:var(--text-secondary)}
   .layers-disclosure :global(svg){flex:none;color:var(--text-secondary)}
