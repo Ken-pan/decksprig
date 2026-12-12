@@ -16,7 +16,8 @@
   let search = '', searchedAt = 0;
   const panelAt=(level:number)=>cascade&&level?panels[level-1]:menu;
   const controls = (level=cascade?0:path.length) => [...(panelAt(level)?.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)')??[])];
-  const clearHover=()=>{clearTimeout(hoverTimer);};
+  let hovered:EventTarget|null=null;
+  const clearHover=()=>{clearTimeout(hoverTimer);hovered=null;};
   function hideChildren(from=0){for(const panel of panels.slice(from).reverse())if(panel?.matches(':popover-open'))panel.hidePopover();}
   export function openAt(request:ContextRequest) {void show(request).catch(()=>onerror('The context menu could not load. Refresh and try again.'));}
   async function position() {
@@ -36,6 +37,7 @@
       if(row.bottom<=parentBox.top||row.top>=parentBox.bottom){hideChildren(level);path=path.slice(0,level);return;}
       const child=contextSubmenuPlacement({left:parentBox.left,right:parentBox.right,top:row.top},{width:panel.offsetWidth,height:panel.scrollHeight+2},viewport,side);
       if(!child){await drillIn(false);return;}
+      trigger.dataset.submenuSide=child.side;
       panel.style.left=`${child.left}px`;panel.style.top=`${child.top}px`;panel.style.maxHeight=`${child.maxHeight}px`;panel.dataset.uiPlacement=child.side;side=child.side;
     }
   }
@@ -72,6 +74,7 @@
     openedKey = contextKey;
     // Descendant manual popovers stay in the root's native focus/inert boundary.
     (request.target.closest('dialog:modal,[popover]:popover-open') ?? host).append(menu);
+    menu.dataset.input=request.keyboard?'keyboard':'pointer';
     menu.showPopover(); open = true; search = ''; await position();
     await tick(); if (token === serial && open) (controls()[0] ?? menu).focus({preventScroll:true});
   }
@@ -101,7 +104,15 @@
     await tick();await position();(controls(level-1).find(button=>button.dataset.label===label)??controls(level-1)[0])?.focus({preventScroll:true});
   }
   function hover(item:ContextMenuItem,level:number,event:PointerEvent){
-    clearHover();if(!cascade||event.pointerType!=='mouse'||item.disabled)return;
+    if(!cascade||event.pointerType!=='mouse'||hovered===event.currentTarget)return;
+    clearHover();
+    hovered=event.currentTarget;
+    if(item.disabled)return;
+    // Move focus before hiding a previously focused child panel. Otherwise
+    // native popover dismissal can drop focus onto the document body.
+    menu.dataset.input='pointer';
+    (event.currentTarget as HTMLButtonElement).focus({preventScroll:true});
+    search='';
     hoverTimer=setTimeout(()=>{if(!open)return;if(item.children)void enter(item,level,false);else {hideChildren(level);path=path.slice(0,level);}},160);
   }
   function select(item: ContextMenuItem,level:number) {
@@ -115,6 +126,7 @@
     if (event.defaultPrevented || event.isComposing || event.keyCode===229 || event.altKey || event.metaKey || event.ctrlKey) return;
     const panel=(event.target as HTMLElement).closest<HTMLElement>('[data-context-panel]');
     if(panel!==event.currentTarget)return;
+    menu.dataset.input='keyboard';
     const level=Number(panel?.dataset.contextPanel??0),entries=level?path[level-1]?.children??[]:actions?.items??[];
     clearHover();
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(level)void back(level);else if(path.length)void back(path.length);else close(true);return;}
@@ -151,7 +163,7 @@
 {#snippet entries(list:ContextMenuItem[],level:number)}
   {#each list as item}
     {#if item.divider}<div class="ui-menu-divider" role="separator"></div>{/if}
-    <button type="button" role={item.checked===undefined?'menuitem':item.choice?'menuitemradio':'menuitemcheckbox'} aria-label={item.label} aria-checked={item.checked} aria-haspopup={item.children?'menu':undefined} aria-expanded={item.children?path[level]===item:undefined} aria-controls={item.children&&path[level]===item&&cascade?`${id}-submenu-${level}`:undefined} tabindex="-1" data-label={item.label} data-tone={item.tone} disabled={item.disabled} onpointerenter={event=>hover(item,level,event)} onclick={()=>select(item,level)}>
+    <button type="button" role={item.checked===undefined?'menuitem':item.choice?'menuitemradio':'menuitemcheckbox'} aria-label={item.label} aria-checked={item.checked} aria-haspopup={item.children?'menu':undefined} aria-expanded={item.children?path[level]===item:undefined} aria-controls={item.children&&path[level]===item&&cascade?`${id}-submenu-${level}`:undefined} tabindex="-1" data-label={item.label} data-tone={item.tone} disabled={item.disabled} onpointermove={event=>hover(item,level,event)} onclick={()=>select(item,level)}>
       {#if item.icon}<item.icon size={16} aria-hidden="true"/>{:else}<span class="ui-context-icon" aria-hidden="true"></span>{/if}<span>{item.label}</span>{#if item.checked}<Check data-ui-marker size={14} aria-hidden="true"/>{/if}{#if item.children}<ChevronRight data-ui-marker size={14} aria-hidden="true"/>{:else if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
     </button>
   {/each}
@@ -168,3 +180,26 @@
     {/each}
   </div>
 </div>
+
+<style>
+  @media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+    .ui-context-menu { width:max(280px,17.5rem); scrollbar-gutter:auto; }
+    .ui-context-menu button { gap:12px; }
+    .ui-context-menu-title { font-weight:var(--ui-weight-medium); }
+    button[aria-expanded='true']:global([data-submenu-side='left']) > :global(svg[data-ui-marker]) { rotate:180deg; }
+  }
+
+  /* Native :focus-visible can inherit the previous surface's input mode. */
+  :global(:root) .ui-context-menu:global([data-input='pointer']) button:not(:disabled):focus-visible {
+    outline:none;
+  }
+  :global(:root) .ui-context-menu:global([data-input='pointer']) button:not(:disabled):focus-visible:not(:hover,[aria-expanded='true'],[aria-checked='true']),
+  :global(:root) .ui-context-menu:global([data-input='keyboard']) button:not(:disabled):hover:not(:focus,:active,[aria-expanded='true'],[aria-checked='true']) {
+    background:transparent;
+  }
+  :global(:root) .ui-context-menu:global([data-input='keyboard']) button:not(:disabled):focus {
+    outline:2px solid var(--accent-line);
+    outline-offset:-2px;
+    background:var(--state-hover);
+  }
+</style>

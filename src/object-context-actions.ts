@@ -1,5 +1,7 @@
 import {canEditText} from './core/shapes';
-import { Copy, Trash2, Lock, Unlock, Eye, EyeOff, Type, Image, Group, Ungroup, Layers, BringToFront, SendToBack, AlignHorizontalJustifyCenter, LayoutGrid } from '@lucide/svelte';
+import {isDrawingElement} from './core/drawing-identity';
+import {isRegionFill} from './core/resource-purpose';
+import { Files, Trash2, Lock, Unlock, Eye, EyeOff, Type, Image, Crop, Group, Ungroup, Layers, BringToFront, SendToBack, AlignHorizontalJustifyCenter, LayoutGrid } from '@lucide/svelte';
 import { editor } from './core/editor.svelte';
 import { descendants } from './core/container-tree';
 import { canReorderSelection } from './core/stack-order';
@@ -42,12 +44,17 @@ export function objectContextActions(options: {properties:()=>void; replace:(id:
   const primary:ContextMenuItem[]=[
     ...pick,
     ...(selection.length===1&&canEditText(first)&&!hidden?[{label:'Edit text',icon:Type,shortcut:'Enter',onselect:()=>{editor.choose(first.id,false,true);editor.editingId=first.id;}}]:[]),
-    ...(selection.length===1&&first?.type==='image'?[{label:'Replace image',icon:Image,onselect:()=>options.replace(first.id)}]:[]),
   ];
+  if(selection.length===1&&first.type==='image'){
+    primary.push({label:'Replace image',icon:Image,onselect:()=>options.replace(first.id)});
+    if(!hidden&&!editor.sourceMode&&!editor.croppingId&&!first.sourceRegion&&!isRegionFill(first)&&!isDrawingElement(first)){
+      primary.push({label:'Crop image',icon:Crop,onselect:()=>{editor.croppingId=first.id;}});
+    }
+  }
   return {label,items:[
     ...primary,
     ...clipboard.map((item,i)=>({...item,divider:i===0&&primary.length>0})),
-    {label:'Duplicate',icon:Copy,shortcut:'⌘D',onselect:()=>void objectAction(()=>editor.duplicateSelection())},
+    {label:'Duplicate',icon:Files,shortcut:'⌘D',onselect:()=>void objectAction(()=>editor.duplicateSelection())},
     ...(selection.length>1&&!group?[{label:'Group selection',icon:Group,shortcut:'⌘G',divider:true,onselect:()=>editor.group()}]:[]),
     ...(groupActions.length?[{label:'Group',icon:Group,divider:true,children:groupActions}]:[]),
     ...(stack.length?[{label:'Order',icon:BringToFront,divider:!(selection.length>1||groupActions.length),children:stack}]:[]),
