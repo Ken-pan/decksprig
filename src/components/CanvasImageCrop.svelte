@@ -262,7 +262,7 @@
   }
   .docked .crop-toolbar-heading {justify-content:start;gap:8px}
   .docked .crop-toolbar-heading > span {padding:0 4px 0 10px}
-  .crop-toolbar-heading select {width:5.25rem;min-height:36px;padding-inline:10px 6px;background:var(--field-surface);border-radius:var(--r-control)}
+  .crop-toolbar-heading select {width:5.25rem;min-height:36px;padding-inline:10px 6px;background-color:var(--field-surface);border-radius:var(--r-control)}
   .crop-zoom {display:flex;align-items:center;gap:8px;margin:0;padding-inline:8px;font-size:var(--ui-label)}
   .crop-zoom input[type="range"] {width:7.5rem;padding:0;min-height:32px;background:none;cursor:pointer;accent-color:var(--accent)}
   @media(forced-colors:none){
