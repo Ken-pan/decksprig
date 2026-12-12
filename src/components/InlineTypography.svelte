@@ -19,6 +19,8 @@
   const targets=$derived(context?[textRangeTarget(context.element,context.range)]:[]);
   const summary=$derived(textSelectionState(targets));
   const fields=$derived(summary.properties);
+  // Imported paragraphs can be justified, even though the editor offers three alignment choices.
+  const alignmentNote=$derived(fields.align.mixed?'Mixed alignment':targets[0]?.paragraphs?.[0]?.align==='justify'?'Justified':'');
   const choices=$derived(localFontChoices(editor.deck,fields.fontFamily.value));
   const weights=$derived(textWeightOptions(targets,editor.deck?.fonts,editor.deck?.onlineFonts));
   const styles=$derived(editor.deck&&context?documentTextChoices(editor.deck,[context.element]):[]);
@@ -49,7 +51,9 @@
 <div class="inline-type" data-text-formatting onmousedowncapture={keepSelection}>
   {#if context}
     <InspectorSection title="Typography" icon={Type}>
-      <div class="scope">{context.range.start===context.range.end?'New text at cursor':'Selected text'}</div>
+      <div class="scope">
+        {context.range.start===context.range.end?'New text at cursor':'Selected text'}{#if alignmentNote}<span class="alignment-note">{' · '}{alignmentNote}</span>{/if}
+      </div>
       <div class="choice"><select class="ui-property-input" aria-label="Font family" value={fields.fontFamily.mixed?'':fields.fontFamily.value}
         onchange={event=>apply({fontFamily:event.currentTarget.value})}>
         {#if fields.fontFamily.mixed}<option value="" disabled>Mixed fonts</option>{/if}
@@ -101,6 +105,19 @@
   .styles button span{font-size:var(--ui-body)}
   .styles small:last-child{min-width:2ch;text-align:end;font-variant-numeric:tabular-nums}
   .styles span,.styles small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .alignment-note{display:none}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    .alignment-note{display:inline}
+    .inline-type :global(input:placeholder-shown + .field-unit){display:none}
+    /* Keep the role and size legible. Only the family name gives up space. */
+    @container (width > 14rem){
+      .styles{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;column-gap:8px}
+      .styles button{grid-column:1 / -1;grid-template-columns:subgrid}
+      .styles small:nth-child(2){text-align:end}
+    }
+    :global(.inspector-content:has(.inspector-layers.expanded)) .inline-type :global(.panel-section){padding-block:8px}
+    :global(.inspector-content:has(.inspector-layers.expanded)) .inline-type :global(.section-body){padding-top:4px}
+  }
   @container(max-width:14rem){
     .weight-size{grid-template-columns:1fr}
     .inline-type :global(.prefix-label){white-space:normal;text-align:start;line-height:1.25}
