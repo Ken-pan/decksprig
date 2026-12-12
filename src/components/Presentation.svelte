@@ -69,7 +69,7 @@
     if(action.command==='next')go(1);if(action.command==='previous')go(-1);
     if(action.command==='go_to'){const next=deck.slides.findIndex(s=>s.id===action.slideId);if(next<0)throw new Error('Slide no longer exists.');jump(next);}
     if(action.command==='restart')restart();if(action.command==='pause')paused=true;if(action.command==='resume')paused=false;
-    if(action.command==='blackout')blackout=true;if(action.command==='show_slide')blackout=false;
+    if(action.command==='blackout')setBlackout(true);if(action.command==='show_slide')setBlackout(false);
     if (action.command==='speaker_view' && !speakerWindowOpen && !speaker && panel!=='speaker') toggleSpeakerView();
     if (action.command==='close_speaker_view') {
       if (panel==='speaker') closePanel();
@@ -102,7 +102,7 @@
   }
   function go(n: number, automatic = false) {
     if (!automatic) autoplay = false;
-    if (blackout) { blackout = false; return; }
+    if (blackout) { setBlackout(false); return; }
     const next = navigatePresentationCue(deck.slides, index, step, n, deck.slides.map(s => original ? 0 : clickOrders(s).length));
     jump(next.index, next.step);
   }
@@ -136,7 +136,26 @@
     void tick().then(()=>{if(!panel)restoreFocus(origin,canvas);});
   }
   function selectSlide(next: number) { autoplay=false; lastPanelTrigger=canvas; closePanel(); jump(next); }
-  function toggleBlackout() { blackout = !blackout; point = null; reveal(); }
+  let returnToNotes = false;
+  function toggleBlackout() { setBlackout(!blackout); }
+  function setBlackout(next: boolean) {
+    if (blackout === next) return;
+    // The canvas becomes hidden and inline notes leave the DOM during blackout.
+    // Keep the keyboard inside the player without pulling focus from the popup.
+    const active = document.activeElement;
+    if (next) {
+      returnToNotes = Boolean(active?.closest('.speaker-panel'));
+      if (returnToNotes || canvas.contains(active)) viewer.focus({preventScroll:true});
+    }
+    blackout = next;
+    point = null;
+    reveal();
+    if (!next && active === viewer) void tick().then(() => {
+      if (!viewer.open || blackout || panel || document.activeElement !== viewer) return;
+      const notes = returnToNotes && viewer.querySelector<HTMLElement>('.speaker-panel');
+      (notes || canvas).focus({preventScroll:true});
+    });
+  }
   async function close() { if (ownedFullscreen && document.fullscreenElement) await document.exitFullscreen().catch(() => {}); onclose(); }
   async function fullscreen() {
     try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); ownedFullscreen = true; } }
@@ -388,7 +407,7 @@
         <div class="presentation-header-actions"><button class="player-button player-speaker-toggle" bind:this={speakerToggle} onclick={toggleSpeakerView} aria-label={speakerWindowOpen ? 'Speaker window' : 'Speaker view'} aria-pressed={speakerWindowOpen?undefined:speaker} aria-describedby="player-keyboard-help"><PanelRight size={18}/></button><button class="player-button" onclick={fullscreen} aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'} aria-describedby="player-keyboard-help">{#if isFullscreen}<Minimize2 size={18}/>{:else}<Maximize2 size={18}/>{/if}</button></div>
       </header>
       <footer class="presentation-controls" inert={Boolean(panel)} onpointerenter={reveal}>
-        <div class="player-navigation"><button class="player-button" onclick={() => { if (blackout || !firstCue) go(-1); }} aria-disabled={!blackout && firstCue} aria-label="Previous slide or step"><ArrowLeft size={20}/></button><button class="player-count" onclick={e => openPanel('overview',e)} aria-label={`All slides · ${index + 1} / ${deck.slides.length}${slide.hidden?' · Hidden slide shown temporarily':''}${orders.length ? ` · ${step}/${orders.length}` : ''}`} aria-describedby="player-keyboard-help"><strong>{index + 1}<span> / {deck.slides.length}</span></strong>{#if orders.length||slide.hidden}<small>{#if slide.hidden}Hidden slide{#if orders.length} · {/if}{/if}{#if orders.length}{step}/{orders.length}{/if}</small>{/if}</button><button class="player-button" onclick={() => { if (blackout || !lastCue) go(1); }} aria-disabled={!blackout && lastCue} aria-label="Next slide or step"><ArrowRight size={20}/></button></div>
+        <div class="player-navigation"><button class="player-button" onclick={() => { if (blackout || !firstCue) go(-1); }} aria-disabled={!blackout && firstCue} aria-label="Previous slide or step"><ArrowLeft size={20}/></button><button class="player-count" onclick={e => openPanel('overview',e)} aria-describedby="player-keyboard-help"><span class="sr-only">All slides </span><strong>{index + 1}<span> / {deck.slides.length}</span></strong>{#if orders.length||slide.hidden}<small>{#if slide.hidden}Hidden slide{#if orders.length} · {/if}{/if}{#if orders.length}{step}/{orders.length}{/if}</small>{/if}</button><button class="player-button" onclick={() => { if (blackout || !lastCue) go(1); }} aria-disabled={!blackout && lastCue} aria-label="Next slide or step"><ArrowRight size={20}/></button></div>
         {#if autoplay}<button class="player-button presentation-autoplay" onclick={() => autoplay = false} aria-label="Stop autoplay"><Pause size={16}/></button>{/if}
         <button class="player-button" onclick={e => openPanel('tools',e)} aria-label="Presentation tools"><Ellipsis size={20}/></button>
       </footer>
@@ -410,15 +429,19 @@
           <p class="player-panel-hint">Hidden slides are skipped during navigation. Choose any slide to show it, or type its number during the presentation and press Enter.</p>
         {:else if panel === 'speaker'}
           <div class="speaker-choices">
-            <button class="player-tool speaker-choice" aria-labelledby="separate-notes" aria-describedby="separate-hint" aria-disabled={speakerOpening} onclick={openSpeakerWindow}>
-              <ExternalLink size={19} aria-hidden="true"/>
-              <span><strong id="separate-notes">{speakerOpening ? 'Opening speaker window…' : 'Open speaker window'}</strong><span id="separate-hint">Keep notes and the timer in a separate window. Share only the presentation window.</span></span>
-            </button>
+            <div class="speaker-option">
+              <ExternalLink size={18} aria-hidden="true"/>
+              <button class="speaker-choice" aria-describedby="separate-hint" aria-disabled={speakerOpening} onclick={openSpeakerWindow}>
+                {speakerOpening ? 'Opening speaker window…' : 'Open speaker window'}
+              </button>
+              <p id="separate-hint">Keep notes and the timer in a separate window. Share only the presentation window.</p>
+            </div>
             {#if speakerError}<p class="speaker-error" role="alert">{speakerError}</p>{/if}
-            <button class="player-tool speaker-choice" aria-labelledby="local-notes" aria-describedby="local-hint" disabled={speakerOpening || blackout} onclick={showNotesHere}>
-              <PanelRight size={19} aria-hidden="true"/>
-              <span><strong id="local-notes">Show notes here</strong><span id="local-hint">{blackout ? 'Turn off black screen before showing notes here.' : 'Anyone viewing this window will see your notes.'}</span></span>
-            </button>
+            <div class="speaker-option">
+              <PanelRight size={18} aria-hidden="true"/>
+              <button class="speaker-choice" aria-describedby="local-hint" disabled={speakerOpening || blackout} onclick={showNotesHere}>Show notes here</button>
+              <p id="local-hint">{blackout ? 'Turn off black screen before showing notes here.' : 'Anyone viewing this window will see your notes.'}</p>
+            </div>
           </div>
         {:else if panel === 'tools'}
           <div class="player-tools-grid">
