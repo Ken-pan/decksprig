@@ -499,7 +499,7 @@
     {#if (!compact || replacing) && scope === 'browse' && kind !== 'used'}{@render filterToggle()}{/if}
   </form>
   {/if}
-  {#if kind === 'illustration' && scope === 'browse' && !favoriteView && !selected}
+  {#if kind === 'illustration' && scope === 'browse' && !favoriteView && !showDetail}
     {#if graphicsBrowse}
       <div class="resource-graphics-categories" role="group" aria-label="Graphic type">{#each GRAPHIC_CATEGORIES as c}<button class="text-btn" aria-pressed={category === c.id} disabled={importing} onclick={() => chooseGraphicCategory(c.id)}>{c.label}</button>{/each}</div>
     {:else}
@@ -619,7 +619,7 @@
   </div>
   {#if compact && replacing}<div class="resource-replacement-footer ui-popover-more">
     <div class="resource-replacement-choice" role="status">
-      {#if selected}<div class="resource-choice-thumb">{#key previewUrl}<ResourceImage src={previewUrl} alt="" onload={() => previewState = 'ready'} onerror={() => previewState = 'error'} />{/key}</div><div><strong title={selected.title}>{selected.title}</strong><small>{currentChoice ? 'Current image' : previewState === 'error' ? 'Preview unavailable' : !previewReady ? 'Loading preview…' : 'Preview only'}</small></div><Button variant="quiet" size="sm" disabled={importing} aria-label={replacementDetails ? 'Browse resources' : 'Details · Fit, crop and source'} aria-expanded={replacementDetails} onclick={() => {replacementDetails = !replacementDetails;}}> {replacementDetails ? 'Browse' : 'Details'}</Button>
+      {#if selected}<div class="resource-choice-thumb" class:repeatable={isGraphicBackground(selected.id) && graphicInfo(selected).repeatable}>{#key previewUrl}<ResourceImage src={previewUrl} alt="" onload={() => previewState = 'ready'} onerror={() => previewState = 'error'} />{/key}</div><div><strong title={selected.title}>{selected.title}</strong><small>{currentChoice ? 'Current image' : previewState === 'error' ? 'Preview unavailable' : !previewReady ? 'Loading preview…' : 'Preview only'}</small></div><Button variant="quiet" size="sm" disabled={importing} aria-label={replacementDetails ? 'Browse resources' : 'Details · Fit, crop and source'} aria-expanded={replacementDetails} onclick={() => {replacementDetails = !replacementDetails;}}> {replacementDetails ? 'Browse' : 'Details'}</Button>
       {:else}<p>Choose a replacement.</p>{/if}
     </div>
     {#if selected && previewState === 'error'}<Button variant="quiet" onclick={() => previewAttempt++}><RefreshCw size={16} />Retry preview</Button>{/if}

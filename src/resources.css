@@ -345,6 +345,8 @@
 .resource-replacement-choice{display:flex;align-items:center;gap:8px;min-height:44px}
 .resource-choice-thumb{width:44px;height:44px;border-radius:var(--radius-sm);background:var(--replacement-backing,var(--surface-base));overflow:hidden;flex-shrink:0}
 .resource-choice-thumb img{width:100%;height:100%;object-fit:contain}
+/* Crop the center of a repeating pattern at a readable scale without changing its ink. */
+.resource-choice-thumb.repeatable img{object-fit:cover;height:800%;position:relative;top:-350%}
 .resource-replacement-choice>div:not(.resource-choice-thumb){display:grid;gap:2px;min-width:0;flex:1}
 .resource-replacement-choice strong{font-size:var(--ui-label);font-weight:var(--ui-weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resource-replacement-choice small,.resource-replacement-choice>p,.resource-replacement-hint{font-size:var(--ui-meta);color:var(--text-secondary);line-height:var(--ui-line-body)}
@@ -419,6 +421,20 @@
     padding-bottom:0;
     margin-bottom:16px;
   }
+  /* Source stays in place when the selected label grows bolder. Reserve more
+     space for Photos and Graphics, and leave keyboard focus its own outline. */
+  .resource-replacement-views {
+    display:grid;
+    grid-template-columns:1.16fr 1fr .84fr 1.4fr 1fr;
+    --control-selected-surface:var(--state-selected);
+    --control-selected-hover:var(--state-selected-hover);
+    --control-selected-active:var(--state-selected-active);
+    --control-selected-border:transparent;
+  }
+  .resource-replacement-views button[aria-pressed=true] span {font-weight:var(--ui-weight-semibold)}
+  .resource-replacement-views button[aria-pressed=true] svg {stroke-width:2}
+  .resource-library.compact.replacing .resource-graphics-categories {gap:4px}
+  .resource-library.compact.replacing .resource-graphics-categories button {min-width:max-content;flex:1 1 0}
   .resource-library.compact.replacing .resource-quick-count {
     position:absolute;
     width:1px;
