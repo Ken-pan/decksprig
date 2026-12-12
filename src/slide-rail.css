@@ -17,17 +17,23 @@
 }
 .workspace .slide-thumb .thumb-number { position:absolute; z-index:1; left:6px; bottom:6px; display:grid; place-items:center; min-width:22px; min-height:18px; padding:0 4px; border-radius:var(--radius-sm); background:rgb(0 0 0 / 66%); color:#fff; line-height:var(--ui-line-control); pointer-events:none; }
 @media(min-width:1101px) and (hover:hover) and (not (any-pointer:coarse)) {
- .slide-thumb:not(:hover,:focus-visible) > .thumb-number { opacity:0; }
+ .slide-thumb:not(.slide-selected,:hover,:focus-visible) > .thumb-number { opacity:0; }
+ .slide-thumb.slide-selected:not(:hover,:focus-visible) > .thumb-number > span { display:none; }
 }
 .workspace .thumb-selection-mark { left:8px; }
 .workspace .thumb-hidden-mark { top:8px; bottom:auto; }
 @media(min-width:1101px) {
  .workspace .rail-head { padding-inline:12px; }
  .workspace .rail-actions > .text-btn { background:var(--field-surface); }
- .workspace .rail-actions > .text-btn:enabled:hover { background:var(--state-hover); }
+ .workspace .rail-actions > .text-btn:enabled:hover { background:var(--field-surface-hover); }
  .workspace .rail-actions > .text-btn:enabled:active { background:var(--state-active); }
+ /* Reuse the page number's corner for the check, leaving slide titles clear. */
+ .workspace .slide-thumb.slide-selected > .thumb-number { display:flex; align-items:center; justify-content:center; gap:4px; }
  .workspace .rail-foot { padding-inline:8px; }
  .workspace .slide-thumb.drop-before::before,.workspace .slide-thumb.drop-after::after { left:2px; right:2px; }
+}
+@media(min-width:1101px) and (forced-colors:none) {
+ .workspace .slide-list .slide-thumb:is(.slide-selected,:hover) > .thumb-image { border-color:var(--border-subtle); box-shadow:none; }
 }
 @media(max-width:1100px) {
  .workspace .slide-list { padding-block:8px; gap:8px; }

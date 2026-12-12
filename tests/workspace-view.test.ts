@@ -4,3 +4,10 @@ import {copyDeck,reorderedSlides,fitScale,defaultPaneWidths,clampPaneWidth} from
 test('document copies preserve source, content and local font data while using a fresh identity',()=>{const source=newDeck('原稿',[blankSlide()]);source.revision=8;source.provenance={provider:'source',filename:'protected.pptx'};const copy=copyDeck(source);assert.notEqual(copy.id,source.id);assert.equal(copy.revision,0);assert.deepEqual(copy.slides,source.slides);assert.deepEqual(copy.provenance,source.provenance);validateDeck(copy);copy.slides[0].title='changed';assert.notEqual(copy.slides[0].title,source.slides[0].title);});
 test('page drops move only the dragged page with explicit before/after placement',()=>{const ids=['a','b','c','d'];assert.deepEqual(reorderedSlides(ids,'a','c'),['b','a','c','d']);assert.deepEqual(reorderedSlides(ids,'a','c',true),['b','c','a','d']);assert.deepEqual(reorderedSlides(ids,'d','a'),['d','a','b','c']);assert.equal(reorderedSlides(ids,'a','a'),ids);assert.equal(reorderedSlides(ids,'unknown','a'),ids);assert.deepEqual(ids,['a','b','c','d']);});
 test('fit scale is an actual document ratio and pane defaults leave more space on laptops',()=>{assert.equal(fitScale(1440,810,720,600),.5);assert.equal(fitScale(1440,810,1600,405),.5);assert.equal(defaultPaneWidths(1280).left+defaultPaneWidths(1280).right,440);assert.equal(clampPaneWidth('right',20),260);assert.equal(clampPaneWidth('left',500),320);});
+
+test('large desktop pane defaults grow in 4px steps and leave the remaining width to the canvas',()=>{
+  assert.deepEqual(defaultPaneWidths(1440),{left:196,right:280});
+  assert.deepEqual(defaultPaneWidths(1728),{left:220,right:304});
+  assert.deepEqual(defaultPaneWidths(1920),{left:236,right:320});
+  assert.deepEqual(defaultPaneWidths(2560),defaultPaneWidths(1920));
+});

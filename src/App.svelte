@@ -32,11 +32,11 @@
   import { initializeWorkspace,workspaceEntryId,workspaceDocumentURL } from './core/workspace-startup';
   import { flip } from 'svelte/animate';
   import { uiPresence, uiCollapse, uiChange, uiIndicator, uiCurrentSlide, uiFocus, reframeUI, reducedUI, setUIMotion, installUIMotion, type UIMotionPreference } from './ui-motion';
-  import { ResourcesIcon, DocumentStylesIcon } from './components/icons/workspace-icons';
+  import { ResourcesIcon } from './components/icons/workspace-icons';
   import {elementLabel} from './components/element-labels';
   import {Unlock} from '@lucide/svelte';
-  import { ArrowLeft, ArrowRight, ChevronDown, Plus, MousePointer2, Play, Upload, Download, Type, Image, Square, Shapes, Circle, Minus, Table2, ChartColumn, Settings2, PanelRight, Sparkles, LayoutTemplate, FileText, Search, Copy, Trash2, Maximize2, Minimize2, Scan, X, Check, AlertCircle, MoveUp, MoveDown, Layers, BookOpen, Monitor, Sun, Moon, Link2, Info, Ellipsis, History, AppWindow, SquareDashedMousePointer, ExternalLink, Eye, EyeOff } from '@lucide/svelte';
-  let SlideRail=$state<typeof import('./SlideRail.svelte')['default']>();
+  import { ArrowLeft, ArrowRight, ChevronDown, Plus, MousePointer2, Play, Download, Type, Image, Square, Shapes, Circle, Minus, Table2, ChartColumn, Settings2, PanelRight, Sparkles, FileText, Search, Trash2, Maximize2, Minimize2, Scan, X, Check, AlertCircle, MoveUp, MoveDown, Layers, BookOpen, Monitor, Sun, Moon, Link2, Info, Ellipsis, AppWindow, SquareDashedMousePointer, Eye, EyeOff } from '@lucide/svelte';
+  let navigation=$state.raw<typeof import('./editor-navigation')>();
   let SlideCanvas=$state<typeof import('./components/SlideCanvas.svelte')['default']>();
   let InsertionStatus=$state<typeof import('./components/SlideCanvas.svelte')['InsertionStatus']>();
   let loadingCanvas = false, loadingRail = false;
@@ -46,9 +46,9 @@
       loadingCanvas = true;
       void import('./components/SlideCanvas.svelte').then(module => { SlideCanvas = module.default; InsertionStatus = module.InsertionStatus; }).catch(editorViewFailed).finally(() => { loadingCanvas = false; });
     }
-    if (!loadingRail && !SlideRail) {
+    if (!loadingRail && !navigation) {
       loadingRail = true;
-      void import('./SlideRail.svelte').then(module => { SlideRail = module.default; }).catch(editorViewFailed).finally(() => { loadingRail = false; });
+      void import('./editor-navigation').then(module => { navigation = module; }).catch(editorViewFailed).finally(() => { loadingRail = false; });
     }
   }
   $effect(() => { if (editor.deck) loadEditorViews(); });
@@ -1174,7 +1174,29 @@
     <span id="editor-toolbar-help" hidden>Tab enters/leaves; arrows navigate buttons; Home/End jump to ends.</span>
     {#snippet editingPanelPicker()}<ActionMenu class="editing-panel-picker" label={`Editing panel · ${panelOptions.find(option=>option.id===panel)?.label}`} items={panelOptions.map(option=>({label:option.label,checked:panel===option.id,onselect:()=>choosePanel(option.id)}))}><span>{panelOptions.find(option=>option.id===panel)?.label}</span></ActionMenu>{/snippet}
     <div class="workspace" class:selecting-slides={slideSelecting} class:left-hidden={!editor.deck || slidesHidden || canvasFocus} class:right-hidden={!editor.deck || !rightOpen && (!resourceOpen || viewportWidth <= 760) || canvasFocus} class:is-resizing={resizing} class:inspector-expanded={compactPanelOpen&&phoneInspectorExpanded} style:--ui-rail-width={`${leftWidth}px`} style:--ui-panel-width={`${displayedRightWidth()}px`}>
-    <div class="document-navigation" inert={canvasFocus} role="group" aria-label="Document navigation"><button class="icon-btn brand-button" onclick={openLibrary} aria-label={`${BRAND.name} · Open document library`} data-tooltip="Open library"><BrandLockup /></button>{#if editor.deck}<div class="document-controls"><div class="document-title-field"><span class="document-title-size" aria-hidden="true">{documentTitleDraft || 'Document title'}</span><input class="document-name" aria-label="Document title" title={editor.deck?.title} bind:value={documentTitleDraft} placeholder="Document title" maxlength="300" disabled={!editor.deck||Boolean(proposalDeck)} onfocus={event=>event.currentTarget.select()} onchange={event=>{renameCurrent(event.currentTarget);documentTitleDraft=event.currentTarget.value;}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Enter'||event.key==='Escape'){event.preventDefault();event.stopPropagation();if(event.key==='Escape'){documentTitleDraft=editor.deck?.title||'';event.currentTarget.value=documentTitleDraft;}event.currentTarget.blur();void focusCanvasSelection();}}}/></div><ActionMenu label="Document menu" disabled={!editor.deck||Boolean(proposalDeck)} items={[{label:'Open document library',icon:BookOpen,onselect:openLibrary},{label:'New document from template',icon:LayoutTemplate,onselect:()=>modal='templates'},{label:'Rename document',onselect:()=>document.querySelector<HTMLInputElement>('.document-name')?.focus()},{label:'Duplicate document',icon:Copy,onselect:()=>void duplicateDocument()},{label:'Import document',icon:Upload,divider:true,onselect:()=>modal='import'},{label:'Export document',icon:Download,onselect:openExport},{label:'Figma Slides sync',icon:ExternalLink,onselect:openFigmaSync},{label:'Publish presentation website',icon:ExternalLink,onselect:()=>{hostingConnectOnly=false;publishIncludeNotes=false;modal='publish';}},...(hasImportReport?[{label:'Import report',icon:Info,onselect:()=>modal='fidelity'}]:[]),{label:'Undo',shortcut:'⌘Z',disabled:!editor.past.length,onselect:event=>historyAction('undo',event)},{label:'Redo',shortcut:'⇧⌘Z',disabled:!editor.future.length,onselect:event=>historyAction('redo',event)},{label:'Slide details',icon:FileText,divider:true,onselect:openPageElements},{label:'Document styles',icon:DocumentStylesIcon,onselect:()=>openDocumentStyles()},...(editor.deck?.slides.some(s=>s.elements.some(e=>isThemedIllustration(e.resource)))?[{label:'Illustration colors',onselect:()=>modal='illustration-colors'}]:[]),{label:'Document fonts',icon:Type,onselect:()=>{fontLibraryTab='document';modal='fonts';}},{label:'Version history',icon:History,onselect:()=>void openHistory()},{label:'Recent notifications',icon:History,onselect:()=>modal='notifications'},...(slidesHidden?[{label:'Open slides panel',icon:Layers,divider:true,onselect:()=>void openSlidesPanel()}]:[]),...(!rightOpen?[{label:'Open editing panel',icon:PanelRight,divider:!slidesHidden,onselect:()=>void openEditingPanel()}]:[]),{label:'Search and commands',icon:Search,divider:true,onselect:()=>expandSearch('')},{label:'Open AI editor',icon:Sparkles,divider:true,onselect:()=>showPanel('ai')}]} /></div>{/if}</div>
+    <div class="document-navigation" inert={canvasFocus} role="group" aria-label="Document navigation"><button class="icon-btn brand-button" onclick={openLibrary} aria-label={`${BRAND.name} · Open document library`} data-tooltip="Open library"><BrandLockup /></button>{#if editor.deck}<div class="document-controls"><div class="document-title-field"><span class="document-title-size" aria-hidden="true">{documentTitleDraft || 'Document title'}</span><input class="document-name" aria-label="Document title" title={editor.deck?.title} bind:value={documentTitleDraft} placeholder="Document title" maxlength="300" disabled={!editor.deck||Boolean(proposalDeck)} onfocus={event=>event.currentTarget.select()} onchange={event=>{renameCurrent(event.currentTarget);documentTitleDraft=event.currentTarget.value;}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Enter'||event.key==='Escape'){event.preventDefault();event.stopPropagation();if(event.key==='Escape'){documentTitleDraft=editor.deck?.title||'';event.currentTarget.value=documentTitleDraft;}event.currentTarget.blur();void focusCanvasSelection();}}}/></div><ActionMenu label="Document menu" disabled={!editor.deck||Boolean(proposalDeck)} items={[
+      {label:'Open document library',icon:BookOpen,onselect:openLibrary},
+      {label:'New document from template',icon:navigation?.LayoutTemplate,onselect:()=>modal='templates'},
+      {label:'Rename document',icon:navigation?.Pencil,onselect:()=>document.querySelector<HTMLInputElement>('.document-name')?.focus()},
+      {label:'Duplicate document',icon:navigation?.Copy,onselect:()=>void duplicateDocument()},
+      {label:'Import document',icon:navigation?.Upload,divider:true,onselect:()=>modal='import'},
+      {label:'Export document',icon:Download,onselect:openExport},
+      {label:'Figma Slides sync',icon:navigation?.ExternalLink,onselect:openFigmaSync},
+      {label:'Publish presentation website',icon:navigation?.Globe,onselect:()=>{hostingConnectOnly=false;publishIncludeNotes=false;modal='publish';}},
+      ...(hasImportReport?[{label:'Import report',icon:Info,onselect:()=>modal='fidelity'}]:[]),
+      {label:'Undo',icon:navigation?.Undo2,shortcut:'⌘Z',divider:true,disabled:!editor.past.length,onselect:event=>historyAction('undo',event)},
+      {label:'Redo',icon:navigation?.Redo2,shortcut:'⇧⌘Z',disabled:!editor.future.length,onselect:event=>historyAction('redo',event)},
+      {label:'Slide details',icon:FileText,onselect:openPageElements},
+      {label:'Document styles',icon:navigation?.DocumentStylesIcon,onselect:()=>openDocumentStyles()},
+      ...(editor.deck?.slides.some(s=>s.elements.some(e=>isThemedIllustration(e.resource)))?[{label:'Illustration colors',icon:navigation?.PaintBucket,onselect:()=>modal='illustration-colors'}]:[]),
+      {label:'Document fonts',icon:Type,onselect:()=>{fontLibraryTab='document';modal='fonts';}},
+      {label:'Version history',icon:navigation?.History,onselect:()=>void openHistory()},
+      {label:'Recent notifications',icon:navigation?.Bell,onselect:()=>modal='notifications'},
+      ...(slidesHidden?[{label:'Open slides panel',icon:Layers,divider:true,onselect:()=>void openSlidesPanel()}]:[]),
+      ...(!rightOpen?[{label:'Open editing panel',icon:PanelRight,divider:!slidesHidden,onselect:()=>void openEditingPanel()}]:[]),
+      {label:'Search and commands',icon:Search,divider:true,onselect:()=>expandSearch('')},
+      {label:'Open AI editor',icon:Sparkles,onselect:()=>showPanel('ai')}
+    ]} /></div>{/if}</div>
       <div class="workspace-tools" inert={canvasFocus} role="group" aria-label="Workspace actions">{#if editor.deck&&viewportWidth>760}{@render editingPanelPicker()}{/if}
 
         
@@ -1191,7 +1213,7 @@
     <div class="workspace-feedback" class:feedback-in-dialog={Boolean(notificationUI.dialog)} inert={Boolean(notificationUI.dialog)} aria-hidden={Boolean(notificationUI.dialog)}><NotificationOutlet kind="feedback"/></div>
       <aside id="slides-panel" class="slide-rail" aria-label="Slides" inert={!editor.deck || slidesHidden || canvasFocus}><div class="rail-content">
 
-        {#if SlideRail}<SlideRail onSort={openSorter} proposalDeck={Boolean(proposalDeck)} previewDocument={proposalDeck} {previewActiveId} onPreviewSelect={id=>previewActiveId=id} {viewportWidth} {leftWidth} {draggedSlide} {draggedSlides} {dropSlide} {dropAfter} onDragStart={startSlideDrag} {slideDragOver} onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!(event.currentTarget as HTMLElement).contains(event.relatedTarget))dropSlide='';}} {slideDrop} onDragEnd={clearDropFeedback} {toggleSlideHidden} {setSelectedSlidesHidden} onAdd={()=>modal='layout'} {duplicateSlide} slideOrder={step=>slideOrder(step)}/>{/if}
+        {#if navigation}<navigation.SlideRail onSort={openSorter} proposalDeck={Boolean(proposalDeck)} previewDocument={proposalDeck} {previewActiveId} onPreviewSelect={id=>previewActiveId=id} {viewportWidth} {leftWidth} {draggedSlide} {draggedSlides} {dropSlide} {dropAfter} onDragStart={startSlideDrag} {slideDragOver} onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!(event.currentTarget as HTMLElement).contains(event.relatedTarget))dropSlide='';}} {slideDrop} onDragEnd={clearDropFeedback} {toggleSlideHidden} {setSelectedSlidesHidden} onAdd={()=>modal='layout'} {duplicateSlide} slideOrder={step=>slideOrder(step)}/>{/if}
       </div><!-- Keyboard adjustable split-pane separator. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="pane-resizer left-resizer" class:gesture-pane={resizing&&paneGesture?.side==='left'} role="separator" tabindex="0" aria-label="Resize slides panel" aria-orientation="vertical" aria-valuemin="140" aria-valuemax="320" aria-valuenow={leftWidth} onpointerdown={event=>resizePane(event,'left')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'left')}></div></aside>

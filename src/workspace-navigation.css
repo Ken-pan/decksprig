@@ -7,6 +7,7 @@
 @media(min-width:1101px) {
  .workspace:not(.left-hidden)>.document-navigation { border-bottom:1px solid var(--border-subtle); }
  .workspace .document-navigation { padding-inline:8px; }
+ .document-title-field > .document-name:focus-visible { border-color:transparent; outline:2px solid var(--accent-line); outline-offset:-2px; }
  .document-controls { gap:0; }
 }
 @media(min-width:761px) and (pointer:fine) {
