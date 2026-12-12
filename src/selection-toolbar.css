@@ -87,6 +87,7 @@
   .selection-context[data-anchor=text][data-row] .cell-type {min-width:72px}
   .selection-context[data-anchor=text][data-row] .cell-type .font-trigger {min-width:0;max-width:100%}
   .selection-context[data-anchor=text][data-row] .text-quick-tools > button {flex:none}
+  .selection-context[data-tight-type] > button .selection-secondary-label,
   .selection-context[data-anchor=text][data-tight-type] .selection-completion-actions svg {display:none}
   .selection-context[data-anchor=text][data-tight-type] .selection-completion-actions button {padding-inline:8px}
 }

@@ -28,11 +28,17 @@
   }
   .workspace:not(.left-hidden) > .document-navigation {padding-inline:8px 12px;border-bottom:var(--workspace-edge)}
   .workspace:not(.right-hidden) > .workspace-tools {padding-inline:8px var(--workspace-inset);border-bottom:var(--workspace-edge)}
-  .workspace :is(.document-controls,.rail-actions) > .ui-action-menu {
+  .workspace :is(.document-controls,.rail-actions,.object-heading,.selection-context) > .ui-action-menu {
     width:max(280px,17.5rem);
     scrollbar-gutter:auto;
   }
-  .workspace :is(.document-controls,.rail-actions) > .ui-action-menu button {gap:12px}
+  .workspace :is(.document-controls,.rail-actions,.object-heading,.selection-context) > .ui-action-menu button {gap:12px}
+  /* Reserve the leading icon column only in menus that use it. Trailing
+     check marks in radio menus don't change the text inset. */
+  .ui-action-menu:has(> button > svg:first-child) > button:has(> span:first-child)::before {
+    content:"";
+    flex:0 0 16px;
+  }
   .workspace .rail-head .sorter-trigger {gap:12px}
   .workspace .rail-head .sorter-trigger,
   .workspace .workspace-tools .editing-panel-picker > button {font-weight:var(--ui-weight-semibold)}

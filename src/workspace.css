@@ -61,7 +61,7 @@
 .object-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .object-heading > .object-heading-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .object-heading strong { font-size: var(--ui-text); font-weight: var(--ui-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.object-heading span { font-size: var(--ui-meta); color: var(--text-secondary); }
+.object-heading > span, .object-heading-copy > span { font-size: var(--ui-meta); color: var(--text-secondary); }
 .object-menu > button { width: 36px; padding: 0; }
 .reference-summary > svg { color: var(--text-secondary); }
 .ai-panel[data-review='true'] { overflow: hidden; }
