@@ -4,7 +4,7 @@ import { applyImmutableOperations, type Operation, type Proposal, type Alignment
 import { uid, type Deck, type SlideElement, type Slide, type GroupLayout, type SlideGroup } from './model';
 import { selectedLayout,dragLayoutMember } from './object-layout';
 import { draftRecord, readDraft, saveImmutableDraft } from './drafts';
-import {slideGroups,descendants,ancestorIds,treeSelection,selectionRoots,selectionTarget,editingSelectionScope,individualSelectionScope,createContainerTree,type ContainerTree} from './container-tree';
+import {slideGroups,descendants,ancestorIds,treeSelection,selectionRoots,canGroupRoots,selectionTarget,editingSelectionScope,individualSelectionScope,createContainerTree,type ContainerTree} from './container-tree';
 import { resolveDeckTextSizing, resolveDeckTextSizingAsync, resolveSlideTextSizing,textSizeEpoch } from './text-layout';
 import { cloneDocumentData as clone } from './document-data';
 import {adoptDeckRevision,takeDeckRevision,validateDeckRevision} from './document-revision';
@@ -118,6 +118,10 @@ export class Editor {
   get selectedContainer():string {const id=this.selectedGroup;if(!id)return '';const es=this.containerTree?.descendants(id)??[],visible=es.filter(e=>!e.hidden),leaves=visible.length?visible:es;return leaves.length&&leaves.length===this.selected.length&&leaves.every(e=>this.selectedIds.has(e.id))?id:'';}
   get editingGroup():string {const id=this.editingGroupId;return id&&this.containerTree?.groupById.has(id)?id:'';}
   get selectionScope():string {return this.selectedContainer||(this.individualSelection?individualSelectionScope:this.selected.length===1?this.selected[0]:this.editingGroup?editingSelectionScope(this.editingGroup):'');}
+  get canGroupSelection():boolean {
+    const tree=this.containerTree;
+    return Boolean(tree&&this.slide&&this.selected.length>1&&canGroupRoots(tree,selectionRoots(this.slide,this.selected,this.selectionScope,tree)));
+  }
   get selection(): SlideElement[] { const ids=this.selectedIds;return this.slide?.elements.filter(e => ids.has(e.id)) ?? []; }
   get dirty(): boolean { return Boolean(this.deck && this.deck.revision > this.savedRevision); }
   get recovery(): Deck | undefined { return this.recoveries[this.recoveryIndex]; }

@@ -75,7 +75,8 @@
   let containerPanels=$state({scale:false,hierarchy:false});
   let sameType=$derived(capabilities.sameType);
   let allLocked=$derived(selection.every(v=>v.locked));
-  let mixedLocks=$derived(selection.some(v=>v.locked)&&!allLocked);
+  let anyLocked=$derived(selection.some(v=>v.locked));
+  let mixedLocks=$derived(anyLocked&&!allLocked);
   let positionBounds=$derived(editor.slide?selectionFrame(editor.slide,editor.selected,editor.selectionScope):null);
   function mixed(key:keyof SlideElement){if(sameType&&canEditText(e)&&(e?.type==='text'||key!=='fill')&&textProperties.includes(key as TextProperty))return textStates[key as TextProperty].mixed;const items=propertyItems;if(key==='verticalAlign'&&isTextShape(e))return items.some(v=>shapeTextElement(v).verticalAlign!==shapeTextElement(items[0]).verticalAlign);return items.some(v=>v[key]!==items[0]?.[key]);}
   function textValue<K extends TextProperty>(key: K) { return textStates[key].value ?? e[key]; }
@@ -153,14 +154,14 @@
   <div class="panel-section object-summary">
     <div class="object-heading">
       <span class="object-type-icon"><ObjectIcon size={16} aria-hidden="true" /></span>
-      <div class="object-heading-copy">
+      <div class="object-heading-copy" class:multiple={!single}>
         {#if single}<input class="object-name" aria-label="Object name" title={e.name} value={e.name} maxlength="200" disabled={e.locked} onchange={event=>{const name=event.currentTarget.value.trim();event.currentTarget.value=name||e.name;if(name&&name!==e.name)editor.patch({name});}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();event.currentTarget.value=e.name;}}} />{:else}<strong>{editor.selection.length} objects</strong>{/if}
-        {#if !single||e.sourceRegion||e.pageElement}<span>{sameType && (!drawings.any || drawings.all) ? elementLabel(e) : 'Mixed types'}{#if mixedLocks} · {editable.length} editable{/if}</span>{/if}
+        {#if !single||e.sourceRegion||e.pageElement}<span>{mixedLocks ? `${editable.length} editable` : selection.every(item=>elementLabel(item)===elementLabel(e)) ? elementLabel(e) : 'Mixed types'}</span>{/if}
       </div>
       <ActionMenu class="object-menu" label="Object actions" iconOnly items={[
         ...objectClipboardActions(),
         {label: single ? 'Duplicate object' : 'Duplicate objects', icon: Copy, disabled: allLocked, onselect: event => void objectAction(() => editor.duplicateSelection(),event)},
-        {label: allLocked ? (single ? 'Unlock object' : 'Unlock objects') : (single ? 'Lock object' : 'Lock objects'), icon: allLocked ? Unlock : Lock, onselect: () => editor.patch({locked: !allLocked})},
+        {label: anyLocked ? (single ? 'Unlock object' : 'Unlock objects') : (single ? 'Lock object' : 'Lock objects'), icon: anyLocked ? Unlock : Lock, onselect: () => editor.patch({locked: !anyLocked})},
         ...groupExitActions(),
         {label: 'Bring forward', icon: BringForward, divider: true, disabled: !canReorderSelection(editor.slide,editor.selected,1,editor.selectionScope), onselect: () => editor.reorderSelection(1)},
         {label: 'Send backward', icon: SendBackward, disabled: !canReorderSelection(editor.slide,editor.selected,-1,editor.selectionScope), onselect: () => editor.reorderSelection(-1)},
@@ -170,7 +171,7 @@
   </div>
   {#if allLocked}
     <div class="inspector-lock-state"><p><Lock size={16} aria-hidden="true" /><span>{single ? 'Locked object' : 'Locked selection'}</span></p><Button variant="secondary" class="full" onclick={() => editor.patch({locked:false})}><Unlock size={16} />{single ? 'Unlock object' : 'Unlock objects'}</Button></div>
-  {:else if mixedLocks}<p class="inspector-selection-note">Changes apply to {editable.length} editable {editable.length===1?'object':'objects'}. Locked objects stay unchanged.</p>{/if}
+  {:else if mixedLocks}<p class="inspector-selection-note">Unlock all objects to group them.</p>{/if}
   {#if !single||editor.editingId!==e.id}<GroupMembership standalone/>{/if}
   <fieldset class="object-properties" disabled={allLocked}>
     {#if single&&editor.editingId===e.id}
@@ -183,7 +184,7 @@
           <div class="layout-property-row" class:has-ratio-toggle={row===1&&showRatioToggle} class:dimensions-linked={row===1&&showRatioToggle&&ratioState===true}>
             {#each fields as [key,label]}
               {@const auto = sameType&&e.type==='text'&&(key==='w'?sizing==='auto-width':key==='h'&&sizing!==''&&sizing!=='fixed')}
-              <div class="layout-field"><NumberField unit="px" {label} presets={editor.deck?layoutNumberPresets(key,editor.deck,positionBounds??e):[]} prefix={key==='w'?'W':key==='h'?'H':label} disabled={!single&&!positionBounds||single&&Boolean(memberLayout)&&(key==='x'||key==='y')&&memberLayout!.order.length>1} value={!single&&positionBounds?positionBounds[key as 'x'|'y'|'w'|'h']:e[key as 'x'|'y'|'w'|'h']} mixed={!single?!positionBounds:mixed(key as keyof SlideElement)} automatic={single&&Boolean(auto)} min={key==='w'||key==='h'?1:-20000} max={20000} step="any" increment={4} hint={auto?key==='w'?'Enter a width to fix it and keep automatic height':'Enter a height to use fixed size':`${label} in px · ↑ / ↓ adjusts by 1 · Shift adjusts to the next 4 px value`} onchange={value=>number(value,key as keyof SlideElement)}/></div>
+              <div class="layout-field"><NumberField geometry unit="px" {label} presets={editor.deck?layoutNumberPresets(key,editor.deck,positionBounds??e):[]} prefix={key==='w'?'W':key==='h'?'H':label} disabled={!single&&!positionBounds||single&&Boolean(memberLayout)&&(key==='x'||key==='y')&&memberLayout!.order.length>1} value={!single&&positionBounds?positionBounds[key as 'x'|'y'|'w'|'h']:e[key as 'x'|'y'|'w'|'h']} mixed={!single?!positionBounds:mixed(key as keyof SlideElement)} automatic={single&&Boolean(auto)} min={key==='w'||key==='h'?1:-20000} max={20000} step="any" increment={4} hint={auto?key==='w'?'Enter a width to fix it and keep automatic height':'Enter a height to use fixed size':`${label} in px · ↑ / ↓ adjusts by 1 · Shift adjusts to the next 4 px value`} onchange={value=>number(value,key as keyof SlideElement)}/></div>
               {#if key==='w'&&showRatioToggle}<Button variant="quiet" size="sm" kind="icon" class="ratio-toggle" aria-label="Keep aspect ratio" aria-pressed={ratioState} aria-describedby={`${inspectorId}-ratio-help`} title={ratioState===true?'Unlink width and height · Shift reverses this while dragging':'Link width and height · Shift reverses this while dragging'} onclick={()=>editor.patch({aspectRatioLocked:ratioState!==true})}>{#if ratioState===true}<Link2 size={12} aria-hidden="true"/>{:else}<Unlink2 size={12} aria-hidden="true"/>{/if}</Button>{/if}
             {/each}
             {#if row===1&&showRatioToggle&&ratioState===true}
@@ -201,9 +202,9 @@
     {#if single&&e.type==='text'}
       <TextOverflow element={e} onexpand={()=>patchText({textSizing:'auto-height'})}/>
     {/if}
-      {#if !(single&&e.type==='text')}<div class="property-grid"><NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div>{/if}
+      {#if !(single&&e.type==='text')}<div class="property-grid"><NumberField geometry label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div>{/if}
       {#if !single}
-        <p class="compact-hint">Width and height scale the editable selection together.</p>
+        <p class="compact-hint">Width and height scale together.</p>
         <AlignmentControls dense/>
       {:else}
         {#if textMember}
@@ -216,13 +217,17 @@
             <summary><span>{textMember?'Alignment and rotation':'Transform'}</span><ChevronDown size={14}/></summary>
             <div class="inspector-disclosure-body">
               {#if textMember}<AlignmentControls dense/>{/if}
-              <NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/>
+              <NumberField geometry label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/>
             </div>
           </details>
         {/if}
       {/if}
-      {#if canAddAutoLayout(editor.selected.length,editor.selectedContainer)&&!memberLayout&&!allLocked}<details class="inspector-disclosure" bind:open={sections.layout} use:uiDisclosure={next=>sections.layout=next}><summary><span>Auto layout</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><ObjectAutoLayout bind:disclosures={layoutPanels}/></div></details>{/if}
-      {#if !allLocked&&editor.selection.length>1}<div class="inspector-actions"><Button variant="quiet" disabled={editable.length<2} onclick={grouping}><Group size={16}/>Group</Button></div>{/if}
+      {#if !allLocked&&!single}
+        <div class="selection-structure">
+          {#if canAddAutoLayout(editor.selected.length,editor.selectedContainer)&&!memberLayout}<details class="inspector-disclosure" bind:open={sections.layout} use:uiDisclosure={next=>sections.layout=next}><summary><span>Auto layout</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><ObjectAutoLayout bind:disclosures={layoutPanels}/></div></details>{/if}
+          <div class="inspector-actions"><Button variant="quiet" disabled={!editor.canGroupSelection} onclick={grouping}><Group size={16}/>Group</Button></div>
+        </div>
+      {/if}
     </section>
     {#if memberLayout&&!textMember}<ObjectAutoLayout bind:disclosures={layoutPanels}/>{/if}
     {#if drawings.all}
@@ -276,13 +281,13 @@
       {#if capabilities.radius&&!capabilities.shapeType}<NumberField label="Corner radius" icon={RadiusIcon} presets={[0,4,8,12,16,24,32,48,64]} value={e.radius} mixed={mixed('radius')} min={0} max={500} unit="px" step="any" onchange={value=>number(value,'radius')}/>{/if}
       {#if capabilities.fill}
         {@const title=['text','table'].includes(e.type)?'Text':e.type==='chart'?'Series':'Fill'}
-        <PropertyRow label={title}><ColorField label={`${title} color`} value={e.type==='text'?textValue('fill'):e.fill} mixed={mixed('fill')} roles={colorRoles} roleValue={colorLink('fill')} onrole={styleEligible&&!editor.editingId?role=>linkColor('fill',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={value=>e.type==='text'?patchText({fill:value},'color'):editor.patch({fill:value},'color')}/></PropertyRow>
+        <PropertyRow label={title}><ColorField label={`${title} color`} value={e.type==='text'?textValue('fill'):e.fill} mixed={mixed('fill')} samples={propertyItems.map(item=>item.fill)} roles={colorRoles} roleValue={colorLink('fill')} onrole={styleEligible&&!editor.editingId?role=>linkColor('fill',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={value=>e.type==='text'?patchText({fill:value},'color'):editor.patch({fill:value},'color')}/></PropertyRow>
       {/if}
       {#if capabilities.stroke}
         {@const title=e.type==='table'?'Border':'Stroke'}
         {#if hasStroke}
           <div class="stroke-properties">
-            <PropertyRow label={title}><ColorField label={`${title} color`} value={e.stroke} mixed={mixed('stroke')} roles={colorRoles} roleValue={colorLink('stroke')} onrole={styleEligible&&!editor.editingId?role=>linkColor('stroke',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={stroke}/></PropertyRow>
+            <PropertyRow label={title}><ColorField label={`${title} color`} value={e.stroke} mixed={mixed('stroke')} samples={propertyItems.map(item=>item.stroke)} roles={colorRoles} roleValue={colorLink('stroke')} onrole={styleEligible&&!editor.editingId?role=>linkColor('stroke',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={stroke}/></PropertyRow>
             {#if shapes}<div class="stroke-width"><NumberField label="Stroke width" preset="stroke" prefix="Width" value={e.strokeWidth} mixed={mixed('strokeWidth')} min={0} max={100} unit="px" step="any" onchange={value=>number(value,'strokeWidth')}/></div>{/if}
           </div>
         {:else}
@@ -306,6 +311,13 @@
   .object-heading{gap:8px;min-width:0}
   .object-type-icon{display:grid;place-items:center;width:32px;height:32px;flex:none;color:var(--text-secondary)}
   .object-heading-copy{flex:1;min-width:0;gap:2px}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    .object-heading .object-heading-copy.multiple{flex-direction:row;align-items:baseline;gap:8px;flex-wrap:wrap;row-gap:0}
+    .object-heading-copy.multiple>span{color:var(--text-secondary)}
+    .object-heading-copy.multiple>span::before{content:'·';margin-right:8px}
+    .object-properties :global(input:placeholder-shown + .field-unit){display:none}
+    p.inspector-selection-note{border:0;padding:0 var(--properties-inset,16px) 4px}
+  }
   .object-heading-copy>span{font-size:var(--ui-meta);line-height:var(--ui-line-body)}
   .object-name{padding:4px 8px;margin-left:-8px;min-height:32px;font-size:var(--ui-text);border-radius:var(--r-control)}
   .object-name:not(:focus){text-overflow:ellipsis}
@@ -353,6 +365,13 @@
   .property-choice-row>span{display:flex;flex-direction:column;flex:none;gap:2px}
   .property-choice-row small{font-size:var(--ui-meta)}
   .property-choice-row :global(.property-choice){flex:none;max-width:100%}
+  .selection-structure{display:contents}
+  @media(min-width:1101px) and (pointer:fine){
+    @container(min-width:14rem){
+      .selection-structure:has(details:not([open])){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px}
+      .selection-structure .inspector-disclosure>summary{color:var(--text-primary);font-size:var(--ui-text)}
+    }
+  }
   .inspector-disclosure{min-width:0}
   .inspector-disclosure>summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;list-style:none;color:var(--text-secondary);font-size:var(--ui-label)}
   .inspector-disclosure>summary::-webkit-details-marker{display:none}

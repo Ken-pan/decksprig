@@ -2,7 +2,7 @@ import {slideLabel} from './core/slide-label';
 import type {BlockId} from './core/deck-blocks';
 import type { Deck } from './core/model';
 import type { Editor } from './core/editor.svelte';
-import { createContainerTree, selectionRoots } from './core/container-tree';
+import { createContainerTree, selectionRoots, canGroupRoots } from './core/container-tree';
 
 export type SearchScope = 'all' | 'slide' | 'object' | 'command';
 export type SearchAction = {
@@ -141,7 +141,7 @@ export function selectionSearchActions(editor: Selection, actions: SelectionActi
     add('unlock', 'Unlock selection', 'objects 解锁', () => actions.lock(false));
   } else {
     if (grouped) add('ungroup', 'Ungroup selection', 'objects 取消组合 解组', () => actions.group(true), '⇧⌘G');
-    else if (roots.length >= 2 && !roots.some(id => tree.stats.get(id)?.locked))
+    else if (canGroupRoots(tree,roots))
       add('group', 'Group selection', 'objects 组合 分组', () => actions.group(false), '⌘G');
     add('lock', 'Lock selection', 'objects 锁定', () => actions.lock(true));
   }

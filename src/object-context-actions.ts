@@ -55,7 +55,7 @@ export function objectContextActions(options: {properties:()=>void; replace:(id:
     ...primary,
     ...clipboard.map((item,i)=>({...item,divider:i===0&&primary.length>0})),
     {label:'Duplicate',icon:Files,shortcut:'⌘D',onselect:()=>void objectAction(()=>editor.duplicateSelection())},
-    ...(selection.length>1&&!group?[{label:'Group selection',icon:Group,shortcut:'⌘G',divider:true,onselect:()=>editor.group()}]:[]),
+    ...(!group&&editor.canGroupSelection?[{label:'Group selection',icon:Group,shortcut:'⌘G',divider:true,onselect:()=>editor.group()}]:[]),
     ...(groupActions.length?[{label:'Group',icon:Group,divider:true,children:groupActions}]:[]),
     ...(stack.length?[{label:'Order',icon:BringToFront,divider:!(selection.length>1||groupActions.length),children:stack}]:[]),
     ...(arrange.length?[{label:'Arrange',icon:AlignHorizontalJustifyCenter,children:arrange}]:[]),
