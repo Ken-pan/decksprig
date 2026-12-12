@@ -1,5 +1,6 @@
 import type { SlideElement, TextRun, TextParagraph } from './model';
 import { textStylePatch } from './text-style';
+import { segmentAt, textGraphemes } from './text-graphemes';
 
 export type TextFormatPatch = Pick<Partial<SlideElement>, 'fontFamily' | 'fontSize' | 'fontWeight' | 'italic' | 'underline' | 'strikethrough' | 'fill' | 'align' | 'letterSpacing'> & Pick<Partial<TextRun>,'baseline'>;
 export interface TextRange { start: number; end: number }
@@ -8,8 +9,17 @@ export interface TextFormatState { element: SlideElement; range: TextRange; capa
 export function boundedTextRange(text: string, range: TextRange): TextRange {
   let start = Math.max(0, Math.min(text.length, Math.min(range.start, range.end)));
   let end = Math.max(start, Math.min(text.length, Math.max(range.start, range.end)));
-  const dividesPair = (i: number) => i > 0 && i < text.length && /[\uD800-\uDBFF]/.test(text[i - 1]) && /[\uDC00-\uDFFF]/.test(text[i]);
-  if (start !== end) { if (dividesPair(start)) start--; if (dividesPair(end)) end++; }
+  const segments = textGraphemes(text);
+  // A caret stays collapsed. Formatting a partial glyph includes its complete
+  // combining marks, variation selectors, skin tones and joined emoji.
+  if (start === end) {
+    const at = segmentAt(text,segments,start);
+    if (at && start > at.index) start = end = at.index + at.segment.length;
+  } else {
+    const last = segmentAt(text,segments,end - 1);
+    start = segmentAt(text,segments,start)?.index ?? start;
+    if (last) end = last.index + last.segment.length;
+  }
   return {start, end};
 }
 function sourceParagraphs(e: SlideElement): TextParagraph[] {
@@ -70,8 +80,11 @@ export function textRangeStylePatch(e: SlideElement, patch: TextFormatPatch, sel
 
 export function textRangeTarget(e: SlideElement, selection: TextRange): SlideElement {
   const range = boundedTextRange(e.text, selection);
-  const start = range.start === range.end ? Math.max(0, range.start - 1) : range.start;
-  const end = range.start === range.end ? Math.min(e.text.length, start + 1) : range.end;
+  let {start,end} = range;
+  if (start === end) {
+    const adjacent = segmentAt(e.text,textGraphemes(e.text),Math.max(0,start - 1));
+    if (adjacent) { start = adjacent.index; end = start + adjacent.segment.length; }
+  }
   let offset = 0;
   const paragraphs: TextParagraph[] = [];
   for (const p of sourceParagraphs(e)) {
