@@ -303,7 +303,7 @@
   // Preview backing follows the ink, independently of the editor's appearance.
   function iconPreviewBackground(ink: string) { return swatchInk(ink) === '#ffffff' ? 'paper' : 'dark'; }
   function resourcePreviewBackground(item: ResourceItem, ink: string) {
-    if (item.kind === 'icon' || isGraphic(item) && !isGraphicBackground(item.id)) return iconPreviewBackground(ink);
+    if (item.kind === 'icon' || isGraphic(item) && (replacing || !isGraphicBackground(item.id))) return iconPreviewBackground(ink);
     return item.kind === 'illustration' && !isGraphicBackground(item.id) ? 'paper' : 'checker';
   }
   function canSoftenPreview(item: ResourceItem, ink: string) {
@@ -461,12 +461,12 @@
   <Button kind={compact || graphicsBrowse ? 'icon' : 'text'} class="resource-filter-toggle" aria-label={`Filters${activeFilters.length ? ` (${activeFilters.length} active)` : ''}`} title="Filters" aria-expanded={filtersOpen} aria-controls="resource-filters" disabled={importing} onclick={() => filtersOpen = !filtersOpen}><SlidersHorizontal size={16} />{#if !compact && !graphicsBrowse}<span>Filters</span>{/if}{#if activeFilters.length && !graphicsBrowse}<span class="resource-filter-count" aria-hidden="true">{activeFilters.length}</span>{/if}</Button>
 {/snippet}
 
-<div class="resource-library ui-control-surface ui-property-surface" class:compact class:replacing class:replacement-browsing={compact && replacing && !replacementDetails} class:graphics-browsing={graphicsBrowse} bind:this={libraryNode} class:detail-open={showDetail}>
+<div class="resource-library ui-control-surface ui-property-surface" class:compact class:replacing class:replacement-browsing={compact && replacing && !replacementDetails} class:graphics-browsing={graphicsBrowse} bind:this={libraryNode} class:detail-open={showDetail} data-replacement-backing={replacing && selected ? resourcePreviewBackground(selected, color) : undefined}>
   <div class="resource-content">
   {#if replacing}<div class="resource-replacement-target">
     {#if target?.src}<ResourceImage src={target.src} alt="Current image" />{/if}
-    <div><span>Replacing</span><strong title={target?.name}>{target?.name || 'Image'}</strong><small>{replaceDisabled ? target?.locked ? 'Unlock this image to replace it' : 'Select the image again' : 'Frame stays · Original proportions'}</small></div>
-    {#if compact}<Button variant="quiet" class="resource-replacement-upload" aria-label="Upload replacement image" disabled={importing || replaceDisabled} onclick={() => onlocal(false, {...viewState(), selected: undefined})}><Upload size={16} /><span>Upload</span></Button>{/if}
+    <div>{#if !compact}<span>Replacing</span>{/if}<strong title={target?.name}>{target?.name || 'Image'}</strong><small>{replaceDisabled ? target?.locked ? 'Unlock this image to replace it' : 'Select the image again' : 'Keeps size and position'}</small></div>
+    {#if compact}<Button kind="icon" size="sm" title="Upload replacement image" class="resource-replacement-upload" aria-label="Upload replacement image" disabled={importing || replaceDisabled} onclick={() => onlocal(false, {...viewState(), selected: undefined})}><Upload size={16} /></Button>{/if}
   </div>{/if}
   {#if compact}
   <div class="resource-quick-controls">
@@ -619,12 +619,12 @@
   </div>
   {#if compact && replacing}<div class="resource-replacement-footer ui-popover-more">
     <div class="resource-replacement-choice" role="status">
-      {#if selected}<div class="resource-choice-thumb">{#key previewUrl}<ResourceImage src={previewUrl} alt="" onload={() => previewState = 'ready'} onerror={() => previewState = 'error'} />{/key}</div><div><strong>{selected.title}</strong><small>{currentChoice ? 'Current image' : previewState === 'error' ? 'Preview unavailable' : !previewReady ? 'Loading preview…' : 'Preview · Not applied'}</small></div><Button variant="quiet" size="sm" disabled={importing} aria-label={replacementDetails ? 'Browse resources' : 'Details · Fit, crop and source'} aria-expanded={replacementDetails} onclick={() => {replacementDetails = !replacementDetails;}}> {replacementDetails ? 'Browse' : 'Details'}</Button>
+      {#if selected}<div class="resource-choice-thumb">{#key previewUrl}<ResourceImage src={previewUrl} alt="" onload={() => previewState = 'ready'} onerror={() => previewState = 'error'} />{/key}</div><div><strong title={selected.title}>{selected.title}</strong><small>{currentChoice ? 'Current image' : previewState === 'error' ? 'Preview unavailable' : !previewReady ? 'Loading preview…' : 'Preview only'}</small></div><Button variant="quiet" size="sm" disabled={importing} aria-label={replacementDetails ? 'Browse resources' : 'Details · Fit, crop and source'} aria-expanded={replacementDetails} onclick={() => {replacementDetails = !replacementDetails;}}> {replacementDetails ? 'Browse' : 'Details'}</Button>
       {:else}<p>Choose a replacement.</p>{/if}
     </div>
     {#if selected && previewState === 'error'}<Button variant="quiet" onclick={() => previewAttempt++}><RefreshCw size={16} />Retry preview</Button>{/if}
     <div class="resource-replacement-commit"><Button variant="quiet" disabled={importing} onclick={onclose}>Cancel</Button><Button variant="primary" busy={importing} disabled={!selected || !previewReady || replaceDisabled || currentChoice} onclick={() => importItems([selected!], true)}><Replace size={16} />Replace image</Button></div>
-    {#if importing}<div class="resource-import-progress"><span role="status">Preparing image…</span><Button variant="quiet" onclick={() => importController?.abort()}>Stop</Button></div>{:else}<p class="resource-replacement-hint">{target?.sourceRegion || target?.crop ? 'Crop resets · ' : 'Original proportions · '}You can undo</p>{/if}
+    {#if importing}<div class="resource-import-progress"><span role="status">Preparing image…</span><Button variant="quiet" onclick={() => importController?.abort()}>Stop</Button></div>{:else}<p class="resource-replacement-hint">{target?.sourceRegion || target?.crop || target?.imagePosition || target?.imageSize || (target?.imageZoom ?? 1) !== 1 ? 'Crop resets · ' : 'Original proportions · '}You can undo</p>{/if}
   </div>
   {:else if compact && importing}<div class="resource-quick-footer ui-popover-more"><div class="resource-import-progress">{#if !showDetail || batchMode}<span class="spinner" aria-hidden="true"></span>{/if}<span role="status">Preparing {completed} / {importCount}</span><Button variant="quiet" onclick={() => importController?.abort()}>Cancel</Button></div></div>
   {:else if !compact}<DialogFooter class="resource-footer" inset stacked>

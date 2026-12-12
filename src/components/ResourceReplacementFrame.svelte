@@ -14,6 +14,6 @@
 
 <style>
   .resource-frame-stage{display:grid;place-items:center;min-height:100px;background:var(--surface-base);padding:12px;border-radius:var(--radius-sm)}
-  .resource-frame-image{position:relative;overflow:hidden;width:100%;background:var(--surface-top)}
+  .resource-frame-image{position:relative;overflow:hidden;width:100%;background:var(--replacement-backing,var(--surface-top))}
   .resource-frame-image :global(img){display:block}
 </style>

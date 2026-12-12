@@ -3,6 +3,7 @@
 @media (min-width:1101px) and (hover:hover) and (pointer:fine) {
   .editor-app:not(.welcome-workspace) .workspace {
     --workspace-inset: 16px;
+    --workspace-edge: 1px solid light-dark(#e8e9eb,#353639);
     --surface-chrome: light-dark(#fff,#242528);
     --surface-navigation: var(--surface-chrome);
     --surface-sunken: light-dark(#f1f2f4,#18191b);
@@ -13,15 +14,16 @@
     --slide-shadow: 0 1px 3px light-dark(#131a3110,#0004),0 10px 28px -10px light-dark(#131a3124,#0006);
   }
 
-  /* The two panels own the outer edge. Include the header in that edge. */
-  .workspace:not(.left-hidden) > .document-navigation {
-    padding-inline:8px 12px;
-    border-right:1px solid var(--border-subtle);
+  /* A docked popover replaces the inspector below the header, so it must
+     continue the rail edge instead of carrying its floating dialog stroke. */
+  .workspace:not(.left-hidden) > :is(.document-navigation,.slide-rail) {
+    border-right:var(--workspace-edge);
   }
-  .workspace:not(.right-hidden) > .workspace-tools {
-    padding-inline:8px var(--workspace-inset);
-    border-left:1px solid var(--border-subtle);
+  .workspace:not(.right-hidden) > :is(.workspace-tools,.property-panel,.resource-popover) {
+    border-left:var(--workspace-edge);
   }
+  .workspace:not(.left-hidden) > .document-navigation {padding-inline:8px 12px;border-bottom:var(--workspace-edge)}
+  .workspace:not(.right-hidden) > .workspace-tools {padding-inline:8px var(--workspace-inset);border-bottom:var(--workspace-edge)}
   .workspace :is(.document-controls,.rail-actions) > .ui-action-menu {
     width:max(280px,17.5rem);
     scrollbar-gutter:auto;
@@ -41,7 +43,9 @@
     width:auto;
   }
   .workspace .rail-content .rail-head {padding-inline:var(--workspace-inset);min-height:56px}
-  .workspace .rail-content .rail-foot {padding:8px 12px;gap:8px}
+  .workspace .rail-content .rail-foot,
+  .workspace .inspector-content .inspector-layers:not(.layersOnly) {border-top:var(--workspace-edge)}
+  .workspace .rail-content .rail-foot {margin-top:auto;padding:8px 12px;gap:8px}
 
   /* Preserve clear corners on the page and one short separator between
      drawing tools and resource tools. Never apply button sizes to popovers. */
