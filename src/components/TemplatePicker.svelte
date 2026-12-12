@@ -171,8 +171,10 @@
   async function stopMotion(){motion=false;await tick();story?.querySelector<HTMLButtonElement>('[data-template-play]')?.focus({preventScroll:true});}
   function revealCustomization(open:boolean){
     customizeOpen=open;
-    // Wait for the shared disclosure animation before revealing the new fields.
-    if(open&&customization?.isConnected)customization.scrollIntoView({block:'nearest',behavior:'instant'});
+    // Only the stacked disclosure needs to move the enclosing dialog.
+    if(open&&customization?.isConnected&&getComputedStyle(customization).position!=='absolute'){
+      customization.scrollIntoView({block:'nearest',behavior:'instant'});
+    }
   }
 </script>
 {#snippet styleField()}
@@ -186,36 +188,40 @@
       <h3 bind:this={previewHeading} tabindex="-1">{active.collection.name}<span>{active.collection.category}</span></h3>
       <Button variant="primary" busy={creating} onclick={()=>createDocument(active!.collection.id)}><Check size={16}/>Use template</Button>
     </div>
-    <div class="template-detail-title"><p>{active.collection.caption}</p><small>{countLabel(active.deck.slides.length,'slide')} · {active.deck.designSystem!.typography.title.fontFamily}{active.deck.designSystem!.typography.body.fontFamily!==active.deck.designSystem!.typography.title.fontFamily?` + ${active.deck.designSystem!.typography.body.fontFamily}`:''}</small></div>
-    <div class="template-story" style:--preview-aspect={active.deck.width/active.deck.height} bind:this={story}>
-      {#if motion}
-        <TemplatePlayback deck={active.deck} bind:index={page} onstop={stopMotion}/>
-      {:else}
-        <div class="template-preview template-story-preview" aria-label={`Preview: ${slideLabel(page)}`}><SlideCanvas deck={active.deck} slide={active.deck.slides[page]}/></div>
-        <div class="template-page-bar">
-          <div class="template-page-steps"><Button variant="quiet" kind="icon" aria-disabled={page===0} aria-label="Previous preview slide" onclick={()=>page--}><ArrowLeft size={16}/></Button><span aria-live="polite">{String(page+1).padStart(2,'0')} / {String(active.deck.slides.length).padStart(2,'0')}</span><Button variant="quiet" kind="icon" aria-disabled={page===active.deck.slides.length-1} aria-label="Next preview slide" onclick={()=>page++}><ArrowRight size={16}/></Button></div>
-          <Button variant="secondary" data-template-play onclick={()=>motion=true}><Play size={14}/>Play motion</Button>
+    <div class="template-presentation">
+      <div class="template-detail-title"><p>{active.collection.caption}</p><small>{countLabel(active.deck.slides.length,'slide')} · {active.deck.designSystem!.typography.title.fontFamily}{active.deck.designSystem!.typography.body.fontFamily!==active.deck.designSystem!.typography.title.fontFamily?` + ${active.deck.designSystem!.typography.body.fontFamily}`:''}</small></div>
+      <div class="template-primary" style:--preview-aspect={active.deck.width/active.deck.height}>
+        <div class="template-story" bind:this={story}>
+          {#if motion}
+            <TemplatePlayback deck={active.deck} bind:index={page} onstop={stopMotion}/>
+          {:else}
+            <div class="template-preview template-story-preview" aria-label={`Preview: ${slideLabel(page)}`}><SlideCanvas deck={active.deck} slide={active.deck.slides[page]}/></div>
+            <div class="template-page-bar">
+              <div class="template-page-steps"><Button variant="quiet" kind="icon" aria-disabled={page===0} aria-label="Previous preview slide" onclick={()=>page--}><ArrowLeft size={16}/></Button><span aria-live="polite">{String(page+1).padStart(2,'0')} / {String(active.deck.slides.length).padStart(2,'0')}</span><Button variant="quiet" kind="icon" aria-disabled={page===active.deck.slides.length-1} aria-label="Next preview slide" onclick={()=>page++}><ArrowRight size={16}/></Button></div>
+              <Button variant="secondary" data-template-play onclick={()=>motion=true}><Play size={14}/>Play motion</Button>
+            </div>
+          {/if}
         </div>
-      {/if}
-    </div>
-    <span id="template-pages-help" class="sr-only">Use Left and Right arrow keys to preview slides. Home and End go to the first and last slide.</span>
-    <div class="template-pages" role="group" aria-label="Template slides" aria-describedby="template-pages-help" use:templatePreviewNavigation={{page,onselect:index=>page=index}}>{#each active.deck.slides as slide,i (slide.id)}<button class:chosen={page===i} aria-pressed={page===i} aria-label={`Preview slide ${String(i+1).padStart(2,'0')}`} data-preview-page={i} tabindex={page===i?0:-1} onclick={()=>page=i}><div class="template-page-image" aria-hidden="true"><SlideThumbnail deck={active.deck} {slide} active={page===i}/></div><span class="template-page-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span></button>{/each}</div>
-    <details class="template-customize" bind:open={customizeOpen} use:uiDisclosure={revealCustomization}>
-      <summary><span>Customize</span><small>Purpose, layout and slide content</small><ChevronDown class="template-customize-chevron" size={14} aria-hidden="true"/></summary>
-      <div class="template-customize-body" bind:this={customization}>
-    {@render styleField()}
-    <div class="template-recipe"><label class="field-label">Purpose<select aria-label="Template purpose" bind:value={recipe} onchange={changeRecipe}><option value="">Default story · 24 slides</option>{#each TEMPLATE_RECIPES as item}<option value={item.id}>{item.name} · {countLabel(item.layouts.length,'slide')}</option>{/each}</select></label><Button variant="quiet" aria-pressed={showLibrary} onclick={toggleLibrary}>{showLibrary?'View story':'All layouts'}</Button><p class="hint">{showLibrary?'All layouts in this family.':TEMPLATE_RECIPES.find(r=>r.id===recipe)?.hint??'Choose a shorter story if needed.'}</p></div>
-    {#if prototype&&contract}<p class="template-customize-scope">{slideLabel(page)} · Layout and content</p><div class="template-variants">
-      <label>Density<select aria-label="Template density" value={variant.density??'presentation'} onchange={e=>changeVariant({density:e.currentTarget.value as TemplateOptions['density']})}><option value="presentation">Presentation</option><option value="reading">Reading</option></select></label>
-      {#if contract.counts.length>1&&!variant.chart&&(!variant.cells||['table','action-plan'].includes(prototype))}<label>{['table','action-plan'].includes(prototype)?'Rows per page':'Items'}<select aria-label={['table','action-plan'].includes(prototype)?'Rows per page in template':'Template item count'} value={variant.count??''} onchange={e=>changeVariant({count:e.currentTarget.value?Number(e.currentTarget.value):undefined})}><option value="">Default</option>{#each contract.counts as count}<option value={count}>{count}</option>{/each}</select></label>{/if}
-      {#if ['cover','split','freeform'].includes(prototype)}<label class="variant-check"><input type="checkbox" aria-label="Text only template" checked={variant.noImage??false} onchange={e=>changeVariant({noImage:e.currentTarget.checked})}/>Text only</label>{/if}
-      {#if prototype==='split'}<label class="variant-check"><input type="checkbox" aria-label="Image left in template" checked={variant.mirror??false} onchange={e=>changeVariant({mirror:e.currentTarget.checked})}/>Image left</label>{/if}
-      {#if prototype==='gallery'}<label>Image fit<select aria-label="Template image fit" value={variant.imageFit??''} onchange={e=>changeVariant({imageFit:e.currentTarget.value as TemplateOptions['imageFit']||undefined})}><option value="">Default</option><option value="cover">Crop</option><option value="contain">Full image</option></select></label><label>Image shape<select aria-label="Template image shape" value={variant.imageShape??'landscape'} onchange={e=>changeVariant({imageShape:e.currentTarget.value as TemplateOptions['imageShape']})}><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>{/if}
-      {#if templateBlockId(prototype)&&!['architecture','gantt','kanban','swot','funnel'].includes(prototype)}<label>Structure<select aria-label="Template structure" value={variant.structure??'block'} onchange={e=>changeVariant({structure:e.currentTarget.value as TemplateOptions['structure']})}><option value="designed">Designed page</option><option value="block">Editable block</option></select></label>{/if}
-      <span class="hint">{contract.capacity}</span>
-    </div><TemplateContentEditor collection={selected} layout={prototype} slide={active.deck.slides[page]} options={variant} onapply={changeVariant} onreset={()=>changeVariant(resetTemplateContent(variant),true)}/>{/if}
+        <span id="template-pages-help" class="sr-only">Use Left and Right arrow keys to preview slides. Home and End go to the first and last slide.</span>
+        <div class="template-pages" role="group" aria-label="Template slides" aria-describedby="template-pages-help" use:templatePreviewNavigation={{page,onselect:index=>page=index}}>{#each active.deck.slides as slide,i (slide.id)}<button class:chosen={page===i} aria-pressed={page===i} aria-label={`Preview slide ${String(i+1).padStart(2,'0')}`} data-preview-page={i} tabindex={page===i?0:-1} onclick={()=>page=i}><div class="template-page-image" aria-hidden="true"><SlideThumbnail deck={active.deck} {slide} active={page===i}/></div><span class="template-page-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span></button>{/each}</div>
       </div>
-    </details>
+      <details class="template-customize" bind:open={customizeOpen} use:uiDisclosure={revealCustomization}>
+        <summary><span>Customize</span><small>Purpose, layout and slide content</small><ChevronDown class="template-customize-chevron" size={14} aria-hidden="true"/></summary>
+        <div class="template-customize-body" bind:this={customization}>
+          {@render styleField()}
+          <div class="template-recipe"><label class="field-label">Purpose<select aria-label="Template purpose" bind:value={recipe} onchange={changeRecipe}><option value="">Default story · 24 slides</option>{#each TEMPLATE_RECIPES as item}<option value={item.id}>{item.name} · {countLabel(item.layouts.length,'slide')}</option>{/each}</select></label><Button variant="quiet" aria-pressed={showLibrary} onclick={toggleLibrary}>{showLibrary?'View story':'All layouts'}</Button><p class="hint">{showLibrary?'All layouts in this family.':TEMPLATE_RECIPES.find(r=>r.id===recipe)?.hint??'Choose a shorter story if needed.'}</p></div>
+          {#if prototype&&contract}<p class="template-customize-scope">{slideLabel(page)} · Layout and content</p><div class="template-variants">
+            <label>Density<select aria-label="Template density" value={variant.density??'presentation'} onchange={e=>changeVariant({density:e.currentTarget.value as TemplateOptions['density']})}><option value="presentation">Presentation</option><option value="reading">Reading</option></select></label>
+            {#if contract.counts.length>1&&!variant.chart&&(!variant.cells||['table','action-plan'].includes(prototype))}<label>{['table','action-plan'].includes(prototype)?'Rows per page':'Items'}<select aria-label={['table','action-plan'].includes(prototype)?'Rows per page in template':'Template item count'} value={variant.count??''} onchange={e=>changeVariant({count:e.currentTarget.value?Number(e.currentTarget.value):undefined})}><option value="">Default</option>{#each contract.counts as count}<option value={count}>{count}</option>{/each}</select></label>{/if}
+            {#if ['cover','split','freeform'].includes(prototype)}<label class="variant-check"><input type="checkbox" aria-label="Text only template" checked={variant.noImage??false} onchange={e=>changeVariant({noImage:e.currentTarget.checked})}/>Text only</label>{/if}
+            {#if prototype==='split'}<label class="variant-check"><input type="checkbox" aria-label="Image left in template" checked={variant.mirror??false} onchange={e=>changeVariant({mirror:e.currentTarget.checked})}/>Image left</label>{/if}
+            {#if prototype==='gallery'}<label>Image fit<select aria-label="Template image fit" value={variant.imageFit??''} onchange={e=>changeVariant({imageFit:e.currentTarget.value as TemplateOptions['imageFit']||undefined})}><option value="">Default</option><option value="cover">Crop</option><option value="contain">Full image</option></select></label><label>Image shape<select aria-label="Template image shape" value={variant.imageShape??'landscape'} onchange={e=>changeVariant({imageShape:e.currentTarget.value as TemplateOptions['imageShape']})}><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>{/if}
+            {#if templateBlockId(prototype)&&!['architecture','gantt','kanban','swot','funnel'].includes(prototype)}<label>Structure<select aria-label="Template structure" value={variant.structure??'block'} onchange={e=>changeVariant({structure:e.currentTarget.value as TemplateOptions['structure']})}><option value="designed">Designed page</option><option value="block">Editable block</option></select></label>{/if}
+            <span class="hint">{contract.capacity}</span>
+          </div><TemplateContentEditor collection={selected} layout={prototype} slide={active.deck.slides[page]} options={variant} onapply={changeVariant} onreset={()=>changeVariant(resetTemplateContent(variant),true)}/>{/if}
+        </div>
+      </details>
+    </div>
     {#if failure}<Notice tone="error" title="Template could not be prepared" message={failure}/>{/if}
   {:else}
     {@render styleField()}
@@ -435,6 +441,78 @@
   .template-customize-body .template-variants{margin:0}
   .template-customize-scope{margin:0;padding-top:16px;border-top:1px solid var(--border-subtle);font-size:var(--ui-label);font-weight:500;color:var(--text-primary)}
 
+  /* Keep the six document collections in two rows. The slide layout picker
+     shares card styles but retains its own auto-fill behaviour. */
+  @media (min-width:72rem) and (min-height:50rem) {
+    :global(.modal.wide.template-picker-dialog) {width:clamp(1056px,76vw,1200px)}
+    :global(.template-picker-dialog .modal-body) {
+      container:template-picker / inline-size;
+      scrollbar-gutter:auto;
+    }
+    @container template-picker (min-width:58rem) {
+      .template-collections {grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+      .template-collection-heading {gap:2px}
+      .template-collection-heading strong {line-height:var(--ui-line-body)}
+      .template-detail-actions {
+        display:grid;
+        grid-template-columns:1fr auto 1fr;
+        padding:16px 0 8px;
+      }
+      .template-detail-actions > :global(button:first-child) {justify-self:start;margin-left:-12px}
+      .template-detail-actions > :global(button:last-child) {justify-self:end}
+
+      /* Keep the title and Customize trigger together. The preview sets the
+         height, including its controls and the independently scrolling strip. */
+      .template-presentation {
+        display:grid;
+        grid-template-columns:minmax(0,1fr) 19.5rem;
+        gap:12px 32px;
+      }
+      .template-detail-title {
+        grid-area:1/1;
+        margin:0;
+        justify-content:flex-start;
+        gap:4px 20px;
+        min-height:37px;
+      }
+      .template-primary {
+        grid-area:2/1/3/-1;
+        justify-self:center;
+        min-width:0;
+        width:min(100%,calc((100dvh - 410px) * var(--preview-aspect)));
+      }
+      .template-presentation:has(> .template-customize[open]) .template-primary {grid-column-end:2}
+      .template-primary .template-story-preview, .template-primary .template-story :global(.template-motion-preview) {width:100%}
+      .template-pages {margin-bottom:0}
+      .template-customize {
+        position:relative;
+        grid-area:1/2;
+        min-width:0;
+        padding:0;
+        border:0;
+      }
+      .template-customize[open] {grid-row-end:3}
+      .template-customize:not([open]) .template-customize-body {display:none}
+      .template-customize-body {
+        position:absolute;
+        inset:49px -16px 0 -8px;
+        overflow:auto;
+        overscroll-behavior:contain;
+        scrollbar-gutter:stable;
+        padding:4px 8px 8px;
+        scroll-padding-block:8px;
+      }
+      .template-customize-body, .template-customize :global(:is(button,input,select,textarea,summary)) {scroll-margin-top:0}
+      .template-recipe .field-label {flex:1 1 10rem}
+      .template-customize .template-variants {align-items:end;gap:12px 16px}
+      .template-variants label:not(.variant-check) {flex-direction:column;align-items:stretch;flex:1 1 8rem;gap:8px}
+      .template-variants .variant-check {min-height:36px}
+      .template-variants .variant-check input {flex:none;width:16px;height:16px;margin:0}
+      .template-variants .hint {flex:1 1 100%;margin:0}
+      .template-customize-body :global(.template-content) {margin:0}
+      .template-customize-body :global(.template-content > summary) {margin-inline:-8px}
+    }
+  }
   @media(hover:hover) and (pointer:fine){
     .template-collection:hover,.layout-grid .template-item:hover,.template-pages button:hover,.template-customize summary:hover{background:var(--state-hover)}
     .template-collection:hover .template-cover,.layout-grid .template-item:hover .template-cover{border-color:var(--border-default)}

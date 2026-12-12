@@ -159,6 +159,13 @@
   .welcome-template-meta > :global(svg) { grid-column: 2; grid-row: 1 / 3; color: var(--text-secondary); }
   .welcome-template:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
   .welcome-existing { border-top: 1px solid var(--border-subtle); margin-top: 32px; padding-top: 16px; }
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine) {
+    .workspace-welcome {width:min(100%,clamp(1152px,80vw,1296px))}
+    .welcome-intro {margin-bottom:40px}
+    .welcome-section :global(.ui-button) {margin-right:-12px}
+    .welcome-template-meta {row-gap:4px}
+    .welcome-existing {margin-top:24px;padding-top:20px;border:0}
+  }
   .welcome-existing :global(.ui-button:first-child) { margin-left: -12px; color: var(--text-primary); }
   @media (hover: hover) and (pointer: fine) {
     .welcome-template:hover:not(:disabled) { background: var(--state-hover); }

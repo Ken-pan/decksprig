@@ -22,6 +22,15 @@
   onDestroy(()=>run++);
   $effect(()=>{const key=collection+'/'+layout;if(key!==seedKey){seedKey=key;run++;applying=false;untrack(seed);}});
   function seed(){draft=seedTemplateInput(collection,layout,slide,options);error='';status='';}
+  async function showStatus(message:string){
+    status=message;
+    await tick();
+    // In the side pane, feedback can wrap below the last visible action.
+    const pane=contentFeedback?.closest<HTMLElement>('.template-customize-body');
+    if(pane&&pane.scrollHeight>pane.clientHeight&&status===message){
+      contentFeedback?.scrollIntoView({block:'nearest',behavior:'instant'});
+    }
+  }
   async function apply(){
     if(applying)return;
     const key=collection+'/'+layout,token=++run;
@@ -36,7 +45,7 @@
         draft.forecast=patch.chart.forecastFrom===undefined?'':String(patch.chart.forecastFrom);
         draft.forecastSeed=draft.forecast;
       }
-      status='Preview updated.';
+      await showStatus('Preview updated.');
     }catch(failureReason){
       if(token===run&&key===collection+'/'+layout){
         error=failureReason instanceof Error?failureReason.message:'Check the fields and try again.';
@@ -48,7 +57,7 @@
     }
   }
   function configureBlock(patch:NonNullable<TemplateOptions['block']>){try{onapply({block:{...options.block,...patch}});error='';}catch(e){error=(e as Error).message;}}
-  async function reset(){onreset();await tick();seed();status='Template defaults restored.';}
+  async function reset(){onreset();await tick();seed();await showStatus('Template defaults restored.');}
 </script>
 <details class="template-content ui-control-surface" use:uiDisclosure>
   <summary><span>Edit content and data</span><ChevronDown size={14} aria-hidden="true"/></summary>
