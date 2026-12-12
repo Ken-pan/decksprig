@@ -2,6 +2,7 @@ import {createMediaDigestContext,type MediaDigestContext} from './media-digest-c
 import {mediaDigest,prepareStoredDocument,restoreStoredDocument,isStoredDocument,internDocumentImages,storedDocumentMetadata} from './document-storage';
 import type {Deck} from './model';
 import {validateDeck} from './model';
+import {isOwnedDeckRevision} from './document-revision';
 import {packStorageRead,restoreStorageRead} from './storage-read-packet';
 
 export type BrowserReadContext={assets:Map<string,Promise<string>>;strings:Map<string,string>;digests:MediaDigestContext};
@@ -36,19 +37,34 @@ export async function readAsset(id:string,cache=new Map<string,Promise<string>>(
 }
 export async function decodeBrowserRecord(raw:any,cache=new Map<string,Promise<string>>(),strings=new Map<string,string>(),context=createMediaDigestContext()):Promise<any>{
  if(!raw)return raw;
+ // An inline draft may be replayed before IndexedDB has detached it. Validate
+ // into a mutable copy before interning its source images.
+ if(isOwnedDeckRevision(raw))return internDocumentImages(validateDeck(raw),strings);
  if(raw.schema==='deck-studio/1'||isStoredDocument(raw))return restoreStoredDocument(internDocumentImages(raw,strings),id=>readAsset(id,cache,context),context);
  if(raw.deck){const deck=await decodeBrowserRecord(raw.deck,cache,strings,context),recoveries=[];for(const r of raw.recoveries??[])recoveries.push(await decodeBrowserRecord(r,cache,strings,context));return {...raw,deck,...(raw.recoveries?{recoveries}:{} )};}
  throw new Error('The browser storage record is invalid.');
 }
 export async function prepareBrowserRecord(raw:any):Promise<{record:any;media:Map<string,string>}>{
- return prepareRecord(raw,false,createMediaDigestContext());
+ return prepareRecord(raw,false,createMediaDigestContext(),raw?.schema==='deck-studio-draft/1');
 }
-// Only migrateBrowserRecord passes fresh, privately owned decoded leaves here.
-// Public writers always run full validation, including on previously seen input.
-async function prepareRecord(raw:any,decoded:boolean,context:MediaDigestContext):Promise<{record:any;media:Map<string,string>}>{
+// The private decode path owns its validated leaves. For public writes, only
+// the exact primary revision of a draft can bypass validation. The envelope
+// grants no trust to recovery branches, mutable inputs or serialized copies.
+async function prepareRecord(raw:any,decoded:boolean,context:MediaDigestContext,rootDraft=false):Promise<{record:any;media:Map<string,string>}>{
  if(raw.schema==='deck-studio/1')return prepareStoredDocument(decoded?raw:internDocumentImages(validateDeck(raw)),context);
  if(isStoredDocument(raw))return {record:raw,media:new Map()};
- if(raw.deck){const d=await prepareRecord(raw.deck,decoded,context),media=d.media,recoveries=[];for(const r of raw.recoveries??[]){const prepared=await prepareRecord(r,decoded,context);for(const item of prepared.media)media.set(...item);recoveries.push(prepared.record);}return {record:{...raw,deck:d.record,...(raw.recoveries?{recoveries}:{})},media};}
+ const deck=raw.deck;
+ if(deck){
+  // Packing copies affected containers and still authenticates every asset.
+  const d=rootDraft&&isOwnedDeckRevision(deck)?await prepareStoredDocument(deck,context):await prepareRecord(deck,decoded,context);
+  const media=d.media,recoveries=[];
+  for(const r of raw.recoveries??[]){
+   const prepared=await prepareRecord(r,decoded,context);
+   for(const item of prepared.media)media.set(...item);
+   recoveries.push(prepared.record);
+  }
+  return {record:{...raw,deck:d.record,...(raw.recoveries?{recoveries}:{})},media};
+ }
  throw new Error('The browser storage record is invalid.');
 }
 /** The returned private decode, rather than a caller flag, authorizes preparation. */

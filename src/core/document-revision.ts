@@ -8,6 +8,8 @@ const frozenData = new WeakSet<object>();
 const revisions = new WeakSet<Deck>();
 /** Internal cache eligibility: external Object.freeze() is not validation. */
 export function isOwnedDocumentData(value: object): boolean { return frozenData.has(value); }
+/** Only the exact, validated and recursively frozen root qualifies as a revision. */
+export function isOwnedDeckRevision(value: Deck): boolean { return revisions.has(value); }
 const slideList = z.array(z.unknown()).check(z.minLength(1)).check(z.maxLength(500));
 const elementList = z.array(z.unknown()).check(z.maxLength(3000));
 

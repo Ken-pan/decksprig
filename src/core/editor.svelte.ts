@@ -471,10 +471,13 @@ export class Editor {
     if(blocked)this.notify(this.deck?.revision!==revision?'Unlocked objects deleted. Locked objects were kept.':'Unlock the selection before deleting.','warning');
   }
   private redoContext(before:Deck,context:EditorContext):EditorContext {
-    if(this.deck&&(before.slides.some(slide=>!this.deck!.slides.some(value=>value.id===slide.id))||this.deck.slides.some(slide=>!before.slides.some(value=>value.id===slide.id))))return this.context();
-    if(this.activeId===context.activeId)return this.context();
-    if(this.deck?.slides.some(s=>s.id===this.activeId)&&!before.slides.some(s=>s.id===this.activeId))return this.context();
-    const slide=this.deck!.slides.find(s=>s.id===context.activeId),old=before.slides.find(s=>s.id===context.activeId);
+    const current=this.deck;
+    if(!current||this.activeId===context.activeId||current.slides.length!==before.slides.length)return this.context();
+    // Reordering preserves slide identity. Additions and removals preserve the
+    // current context, even when a replacement keeps the page count unchanged.
+    const originals=new Map(before.slides.map(s=>[s.id,s]));
+    if(current.slides.some(s=>!originals.has(s.id)))return this.context();
+    const slide=current.slides.find(s=>s.id===context.activeId),old=originals.get(context.activeId);
     if(!slide)return context;
     const added=slide.elements.filter(e=>!e.hidden&&!old?.elements.some(v=>v.id===e.id)).map(e=>e.id),selected=added.length?added:context.selected.filter(id=>slide.elements.some(e=>e.id===id));
     const group=added.length?slideGroups(slide).filter(g=>descendants(slide,g.id).filter(e=>!e.hidden).length===selected.length&&descendants(slide,g.id).filter(e=>!e.hidden).every(e=>selected.includes(e.id))).find(g=>!g.parent||!added.some(id=>ancestorIds(slide,id).includes(g.parent!)))?.id:context.selectedGroup;
