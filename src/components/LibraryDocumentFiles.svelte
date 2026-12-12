@@ -26,15 +26,17 @@
     const key=`${host.clientWidth}:${view}:${getComputedStyle(document.documentElement).fontSize}:${nextColumns}:${nextGap}`;
     if(layout!==key){
       const focusedItem=fileFor(document.activeElement),focusIndex=focusedItem?documents.findIndex(d=>d.id===focusedItem.dataset.deckId):-1;
-      const actions=document.activeElement instanceof Element&&!document.activeElement.matches('.doc-library-open');
+      const control=document.activeElement?.matches('.doc-library-inspect')?'preview':document.activeElement?.matches('.doc-library-open')?'open':'menu';
       if(layout&&instance?.range)pendingAnchor=instance.range.startIndex*columns;
       layout=key;columns=nextColumns;gap=nextGap;
-      const measured=host.querySelector<HTMLElement>('.doc-library-row')?.getBoundingClientRect().height;
-      estimate=measured&&measured>0?measured:view==='list'?96:300;
+      // The previous view's DOM may still be mounted during regrouping.
+      // Its grid height severely overestimates list rows (and vice versa).
+      const font=parseFloat(getComputedStyle(document.documentElement).fontSize);
+      estimate=view==='list'?Math.max(70,16+font*2.7):((host.clientWidth-gap*(columns-1))/columns-16)*9/16+32+font*2.45;
       instance?.measure();
       // Regrouping rows replaces their DOM. Keep the same document and control
       // focused when a resize or enlarged text changes the number of columns.
-      if(focusIndex>=0){pendingAnchor=undefined;void focusFile(focusIndex,actions);}
+      if(focusIndex>=0){pendingAnchor=undefined;void focusFile(focusIndex,control);}
     }
     if(Math.abs(margin-nextMargin)>.5)margin=nextMargin;
   }
@@ -71,14 +73,19 @@
   function fileFor(target:EventTarget|null){return target instanceof Element?target.closest<HTMLElement>('.doc-library-file'):null;}
   function focusIn(event:FocusEvent){const item=fileFor(event.target);if(item)active=item.dataset.deckId??'';}
   export function focusFirst(){return focusFile(0);}
-  async function focusFile(index:number,actions=false){
+  export function focusDocument(id:string,control:'open'|'preview'|'menu'='open') {
+    const index=documents.findIndex(d=>d.id===id);
+    if(index<0){onsearch();return;}
+    return focusFile(index,control);
+  }
+  async function focusFile(index:number,control:'open'|'preview'|'menu'='open'){
     const id=documents[index]?.id;if(!id)return;
     const current=++navigation;active=id;
     await tick();if(current!==navigation||!host.isConnected)return;
     if(windowed){instance?.scrollToIndex(Math.floor(index/columns),{align:'auto'});await tick();}
     if(current!==navigation||!host.isConnected)return;
     const item=Array.from(host.querySelectorAll<HTMLElement>('.doc-library-file')).find(e=>e.dataset.deckId===id);
-    const button=item?.querySelector<HTMLButtonElement>(actions?'.ui-action-menu-trigger > button':'.doc-library-open');
+    const button=item?.querySelector<HTMLButtonElement>(control==='menu'?'.ui-action-menu-trigger > button':control==='preview'?'.doc-library-inspect':'.doc-library-open');
     button?.focus({preventScroll:true});button?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   }
   async function key(event:KeyboardEvent){
@@ -86,11 +93,15 @@
     const target=event.target;if(!(target instanceof HTMLElement)||!target.matches('.doc-library-open'))return;
     const item=fileFor(target);if(!item)return;
     if(event.shiftKey)return;
-    const index=documents.findIndex(d=>d.id===item.dataset.deckId),height=instance?.scrollRect?.height??300;
+    const index=documents.findIndex(d=>d.id===item.dataset.deckId);
+    const scroll=host.closest<HTMLElement>('.modal-body')!;
+    const style=getComputedStyle(scroll);
+    const height=scroll.clientHeight-parseFloat(style.scrollPaddingTop)-parseFloat(style.scrollPaddingBottom);
+    const rowHeight=item.getBoundingClientRect().height||estimate;
     if(event.key==='ArrowUp'&&index===0){
       event.preventDefault();event.stopPropagation();onsearch();return;
     }
-    const next=libraryNavigationIndex(event.key,index,documents.length,view==='list'?1:columns,Math.max(1,Math.floor(height/(estimate+gap))));
+    const next=libraryNavigationIndex(event.key,index,documents.length,view==='list'?1:columns,Math.max(1,Math.floor(height/(rowHeight+gap))));
     if(next===undefined)return;event.preventDefault();event.stopPropagation();
     await focusFile(next);
   }

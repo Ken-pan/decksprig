@@ -85,7 +85,7 @@
   }
   import type { AISettings } from '../server/ai';
 
-  type Modal = 'sorter' | 'ai-create' | '' | 'library' | 'templates' | 'layout' | 'auto-layout' | 'import' | 'export' | 'google-export' | 'publish' | 'fidelity' | 'help' | 'settings' | 'resources' | 'search' | 'fonts' | 'prototype' | 'rename' | 'history' | 'deck-styles' | 'page-elements' | 'chart' | 'notifications' | 'illustration-colors' | 'blocks';
+  type Modal = 'sorter' | 'ai-create' | '' | 'library' | 'templates' | 'layout' | 'auto-layout' | 'import' | 'export' | 'google-export' | 'publish' | 'fidelity' | 'help' | 'settings' | 'resources' | 'search' | 'fonts' | 'prototype' | 'history' | 'deck-styles' | 'page-elements' | 'chart' | 'notifications' | 'illustration-colors' | 'blocks';
   let documentStyleRole=$state<TextRole|undefined>();
   let blockInitialId = $state<BlockId|undefined>();
   let insertBlock = $state<DeckBlock|null>(null);
@@ -284,7 +284,6 @@
   let insertReadout=$state(''), insertAdjusted=$state(false);
   let insertOrigin: {deckId:string;slideId:string;revision:number}|undefined;
   let fileInput: HTMLInputElement, imageInput: HTMLInputElement, sourceInput: HTMLInputElement;
-  let renameTarget = $state<{id:string;title:string}|null>(null);
   let historyDeckId = $state(''),historyRequest=0;
   let draggedSlide = $state(''), draggedSlides=$state<string[]>([]),dropSlide = $state(''), dropAfter = $state(false);
   let slideDragBase:{deckId:string;revision:number}|undefined;
@@ -294,6 +293,7 @@
   function leaveFileDrop(){fileDragDepth=Math.max(0,fileDragDepth-1);if(!fileDragDepth)fileDropActive=false;}
   function resumeDropPointer(event:PointerEvent){if(!event.buttons&&!document.documentElement.hasAttribute('data-pointer-cursor'))clearDropFeedback();}
   let library = $state.raw<LibraryDocument[]>([]);
+  let skippedDocuments = $state(0);
   let libraryRequest = 0, libraryLoading = $state(false), libraryError = $state('');
   $effect(() => { if (modal !== 'library') library = releaseLibraryPreviews(library); });
   let exportView = $state<'editable'|'reference'>('editable'), printOriginal = $state(false);
@@ -562,7 +562,6 @@
   let documentTitleDraft = $state('');
   $effect(() => { documentTitleDraft = editor.deck?.title || ''; });
   function renameCurrent(input:HTMLInputElement){if(!editor.deck||proposalDeck)return;const title=input.value.trim();if(!title){input.value=editor.deck.title;return;}if(title!==editor.deck.title)editor.commit([{op:'rename_deck',title}]);input.value=editor.deck.title;}
-  function beginRename(id:string,title:string){renameTarget={id,title};modal='rename';}
   async function duplicateDocument(id?:string){if(proposalDeck||busy)return;const from=modal,current=!id||id===editor.deck?.id,origin={deck:editor.deck,navigation:editor.navigationVersion,mode:current?editor.preferredSourceMode:undefined};busy='Duplicating…';try{const [actions,deck]=await Promise.all([loadDocumentLibraryActions(),current?editor.readDocument():api(`/api/decks/${id}`)]),result=await actions.duplicateLibraryDocument(editor,deck,origin,()=>modal===from);if(result.opened){rememberDocument(result.id);modal='';}else if(modal==='library')await openLibrary();editor.notify(result.opened?'Document duplicated':'Copy saved in the document library');}catch(e:any){if(modal===from&&editor.deck===origin.deck)error=e.message;else editor.notify(e.message,'warning');}finally{if(busy==='Duplicating…')busy='';}}
   async function openHistory(){const id=editor.deck?.id,from=modal,request=++historyRequest;if(!id)return;try{await editor.flush();if(request!==historyRequest||editor.deck?.id!==id||modal!==from)return;historyDeckId=id;modal='history';}catch(e:any){if(request===historyRequest&&editor.deck?.id===id)error=e.message;}}
   function startSlideDrag(event:DragEvent,id:string){
@@ -588,13 +587,30 @@
     modal = 'library'; libraryLoading = true;
     const isCurrent = () => request === libraryRequest && modal === 'library';
     try {
-      const entries = await api<LibraryDocument[]>('/api/decks?view=summary');
-      if (isCurrent()) { library = entries; libraryError = ''; }
+      const {entries,skipped}=await (await loadDocumentLibraryActions()).readLibrarySummaries();
+      if (isCurrent()) { library = entries; skippedDocuments=skipped; libraryError = ''; }
     } catch (e: any) { if (isCurrent()) libraryError = e.message; }
     finally { if (isCurrent()) libraryLoading = false; }
   }
   function rememberDocument(id:string){rememberActiveDocument(id);history.replaceState(null,'',workspaceDocumentURL(location.href,id));}
-  async function openDeck(id: string, dismiss = true) { try { await exportFinished;loadEditorViews();if (!await editor.open(id)) return; rememberDocument(id); if (dismiss) modal = ''; } catch (e: any) { if (!dismiss) throw e; error = e.message; } }
+  async function openDeck(id:string, dismiss=true, fromLibrary?:()=>boolean, slideId?:string) {
+    try {
+      await exportFinished;
+      if (fromLibrary && !fromLibrary()) return;
+      loadEditorViews();
+      // Returning to the open document must keep the existing undo history.
+      if ((!fromLibrary || editor.deck?.id!==id) && !await editor.open(id,fromLibrary)) return;
+      if (slideId) {
+        if (editor.deck?.slides.some(s=>s.id===slideId)) editor.chooseSlide(slideId);
+        else editor.notify('The previewed slide is no longer in this document.', 'warning');
+      }
+      rememberDocument(id);
+      if (dismiss) modal = '';
+    } catch (e:any) {
+      if (!dismiss || fromLibrary) throw e;
+      error = e.message;
+    }
+  }
   async function create(d: Deck) { try { await editor.create(d); rememberDocument(d.id); modal = ''; } catch (e: any) { error = e.message; } }
   function addSlideAfter(slideId:string) {
     if(!editor.deck?.slides.some(slide=>slide.id===slideId))return;
@@ -936,8 +952,8 @@
   }
   const contextHost={
     get contextKey(){return `${editor.deck?.id}:${editor.deck?.revision}:${editor.activeId}:${editor.selected.join(',')}:${editor.selectedSlides.join(',')}:${editor.slideSelectionMode}:${editor.selectedContainer}:${modal}:${presenting}:${Boolean(proposalDeck)}:${editor.sourceMode}`;},
-    get modal(){return modal;},get library(){return library;},get presenting(){return presenting;},get proposalDeck(){return Boolean(proposalDeck);},get insertTool(){return insertTool;},get canvasFocus(){return canvasFocus;},get busy(){return Boolean(busy);},
-    openModal:(name:string)=>{layoutTarget=undefined;modal=name as Modal;},cancelPointer:()=>canvasHandle?.cancelPointer(),finishInlineText,cancelInsertion,openDeck,beginRename,duplicateDocument,returnCurrentVersion,showPanel,closePresentation,presentFrom:(id?:string)=>{startPresentation(id);},toggleSlideHidden,setSelectedSlidesHidden,addSlideAfter,duplicateSlide:(id:string)=>duplicateSlideAt(id),slideOrder:(id:string,step:number)=>slideOrder(step,id),enterEditable,setZoom,openResources,insert,historyAction,setCanvasFocus,showLayers:()=>{showPanel('design',false);inspectorView='layers';},openLibrary,openExport,
+    get modal(){return modal;},get presenting(){return presenting;},get proposalDeck(){return Boolean(proposalDeck);},get insertTool(){return insertTool;},get canvasFocus(){return canvasFocus;},
+    openModal:(name:string)=>{layoutTarget=undefined;modal=name as Modal;},cancelPointer:()=>canvasHandle?.cancelPointer(),finishInlineText,cancelInsertion,returnCurrentVersion,showPanel,closePresentation,presentFrom:(id?:string)=>{startPresentation(id);},toggleSlideHidden,setSelectedSlidesHidden,addSlideAfter,duplicateSlide:(id:string)=>duplicateSlideAt(id),slideOrder:(id:string,step:number)=>slideOrder(step,id),enterEditable,setZoom,openResources,insert,historyAction,setCanvasFocus,showLayers:()=>{showPanel('design',false);inspectorView='layers';},openLibrary,openExport,
   };
   let EditorTooltip=$state<typeof import('./components/EditorTooltip.svelte').default>();
   let contextBoot:Promise<typeof import('./context-menu-bootstrap')>|undefined;
@@ -1301,7 +1317,7 @@
     <AsyncFeature feature="slide-sorter" props={{onclose:closeModal}} onclose={closeModal} modalTitle="Slide sorter" />
   {/if}
 {:else if modal && modal !== 'auto-layout' && modal !== 'deck-styles' && modal !== 'page-elements' && modal !== 'chart' && modal !== 'blocks'}
-  <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', rename:'Rename document', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
+  <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
     {#if modal === 'prototype'}
       {#if prototypeTarget?.prototype}<div class="prototype-focus"><AsyncFeature feature="prototype-embed" props={{prototype:prototypeTarget.prototype,label:prototypeTarget.name,live:true,clientId:prototypeClientId,onexit:()=>modal=''}} /></div>
       {:else}<p class="dialog-intro">Embed a Figma or web prototype in a slide. Interact with it during a presentation or open a larger preview.</p><label class="field-label">Prototype link or embed code<textarea aria-label="Prototype link or embed code" bind:value={prototypeUrl} rows="3" placeholder="https://www.figma.com/proto/…"></textarea></label><p class="hint">Use a prototype share link with viewing access enabled. Web prototypes must allow iframe embedding.</p>{/if}
@@ -1313,12 +1329,10 @@
       <AsyncFeature feature="search" props={{actions: searchActions, initialQuery: searchQuery, initialScope: searchScope, onselect: runSearchAction}} />
     {:else if modal === 'fonts'}
       <AsyncFeature feature="fonts" props={{onclose: closeModal, initialTab: fontLibraryTab}} />
-    {:else if modal === 'rename'}
-      <AsyncFeature feature="document-rename" props={{target:renameTarget!,onclose:()=>void openLibrary(),onsaved:()=>void openLibrary()}} />
     {:else if modal === 'history'}
       <AsyncFeature feature="version-history" props={{deckId:historyDeckId,onclose:closeModal,onrestored:(id:string)=>{if(editor.deck?.id!==id)return;rememberDocument(id);if(modal==='history')modal='';editor.notify('Version restored as a new document');}}}/>
     {:else if modal === 'library'}
-      <AsyncFeature feature="document-library" props={{documents:library, loading:libraryLoading, loadError:libraryError, onretry:openLibrary, currentId:editor.deck?.id, busy, onopen:(id:string) => void openDeck(id), onrename:beginRename, onduplicate:(id:string) => void duplicateDocument(id), onimport:() => modal = 'import', oncreate:() => modal = 'templates'}} />
+      <AsyncFeature feature="document-library" props={{documents:library, skipped:skippedDocuments, loading:libraryLoading, loadError:libraryError, onretry:openLibrary, currentId:editor.deck?.id, busy, onopen:(id:string,active:()=>boolean,slide?:string) => openDeck(id,true,()=>modal==='library'&&active(),slide), onduplicate:(id:string) => void duplicateDocument(id), onimport:() => modal = 'import', oncreate:() => modal = 'templates'}} />
     {:else if modal === 'templates'||modal==='layout'}
       <AsyncFeature feature="templates" onclose={closeModal} props={{mode:modal==='templates'?'document':'slide',deck:editor.deck,initialCollection:templateStart,oncreate:create,onlayout:addLayout,onlibrary:openLibrary}}/>
     {:else if modal === 'import'}

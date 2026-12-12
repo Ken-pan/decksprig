@@ -2,7 +2,7 @@
   import {slideLabel} from './core/slide-label';
   import {presentationStartIndex} from './core/slide-visibility';
   import {selectedSlideActions} from './slide-selection-actions';
-  import { ArrowLeft, ArrowRight, ClipboardPaste, Scissors, Pencil, Plus, MousePointer2, Play, Type, Square, Circle, Minus, Table2, ChartColumn, Sparkles, FileText, Copy, Trash2, Scan, X, MoveUp, MoveDown, SquareDashedMousePointer, ExternalLink, Eye, EyeOff } from '@lucide/svelte';
+  import { ArrowLeft, ArrowRight, ClipboardPaste, Scissors, Plus, MousePointer2, Play, Type, Square, Circle, Minus, Table2, ChartColumn, Sparkles, Copy, Trash2, Scan, X, MoveUp, MoveDown, SquareDashedMousePointer, ExternalLink, Eye, EyeOff } from '@lucide/svelte';
   import { ResourcesIcon } from './components/icons/workspace-icons';
   import ContextMenu from './components/ui/ContextMenu.svelte';
   import { textContext } from './text-context-menu';
@@ -10,12 +10,10 @@
   import { focusCanvasSelection } from './editor-focus';
   import {pasteFromClipboard,canvasPastePoint,copySelection} from './editor-clipboard';
   import type { ContextActions, ContextMenuItem, ContextRequest } from './context-menu';
-  import type { LibraryDocument } from './core/document-library-view';
   import type { PrimitiveInsertTool, CanvasTool } from './core/insertion';
   type Host = {
-    modal:string; library:LibraryDocument[]; presenting:boolean; proposalDeck:boolean; insertTool:CanvasTool|null; canvasFocus:boolean; busy:boolean; contextKey:string;
+    modal:string; presenting:boolean; proposalDeck:boolean; insertTool:CanvasTool|null; canvasFocus:boolean; contextKey:string;
     openModal:(name:string)=>void; cancelPointer:()=>void; finishInlineText:()=>void; cancelInsertion:()=>void;
-    openDeck:(id:string)=>Promise<void>; beginRename:(id:string,title:string)=>void; duplicateDocument:(id:string)=>Promise<void>;
     returnCurrentVersion:()=>void; showPanel:(panel:'design'|'ai')=>void; closePresentation:()=>void; presentFrom:(id?:string)=>void;
     toggleSlideHidden:(id:string)=>void; setSelectedSlidesHidden:(hidden:boolean)=>void; addSlideAfter:(id:string)=>void; duplicateSlide:(id:string)=>void; slideOrder:(id:string,step:number)=>void; enterEditable:()=>void; setZoom:(value:number|'fit')=>void;
     openResources:(id?:string)=>Promise<void>; insert:(tool:PrimitiveInsertTool)=>void; historyAction:(direction:'undo'|'redo')=>void;
@@ -26,7 +24,7 @@
   let menu=$state<{openAt:(request:ContextRequest)=>void}>();
   export function openAt(request:ContextRequest){menu?.openAt(request);}
   async function sceneContext({target,x,y,keyboard}:ContextRequest):Promise<ContextActions|undefined> {
-    const {library,presenting,proposalDeck,insertTool,busy,openModal,cancelPointer,finishInlineText,cancelInsertion,openDeck,beginRename,duplicateDocument,returnCurrentVersion,showPanel,closePresentation,presentFrom,toggleSlideHidden,addSlideAfter,duplicateSlide,slideOrder,enterEditable,setZoom,openResources,insert}=host;
+    const {presenting,proposalDeck,insertTool,openModal,cancelPointer,finishInlineText,cancelInsertion,returnCurrentVersion,showPanel,closePresentation,presentFrom,toggleSlideHidden,addSlideAfter,duplicateSlide,slideOrder,enterEditable,setZoom,openResources,insert}=host;
     const text=textContext(target,message=>editor.notify(message));if(text)return text;
     const action=(label:string,onselect:()=>void,icon?:ContextMenuItem['icon']):ContextMenuItem=>({label,onselect,icon});
     if(proposalDeck)return{label:'AI preview',items:[action('Return to current version',returnCurrentVersion,ArrowLeft),action('Review changes',()=>showPanel('ai'),Sparkles)]};
@@ -41,8 +39,6 @@
     const copyText=async(value:string)=>{try{await navigator.clipboard.writeText(value);editor.notify('Copied');}catch{editor.notify('Clipboard access is unavailable. Use the keyboard shortcut.', 'warning');}};
     const link=target.closest<HTMLAnchorElement>('a[href]');
     if(link)return {label:link.textContent?.trim()||'Link',items:[action('Open link',()=>link.click(),ExternalLink),{label:'Copy link',icon:Copy,onselect:()=>copyText(link.href)}]};
-    const documentRow=target.closest<HTMLElement>('.doc-library-file[data-deck-id]');
-    if(documentRow){const item=library.find(d=>d.id===documentRow.dataset.deckId);if(item)return{label:item.title,items:[action('Open document',()=>void openDeck(item.id),FileText),action('Rename',()=>beginRename(item.id,item.title),Pencil),{label:'Duplicate document',icon:Copy,disabled:Boolean(busy)||Boolean(proposalDeck),onselect:()=>duplicateDocument(item.id)}]};}
     if(presenting)return{label:'Presentation',items:[action('Previous slide',()=>document.querySelector<HTMLButtonElement>('[aria-label="Previous slide or step"]')?.click(),ArrowLeft),action('Next slide',()=>document.querySelector<HTMLButtonElement>('[aria-label="Next slide or step"]')?.click(),ArrowRight),{...action('Exit presentation',closePresentation,X),divider:true}]};
     const thumb=target.closest<HTMLElement>('.slide-thumb[data-slide-id]');
     if(thumb&&editor.deck){

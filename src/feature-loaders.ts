@@ -9,7 +9,6 @@ export const loaders = {
   'version-history': () => import('./components/VersionHistory.svelte'),
   welcome: () => import('./components/WorkspaceWelcome.svelte'),
   'document-library': () => import('./components/DocumentLibrary.svelte'),
-  'document-rename': () => import('./components/RenameDocument.svelte'),
   'slide-sorter': () => import('./components/SlideSorter.svelte'),
   templates:()=>import('./components/TemplatePicker.svelte'),
   inspector: () => import('./components/Inspector.svelte'),
