@@ -68,3 +68,13 @@ test('desktop fit uses the nearest margin, respecting both panels and the group 
   assert.deepEqual(clearToolEdge(slide,bottom,view,size),{x:832,y:678,placement:'bottom'});
   assert.deepEqual(clearToolEdge(slide,top,{...view,top:125},size),{x:204,y:678,placement:'bottom'});
 });
+
+test('large desktop object actions stay on the page axis as the selection grows',()=>{
+  const slide={left:235,top:169,right:1122,bottom:668},view={left:196,top:46,right:1160,bottom:820};
+  const size={width:404,height:46};
+  for(const anchor of [slide,{left:210,top:200,right:310,bottom:255},{left:1080,top:611,right:1130,bottom:655}]){
+    assert.deepEqual(clearToolEdge(slide,anchor,view,size,true),{x:476.5,y:107,placement:'top'});
+    assert.deepEqual(clearToolEdge(slide,anchor,{...view,top:125},size,true),{x:476.5,y:684,placement:'bottom'});
+    assert.equal(clearToolEdge(slide,anchor,{...view,top:125,bottom:695},size,true),null);
+  }
+});

@@ -72,8 +72,16 @@ export function useDesktopToolRow(slide: ScreenRect, view: ScreenRect, manual: b
   return manual ? compact : view.right-view.left < 760 || Math.max(top,bottom) < 76;
 }
 
-export function clearToolEdge(slide: ScreenRect, anchor: ScreenRect, bounds: ScreenRect, size: ToolbarSize) {
+export function clearToolEdge(slide: ScreenRect, anchor: ScreenRect, bounds: ScreenRect, size: ToolbarSize, fixed=false) {
   if(size.width > bounds.right-bounds.left-16)return null;
+  if(fixed){
+    // Multi-selection must not chase the changing bounds of the selected objects.
+    const x=Math.max(bounds.left+8,Math.min((slide.left+slide.right-size.width)/2,bounds.right-size.width-8));
+    const above=slide.top-bounds.top-size.height-8,below=bounds.bottom-slide.bottom-size.height-8;
+    if(above>=8)return {x,y:slide.top-size.height-Math.min(16,above),placement:'top' as const};
+    if(below>=8)return {x,y:slide.bottom+Math.min(16,below),placement:'bottom' as const};
+    return null;
+  }
   const top = slide.top - 10 - size.height, bottom = slide.bottom + 10;
   const roomAbove = top >= bounds.top + 8, roomBelow = bottom + size.height <= bounds.bottom - 8;
   if(!roomAbove && !roomBelow)return null;

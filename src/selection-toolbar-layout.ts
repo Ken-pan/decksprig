@@ -55,8 +55,13 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
     const manual=stage!.classList?.contains('manual-zoom');
     // An expanding paragraph can cross the page midpoint on each keystroke.
     // Keep its controls where the insertion dock already reserves space.
-    const editRow=page&&largeScreen.matches&&!manual&&Boolean(options.editingId||options.draft)&&boundary.right-boundary.left>=820;
-    const useRow=page&&(editRow||options.docked||useDesktopToolRow(page,boundary,manual));
+    const spacious=Boolean(page&&largeScreen.matches&&boundary.right-boundary.left>=820);
+    const editing=Boolean(options.editingId||options.draft);
+    const editRow=spacious&&!manual&&editing;
+    // At manual zoom the selection bar can sit over the next Shift-click target.
+    // Keep insert tools one switch away, leaving the artwork free for selection.
+    const objectRow=spacious&&manual&&!editing;
+    const useRow=page&&(editRow||objectRow||options.docked||useDesktopToolRow(page,boundary,manual));
     if(!useRow)shared?.clear();
     const contextDock = (options.docked||useRow) && footer && slot;
     let dockBoundary: ScreenRect | null = null;
@@ -81,7 +86,7 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
         if(!state){hide();return;}
         if(state.showInsert){hide(false);return;}
         dockBoundary=state.row;
-        if(editRow&&!slotRect.height){
+        if((editRow||objectRow)&&!slotRect.height){
           // Keep the dock on the page axis even when the utility groups differ in width.
           const center=(footerRect.left+footerRect.right)/2;
           const half=Math.min(center-dockBoundary.left,dockBoundary.right-center);
@@ -130,7 +135,7 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
       : positionSelectionToolbar(anchor, rect, boundary, !rotationTargets.length&&matchMedia('(pointer:coarse)').matches&&!options.editingId&&!options.draft?40:10);
     if(page&&!manual&&!dockBoundary&&intersectRect(anchor,boundary)){
       // When the page has a free margin use it before covering any content.
-      position=clearToolEdge(page,anchor,boundary,rect)??position;
+      position=clearToolEdge(page,anchor,boundary,rect,spacious)??position;
     }
     if (!position) { hide(); return; }
     node.style.left = `${Math.round(position.x)}px`;
