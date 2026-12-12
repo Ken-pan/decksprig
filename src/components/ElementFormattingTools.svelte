@@ -111,7 +111,7 @@
       {#if !isRegionFill(e)&&!e.sourceRegion}<button class="text-btn" aria-label="Crop image" title="Crop image · Double-click image" aria-pressed={editor.croppingId===e.id} onclick={()=>editor.croppingId=e.id}><Crop size={16}/><span class="selection-secondary-label">Crop</span></button>{/if}
     {:else if e.type==='table'||e.type==='chart'}
       <button class="text-btn" aria-label={e.type==='table'?'Data: edit table':'Data: edit chart'} title="Edit data" aria-haspopup="dialog" aria-expanded={chartOpen||tableOpen} onclick={()=>{dataTab='data';if(e.type==='chart')chartOpen=true;else tableOpen=true;}}><Table2 size={16}/><span>Data</span></button>
-      <button class="text-btn" aria-label={e.type==='table'?'Customize table':'Customize chart'} aria-haspopup="dialog" onclick={()=>{dataTab='style';if(e.type==='chart')chartOpen=true;else tableOpen=true;}}><SlidersHorizontal size={16}/><span class="selection-secondary-label">Customize</span></button>
+      <button class="text-btn" aria-label={e.type==='table'?'Customize table':'Customize chart'} title={e.type==='table'?'Customize table':'Customize chart'} aria-haspopup="dialog" onclick={()=>{dataTab='style';if(e.type==='chart')chartOpen=true;else tableOpen=true;}}><SlidersHorizontal size={16}/><span class="selection-secondary-label">Customize</span></button>
     {:else if e.type==='prototype'}
       <button class="text-btn" aria-label="Preview prototype" onclick={()=>onprototype(e)}><Play size={16}/><span>Preview</span></button>
       <button class="icon-btn" aria-label="Prototype settings" title="Prototype settings" aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='prototype'} onclick={ev=>open('prototype',ev)}><Settings2 size={16}/></button>

@@ -62,3 +62,22 @@ export function positionEditingToolbar(frame: ScreenRect, selection: ScreenRect 
   }
   return placed;
 }
+
+// At 200% text size the editing row measures 744 × 58, plus its gutters.
+// Reserve the footer before wrapping would cover the artwork. The threshold
+// must not depend on tool size after docking, or the layout can oscillate.
+export function useDesktopToolRow(slide: ScreenRect, view: ScreenRect, manual: boolean) {
+  const top = slide.top - view.top, bottom = view.bottom - slide.bottom;
+  const compact = view.bottom-view.top < 400 || view.right-view.left < 720;
+  return manual ? compact : view.right-view.left < 760 || Math.max(top,bottom) < 76;
+}
+
+export function clearToolEdge(slide: ScreenRect, anchor: ScreenRect, bounds: ScreenRect, size: ToolbarSize) {
+  if(size.width > bounds.right-bounds.left-16)return null;
+  const top = slide.top - 10 - size.height, bottom = slide.bottom + 10;
+  const roomAbove = top >= bounds.top + 8, roomBelow = bottom + size.height <= bounds.bottom - 8;
+  if(!roomAbove && !roomBelow)return null;
+  const above = roomAbove && (!roomBelow || anchor.top+anchor.bottom <= slide.top+slide.bottom);
+  const x = Math.max(bounds.left+8,Math.min((anchor.left+anchor.right-size.width)/2,bounds.right-size.width-8));
+  return {x,y:above?top:bottom,placement:above?'top' as const:'bottom' as const};
+}

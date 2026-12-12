@@ -3,6 +3,7 @@ export const libraryActions=()=>import('./core/document-library-actions');
 
 // Keep optional workspaces outside the editor's startup dependency graph.
 export const loaders = {
+  'speaker-notes': () => import('./components/SpeakerNotes.svelte'),
   'canvas-zoom': () => import('./components/CanvasZoom.svelte'),
   notifications: () => import('./components/NotificationContent.svelte'),
   'notification-history': () => import('./components/NotificationHistory.svelte'),

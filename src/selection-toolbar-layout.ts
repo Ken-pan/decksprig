@@ -1,4 +1,5 @@
-import { positionEditingToolbar, intersectRect, positionSelectionToolbar, unionRects, type ScreenRect } from './selection-toolbar-position';
+import {desktopToolRow} from './desktop-tool-row';
+import { useDesktopToolRow,clearToolEdge,positionEditingToolbar, intersectRect, positionSelectionToolbar, unionRects, type ScreenRect } from './selection-toolbar-position';
 import './selection-toolbar.css';
 import {canvasOverlayBounds} from './canvas-overlay-layout';
 
@@ -30,7 +31,10 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
   let options = initial, frame = 0;
   let lastTextRect: ScreenRect | null = null;
   let textId = initial.editingId;
-  const hide = () => {
+  const desktop=matchMedia('(min-width:761px) and (hover:hover) and (pointer:fine)');
+  const shared=footer&&desktopToolRow(stage,footer,node,schedule);
+  const hide = (release=true) => {
+    if(release)shared?.clear();
     if(node.contains(document.activeElement))stage!.focus({preventScroll:true});
     node.style.visibility = 'hidden';
   };
@@ -42,13 +46,21 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
     let boundary = canvasOverlayBounds(stage!);
     if (!boundary) { hide(); return; }
     const surface = stage!.parentElement!;
-    const contextDock = options.docked && footer && slot;
+    const header = surface.querySelector<HTMLElement>('.canvas-overlay-top');
+    if (header?.offsetHeight) boundary.top = Math.max(boundary.top, header.getBoundingClientRect().bottom + 8);
+    const status = surface.querySelector<HTMLElement>('.canvas-overlay-bottom');
+    if (status?.offsetHeight) boundary.bottom = Math.min(boundary.bottom, status.getBoundingClientRect().top - 8);
+    const page=desktop.matches&&shared?render.getBoundingClientRect():null;
+    const manual=stage!.classList?.contains('manual-zoom');
+    const useRow=page&&(options.docked||useDesktopToolRow(page,boundary,manual));
+    if(!useRow)shared?.clear();
+    const contextDock = (options.docked||useRow) && footer && slot;
     let dockBoundary: ScreenRect | null = null;
     if (contextDock) {
       const slotRect = slot.getBoundingClientRect(), footerRect = footer.getBoundingClientRect();
       const leftTools = footer.querySelector<HTMLElement>('.canvas-utility-left')?.getBoundingClientRect();
       const rightTools = footer.querySelector<HTMLElement>('.canvas-utility-right')?.getBoundingClientRect();
-      // Phones give the dock a stable row; wide footers share a row with utilities.
+      // Stacked footers have a full row. Other footers share space with utilities.
       const area = slotRect.height ? selectionDockRow(slotRect,footerRect,[leftTools,rightTools].filter((rect):rect is DOMRect=>Boolean(rect))) : {
         left: Math.max(footerRect.left, leftTools?.right ?? footerRect.left) + 8,
         right: Math.min(footerRect.right, rightTools?.left ?? footerRect.right) - 8,
@@ -60,15 +72,17 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
         right: (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth),
         bottom: (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)});
       if(!dockBoundary){hide();return;}
+      if(useRow&&shared){
+        const state=shared.layout(dockBoundary,Boolean(slotRect.height),Boolean(options.editingId||options.draft),JSON.stringify(options.ids));
+        if(!state){hide();return;}
+        if(state.showInsert){hide(false);return;}
+        dockBoundary=state.row;
+      }
     }
-    const header = surface.querySelector<HTMLElement>('.canvas-overlay-top');
-    if (header?.offsetHeight) boundary.top = Math.max(boundary.top, header.getBoundingClientRect().bottom + 8);
-    if (options.docked) {
+    if (options.docked&&!dockBoundary) {
       const clearance = parseFloat(getComputedStyle(stage!).getPropertyValue('--canvas-group-clearance')) || 66;
       boundary.top = Math.max(boundary.top, stage!.getBoundingClientRect().top + clearance);
     }
-    const status = surface.querySelector<HTMLElement>('.canvas-overlay-bottom');
-    if (status?.offsetHeight) boundary.bottom = Math.min(boundary.bottom, status.getBoundingClientRect().top - 8);
     if (dockBoundary) boundary = dockBoundary;
     if (boundary.right - boundary.left < 120 || boundary.bottom - boundary.top < 40) { hide(); return; }
     const elements = Array.from(render.querySelectorAll<HTMLElement>('[data-element-id]')).filter(el => options.ids.includes(el.dataset.elementId!));
@@ -93,7 +107,7 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
     const maxWidth = `${Math.floor(boundary.right - boundary.left - 16)}px`;
     if (node.style.maxWidth !== maxWidth) node.style.maxWidth = maxWidth;
     const rect = node.getBoundingClientRect();
-    const position = dockBoundary
+    let position = dockBoundary
       ? positionDockedSelection(rect,boundary)
       : options.docked
       ? intersectRect(anchor, boundary) && rect.height + 16 <= boundary.bottom - boundary.top
@@ -104,6 +118,10 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
           Array.from(render.querySelectorAll<HTMLElement>('.slide-element[data-element-type="text"]'))
             .filter(el=>el.dataset.elementId!==(currentTextId||elements[0]?.dataset.elementId)).map(el=>el.getBoundingClientRect()))
       : positionSelectionToolbar(anchor, rect, boundary, !rotationTargets.length&&matchMedia('(pointer:coarse)').matches&&!options.editingId&&!options.draft?40:10);
+    if(page&&!manual&&!dockBoundary&&intersectRect(anchor,boundary)){
+      // When the page has a free margin use it before covering any content.
+      position=clearToolEdge(page,anchor,boundary,rect)??position;
+    }
     if (!position) { hide(); return; }
     node.style.left = `${Math.round(position.x)}px`;
     node.style.top = `${Math.round(position.y)}px`;
@@ -135,6 +153,7 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
   return {
     update(next: SelectionToolbarOptions) { options = next; schedule(); },
     destroy() {
+      shared?.destroy();
       cancelAnimationFrame(frame); resize.disconnect(); mutations.disconnect();
       document.removeEventListener('selectionchange', schedule);
       document.removeEventListener('scroll', schedule, true);

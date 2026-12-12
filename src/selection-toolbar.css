@@ -33,3 +33,31 @@
   padding-inline-start:4px;
 }
 .selection-context[data-anchor=text] .selection-completion-actions button:first-child { font-weight:500; }
+
+/* A borrowed desktop row never changes the height of the footer. */
+.canvas-tool-switch[hidden]{display:none}
+.stage-footer .canvas-tool-switch:not([hidden]){
+  display:inline-flex;position:absolute;translate:-50% -50%;align-items:center;
+  gap:6px;min-height:36px;justify-content:center;white-space:nowrap;
+}
+.canvas-tool-switch[data-icon]{width:36px;min-width:36px;padding:0}
+.canvas-tool-switch[data-icon] span,
+[data-canvas-tools=selection] .canvas-tool-switch>:nth-child(n+3),
+[data-canvas-tools=insert] .canvas-tool-switch>:nth-child(-n+2){display:none}
+.stage-footer[data-canvas-tools=selection] .canvas-insert-dock{visibility:hidden;pointer-events:none}
+.stage-footer[data-canvas-tools=insert] .canvas-insert-dock:not(.unavailable){visibility:visible;pointer-events:auto}
+.selection-context[data-row]{
+  z-index:36;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior:contain;scroll-padding-inline:8px;scrollbar-width:thin;
+}
+.selection-context[data-row]>*{flex-shrink:0}
+.selection-context[data-row]>:is(.element-quick-tools,.text-quick-tools,.drawing-object-tools){flex:none;flex-wrap:nowrap}
+.selection-context[data-row]>span{display:none}
+.selection-context[data-row] .selection-completion-actions{position:static}
+.selection-context[data-row] .font-trigger{width:clamp(80px,calc(var(--row-width) - 306px),8rem)}
+.selection-context[data-row=medium] .font-trigger{width:clamp(80px,calc(var(--row-width) - 336px),8rem)}
+.selection-context[data-row=small] .element-quick-tools .selection-secondary-label,
+.selection-context[data-row=small] .selection-completion-label,
+.selection-context[data-row=medium] .selection-completion-label{display:none}
+.selection-context[data-row=small] .quick-size small{display:none}
+.selection-context[data-row=small] button:not(:where([popover] button)){padding-inline:6px}

@@ -11,12 +11,16 @@
   let compact=$state(false);
   function fitPath(node:HTMLElement){
     const region=node.closest<HTMLElement>('.canvas-overlay-top')??node.parentElement!;
-    const observer=new ResizeObserver(()=>{
+    let frame=0;
+    const measure=()=>{
+      frame=0;
       const em=parseFloat(getComputedStyle(node).fontSize);
       compact=region.clientWidth<Math.min(4,path.length+2)*11*em;
-    });
+    };
+    // Changing the breadcrumb changes its own width. Commit after observer delivery.
+    const observer=new ResizeObserver(()=>{if(!frame)frame=requestAnimationFrame(measure);});
     observer.observe(region);observer.observe(node);
-    return {destroy:()=>observer.disconnect()};
+    return {destroy:()=>{cancelAnimationFrame(frame);observer.disconnect();}};
   }
   function revealPathButton(){
     const button=document.activeElement;

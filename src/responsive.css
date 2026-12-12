@@ -241,3 +241,13 @@
   .modal.resource-modal{height:calc(var(--ui-viewport-height) - 16px)}
   .resource-modal .modal-body{padding:0 16px}
 }
+
+/* Leave room for a group path without shifting or resizing the page on entry. */
+@media(min-width:761px) and (hover:hover) and (pointer:fine) {
+  .editor-app:not(.canvas-focused,.welcome-workspace) .canvas-viewport .canvas-stage:not(.manual-zoom) { padding-block:48px 32px; }
+  .editor-app.canvas-focused .canvas-viewport .canvas-stage:not(.manual-zoom){padding-top:48px}
+  @media(max-width:1100px) {
+    .editor-app:not(.canvas-focused,.welcome-workspace) .canvas-viewport .canvas-stage:not(.manual-zoom) { padding-block:48px 16px; }
+    .editor-app.short-workspace:not(.canvas-focused) .canvas-viewport .canvas-stage:not(.manual-zoom) { padding-block:44px 8px; }
+  }
+}
