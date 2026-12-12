@@ -101,6 +101,7 @@ dialog.presentation{top:var(--ui-workspace-top,0px);bottom:auto;height:var(--ui-
 .speaker-option p { grid-column:2; margin:0; color:var(--player-muted); font-size:var(--ui-text); }
 .speaker-choice {
   position:static;
+  justify-content:flex-start;
   padding:0;
   border:0;
   background:none;
