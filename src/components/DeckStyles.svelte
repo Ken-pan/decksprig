@@ -385,5 +385,24 @@
   }
   .contrast-note{padding:12px;background:var(--surface-top);border:1px solid var(--border-default);border-radius:var(--r-control);font-size:var(--ui-label);line-height:var(--ui-line-reading)}
   @media(max-width:760px){.mobile-preview-action{display:block}.mobile-preview-action :global(button){min-height:44px}.deck-style-workspace{display:flex;flex-direction:column;overflow:auto;scrollbar-gutter:stable;}.deck-style-workspace:not(.mobile-preview) .style-preview{display:none}.deck-style-workspace.mobile-preview .style-controls{display:none}.style-controls{overflow:visible;border:0}.style-preview{overflow:visible;gap:12px;padding:16px var(--dialog-gutter)}.preview-thumbnails{display:none}.style-section{padding:16px 0}.style-controls select,.style-controls input:not([type='checkbox']):not([type='range']),summary{min-height:44px}.scope-toggle{min-height:44px}.style-presets{grid-template-columns:1fr 1fr}}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine) {
+    /* Center the comparison grid in the rail, including platforms that
+       reserve physical space for scrollbars. Keep the 24px dialog edge. */
+    .deck-style-workspace {--style-panel:320px;grid-template-columns:var(--style-panel) minmax(0,1fr)}
+    .style-controls {scrollbar-gutter:stable both-edges;padding-inline:0}
+    .style-controls > .style-section {
+      width:min(100%,calc(var(--style-panel) - 2 * var(--dialog-gutter) - 1px));
+      margin-inline:auto;
+      padding-block:20px 8px;
+      border-bottom:0;
+    }
+    .style-controls > .style-section:last-child {padding-bottom:24px}
+    .style-presets {gap:12px}
+    .style-preset {border-color:var(--border-subtle)}
+    .style-preset[aria-pressed='true'] {background:var(--field-surface);border-color:var(--accent-line)}
+    .style-preview-canvas {border-radius:var(--r-item);outline:0;box-shadow:var(--slide-shadow)}
+    .style-preview {padding-block:20px}
+  }
+  @media(forced-colors:active){.style-preview-canvas{outline:1px solid CanvasText}}
   @container(max-width:15rem){.paired-fonts,.type-grid,.style-presets{grid-template-columns:minmax(0,1fr)}}
 </style>

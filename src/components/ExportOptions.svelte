@@ -165,5 +165,20 @@
   .export-more > .export-availability { margin: 0 12px 8px; }
   .export-guidance { display: flex; flex-direction: column; gap: 4px; margin: 8px 8px 0; }
   .export-guidance p { margin: 0; }
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine) {
+    /* Keep the formats aligned to the title when the body starts scrolling. */
+    :global(.modal:has(.export-options)) {container-type:inline-size}
+    :global(.modal .modal-body:has(.export-options)) {scrollbar-gutter:stable both-edges;padding-inline:0}
+    .export-options {
+      width:min(100%,calc(100cqi - 2 * var(--dialog-gutter)));
+      margin-inline:auto;
+      gap:20px;
+    }
+    .export-options .export-group h3 {font-size:var(--ui-text);margin-bottom:8px}
+    .export-options .export-html-scope {margin-bottom:8px}
+    .export-options :global(.export-format) {padding:8px;min-height:56px}
+    .export-copy small {row-gap:2px}
+    .export-options .export-more {border-top:0}
+  }
   @media (max-width: 480px) { .export-formats { grid-template-columns: minmax(0,1fr); } }
 </style>
