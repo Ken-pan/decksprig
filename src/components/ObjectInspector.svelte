@@ -363,6 +363,7 @@
   @media(min-width:761px){.inspector-section{container-type:inline-size}}
   @container(max-width:15rem){.inspector-format-row{flex-wrap:wrap}.decoration-buttons{flex-basis:100%}}
   @media(min-width:761px) and (hover:hover) and (pointer:fine){
+    .layout-field :global(.field-prefix){min-width:24px}
     @container(max-width:13.5rem){
       .layout-property-row{grid-template-columns:minmax(0,1fr)}
       .layout-property-row.has-ratio-toggle{grid-template-columns:minmax(0,1fr) 32px;gap:8px}

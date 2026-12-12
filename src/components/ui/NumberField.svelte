@@ -23,6 +23,10 @@
   type Drag={pointerId:number;node:HTMLButtonElement;startX:number;lastX:number;base:number;lastValue:number;original:number;originalRaw:string;targets:number[];snap?:number;precision:string;active:boolean;applied:boolean;scope:string;gesture?:Gesture;release?:()=>void;pending?:number};
   let drag:Drag|undefined;
   const Icon=$derived(icon),displayed=$derived(mixed?'':String(value??''));
+  const handleName=$derived([
+    !Icon&&prefix&&prefix!==label ? prefix : '',
+    automatic ? 'Auto' : '',
+  ].filter(Boolean).join(' '));
   const feedback=$derived((invalid&&validationMessage)||error);
   const choices=$derived(numberPresets(preset,{presets,min,max,step}));
   const menuChoices=$derived(numberMenuPresets(preset,{presets,min,max,step}));
@@ -154,7 +158,7 @@
 </script>
 <div class="number-property" class:compact>
   <div bind:this={field} class="number-field" class:scrubbing class:snapped={snapped!==undefined} data-snapped-value={snapped} class:has-error={Boolean(error)||invalid}>
-    {#if scrubbable}<button type="button" class="field-prefix" tabindex="-1" {disabled} aria-label={automatic?`${Icon?'':prefix+' '}Auto · Adjust ${label}`:`Adjust ${label}`} onpointerdown={down} onpointermove={move} onpointerup={event=>{if(event.pointerId===drag?.pointerId)finish();}} onpointercancel={()=>finish(true)} onlostpointercapture={()=>finish()}>{#if Icon}<Icon size={14} aria-hidden="true"/>{:else if prefix}<span class="prefix-label">{prefix}</span>{:else}<ArrowLeftRight size={14} aria-hidden="true"/>{/if}{#if automatic}<small>{' '}Auto</small>{/if}</button>{:else}<span class="field-prefix-static" aria-hidden="true">{prefix}</span>{/if}
+    {#if scrubbable}<button type="button" class="field-prefix" tabindex="-1" {disabled} aria-label={handleName?`${handleName} · Adjust ${label}`:`Adjust ${label}`} onpointerdown={down} onpointermove={move} onpointerup={event=>{if(event.pointerId===drag?.pointerId)finish();}} onpointercancel={()=>finish(true)} onlostpointercapture={()=>finish()}>{#if Icon}<Icon size={14} aria-hidden="true"/>{:else if prefix}<span class="prefix-label">{prefix}</span>{:else}<ArrowLeftRight size={14} aria-hidden="true"/>{/if}{#if automatic}<small>{' '}Auto</small>{/if}</button>{:else}<span class="field-prefix-static" aria-hidden="true">{prefix}</span>{/if}
     <input {...inputAttributes} bind:this={input} aria-controls={choices.length?`${id}-presets`:undefined} onclick={()=>void showPresets()} type="number" data-document-value={displayed} aria-label={label} aria-invalid={Boolean(error)||invalid} aria-describedby={[feedback?`${id}-error`:'',help?`${id}-help`:'',descriptionId??''].filter(Boolean).join(' ')||undefined} {min} {max} {step} {disabled} value={displayed} placeholder={mixed?'Mixed':automatic?'Auto':undefined} oninput={event=>editInput(event.currentTarget)} onchange={event=>commitInput(event.currentTarget)} onkeydown={key} {onpaste}/>
     {#if unit}<span class="field-unit" aria-hidden="true">{unit}</span>{/if}
   </div>

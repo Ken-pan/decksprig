@@ -114,7 +114,7 @@
       {#if isMember}<button class="icon-btn small" aria-label={`Select group: ${layout.name}`} data-tooltip="Select group" onclick={selectGroup}><Group size={16}/></button>{:else}<button class="icon-btn small" data-tone="danger" aria-label="Remove auto layout" disabled={locked} onclick={()=>editor.commit([{op:'remove_group_layout',slideId:editor.slide!.id,groupId:layout!.id}])}><Minus size={16}/></button>{/if}
     </div>
     {#if member&&isMember}
-      <div class="member-sizing" aria-label="Member sizing">
+      <div class="member-sizing" role="group" aria-label="Member sizing">
         {#each ['width','height'] as axis}{@const width=axis==='width'}
           {@const mode=width?member.layoutItem?.widthMode:member.layoutItem?.heightMode}
           {@const automatic=member.type==='text'&&mode!=='fill'&&(width?member.textSizing==='auto-width':member.textSizing==='auto-width'||member.textSizing==='auto-height')}
