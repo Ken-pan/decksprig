@@ -87,6 +87,14 @@
       const r = el.getBoundingClientRect(), b = bubble.getBoundingClientRect();
       x = Math.max(8, Math.min(innerWidth - b.width - 8, r.left + r.width / 2 - b.width / 2));
       y = r.bottom + b.height + 10 <= innerHeight ? r.bottom + 6 : Math.max(8, r.top - b.height - 6);
+      // Keep the first row of formatting choices readable under the close button.
+      if (el.matches('.selection-context .text-quick-tools header > button')) {
+        if (r.top >= b.height + 14) y = r.top - b.height - 6;
+        else if (r.right + b.width + 14 <= innerWidth) {
+          x = r.right + 6;
+          y = r.top + (r.height - b.height) / 2;
+        }
+      }
       bubbleBounds={left:x,right:x+b.width,top:y,bottom:y+b.height};
       el.setAttribute('aria-describedby', [oldDescription, id].filter(Boolean).join(' '));
     }

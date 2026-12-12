@@ -58,7 +58,7 @@
     refresh();if(disabled)return;
     if(menu===next&&popup?.matches(':popover-open')){close();return;}
     popup?.hidePopover();menu=next;generation++;colorValid=true; numeric=size.mixed?'':String(size.value??32);hex=color.mixed?'':String(color.value??'#111827');
-    await tick();popup?.showPopover();position();popup?.focus({preventScroll:true});
+    await tick();popup?.showPopover();popup?.querySelector('.selection-format-body')?.scrollTo(0,0);position();popup?.focus({preventScroll:true});
   }
   function close() { popup?.hidePopover();closeFormatting(origin(),fromPointer); }
   async function apply(patch:TextFormatPatch) {
@@ -117,15 +117,15 @@
     <header><strong>{menu==='size'?'Text style and size':menu==='color'?'Text color':'Text style'}</strong><button class="icon-btn" aria-label="Close text formatting" onclick={close}><X size={16}/></button></header>
     <div class="selection-format-body">
       {#key generation}{#if menu==='size'}
-        <span class="text-format-label">Document styles</span>
-        <div class="document-text-choices" role="group" aria-label="Document text styles">{#each choices as choice}<button class="text-btn" aria-pressed={linkedRole===choice.role} disabled={!inline&&!styleElements.length} onclick={()=>chooseTextStyle(choice.role)}><span><strong>{choice.label}</strong><small>{choice.fontFamily}</small></span><span class="style-size">{choice.size===undefined?'Mixed':Math.round(choice.size*10)/10}</span></button>{/each}</div>
         <p class="hint">{inline?scope:linkedRole?`${TEXT_LABELS[linkedRole]} · ${typeOverrides?'Custom formatting':'Follows document styles'}`:'Choose a style to follow the document.'}</p>
-        <details class="format-custom-options"><summary><span>Other sizes</span><ChevronDown size={14} aria-hidden="true"/></summary><div class="size-presets">{#each sizes as value}<button class="text-btn" aria-pressed={!size.mixed&&size.value===value} onclick={()=>apply({fontSize:value})}>{value}</button>{/each}</div></details>
+        <details class="format-custom-options"><summary><span>Preset sizes</span><ChevronDown size={14} aria-hidden="true"/></summary><div class="size-presets">{#each sizes as value}<button class="text-btn" aria-pressed={!size.mixed&&size.value===value} onclick={()=>apply({fontSize:value})}>{value}</button>{/each}</div></details>
         <form class="text-custom-value" onsubmit={customSize}><NumberField label="Custom font size" prefix="Size" preset="font" unit="px" min={4} max={500} step="any" value={numeric} mixed={size.mixed&&!String(numeric??'').trim()} invalid={!numericFields.valid} validationMessage="Use 4 to 500 px." oninput={raw=>numeric=raw} onchange={value=>numeric=value}/><Button variant="secondary" type="submit" disabled={!sizeReady}>Apply</Button></form>
+        <span class="text-format-label">Document styles</span>
+        <div class="document-text-choices" role="group" aria-label="Document text styles">{#each choices as choice}<button class="text-btn" aria-pressed={linkedRole===choice.role} disabled={!inline&&!styleElements.length} onclick={()=>chooseTextStyle(choice.role)}><span><strong>{choice.label}</strong><small title={choice.fontFamily}>{choice.fontFamily}</small></span><span class="style-size">{choice.size===undefined?'Mixed':Math.round(choice.size*10)/10}</span></button>{/each}</div>
       {:else if menu==='color'}
-        <DocumentColorChoices value={colorRole} disabled={!inline&&!styleElements.length} onchoose={chooseColor}/>
         <p class="hint">{color.mixed?'Mixed text colors':inline?scope:colorRole&&colorRole!=='mixed'?`${COLOR_LABELS[colorRole]} · Follows document colors`:colorRole==='mixed'?'Mixed color links':'Custom color'}</p>
-        <details class="format-custom-options"><summary><span>Custom color</span><ChevronDown size={14} aria-hidden="true"/></summary>{#if colors.length}<div class="color-presets">{#each colors as value}<button class="color-swatch" style:background={value} style:color={swatchInk(value)} aria-label={`Text color ${value}`} aria-pressed={!color.mixed&&color.value?.toLowerCase()===value.toLowerCase()} onclick={()=>apply({fill:value})}>{#if !color.mixed&&color.value?.toLowerCase()===value.toLowerCase()}<Check size={16}/>{/if}</button>{/each}</div>{/if}<form class="text-custom-value" onsubmit={customColor}><ColorField label="Text color" opaque={opaqueColor} value={hex} allowClear={false} onvaliditychange={valid=>colorValid=valid} onchange={value=>{hex=value;}}/><Button variant="secondary" type="submit" disabled={!colorValid||!numericFields.valid}>Apply</Button></form></details>
+        <details class="format-custom-options"><summary><span>Custom color</span><ChevronDown size={14} aria-hidden="true"/></summary>{#if colors.length}<div class="color-presets">{#each colors as value}<button class="color-swatch" style:background-color={value} style:color={swatchInk(value)} aria-label={`Text color ${value}`} aria-pressed={!color.mixed&&color.value?.toLowerCase()===value.toLowerCase()} onclick={()=>apply({fill:value})}>{#if !color.mixed&&color.value?.toLowerCase()===value.toLowerCase()}<Check size={16}/>{/if}</button>{/each}</div>{/if}<form class="text-custom-value" onsubmit={customColor}><ColorField label="Text color" opaque={opaqueColor} value={hex} allowClear={false} onvaliditychange={valid=>colorValid=valid} onchange={value=>{hex=value;}}/><Button variant="secondary" type="submit" disabled={!colorValid||!numericFields.valid}>Apply</Button></form></details>
+        <DocumentColorChoices value={colorRole} disabled={!inline&&!styleElements.length} onchoose={chooseColor}/>
       {:else if menu==='style'}
         <div class="text-style-buttons"><button class="text-btn" aria-label="Italic" aria-pressed={italic} onclick={()=>apply({italic:italic!==true})}><Italic size={16}/>Italic</button><button class="text-btn" aria-label="Underline" aria-pressed={underline} onclick={()=>apply({underline:underline!==true,...(underline!==true?{strikethrough:false}:{})})}><Underline size={16}/>Underline</button><button class="text-btn" aria-label="Strikethrough" aria-pressed={strike} onclick={()=>apply({strikethrough:strike!==true,...(strike!==true?{underline:false}:{})})}><Strikethrough size={16}/>Strikethrough</button></div>
         <span class="text-format-label">{alignmentLabel}</span>
@@ -140,6 +140,19 @@
   .text-custom-value > :global(.number-property),.text-custom-value > :global(.color-property){flex:1 1 8rem;min-width:0}
   .text-format-popover .text-custom-value{flex-direction:row;flex-wrap:wrap;align-items:end;padding:0;gap:8px}
   .text-custom-value > :global(button){margin-inline-start:auto}
+  /* Only the body scrolls. Avoid two empty scrollbar tracks on desktop. */
+  :global(.selection-context) .text-format-popover,
+  :global(.selection-context) .text-format-popover .selection-format-body{scrollbar-gutter:auto}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    .text-format-popover{width:320px}
+    .text-format-popover .selection-format-body:has(.document-text-choices){gap:4px}
+    .text-format-popover .document-text-choices{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:2px 8px}
+    .text-format-popover .document-text-choices button{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:8px;padding-block:4px}
+    .text-format-popover .document-text-choices button>span:first-child{display:contents}
+    .document-text-choices small,.style-size{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:end;color:var(--text-secondary);font-size:var(--ui-meta)}
+    .text-format-popover :global(.document-color-choices button){padding-inline:4px;gap:6px}
+    .text-format-popover .color-swatch:not([aria-pressed=true]){box-shadow:none;background-clip:padding-box}
+  }
   .text-style-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8em),1fr));gap:8px}.text-format-label{color:var(--text-secondary)}
   @media(max-width:760px),(pointer:coarse){.quick-size{min-width:56px}.text-quick-tools{gap:2px}.text-quick-tools>button{padding-inline:8px}.quick-style :global(.quick-chevron),.quick-size :global(.quick-chevron){display:none}}
 </style>

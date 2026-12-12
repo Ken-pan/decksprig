@@ -61,3 +61,23 @@
 .selection-context[data-row=medium] .selection-completion-label{display:none}
 .selection-context[data-row=small] .quick-size small{display:none}
 .selection-context[data-row=small] button:not(:where([popover] button)){padding-inline:6px}
+
+@media (min-width:1101px) and (min-height:760px) and (hover:hover) and (pointer:fine) {
+  .workspace .selection-context[data-anchor=text][data-row]:not([data-row=small]) {
+    padding:6px;
+    gap:8px;
+  }
+  .selection-context[data-anchor=text][data-row=medium] .selection-completion-label {display:inline}
+  .selection-context[data-anchor=text][data-row] > .selection-completion-actions {
+    position:relative;
+    padding-inline-start:8px;
+    border:0;
+  }
+  .selection-context[data-anchor=text][data-row] .selection-completion-actions::before {
+    content:'';position:absolute;inset:10px auto 10px 0;width:1px;background:var(--border-default);
+  }
+  .selection-context[data-anchor=text][data-row] .selection-completion-actions button {
+    min-height:40px;
+    padding-inline:10px;
+  }
+}

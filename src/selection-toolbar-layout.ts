@@ -32,6 +32,7 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
   let lastTextRect: ScreenRect | null = null;
   let textId = initial.editingId;
   const desktop=matchMedia('(min-width:761px) and (hover:hover) and (pointer:fine)');
+  const largeScreen=matchMedia('(min-width:1101px) and (min-height:760px)');
   const shared=footer&&desktopToolRow(stage,footer,node,schedule);
   const hide = (release=true) => {
     if(release)shared?.clear();
@@ -52,7 +53,10 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
     if (status?.offsetHeight) boundary.bottom = Math.min(boundary.bottom, status.getBoundingClientRect().top - 8);
     const page=desktop.matches&&shared?render.getBoundingClientRect():null;
     const manual=stage!.classList?.contains('manual-zoom');
-    const useRow=page&&(options.docked||useDesktopToolRow(page,boundary,manual));
+    // An expanding paragraph can cross the page midpoint on each keystroke.
+    // Keep its controls where the insertion dock already reserves space.
+    const editRow=page&&largeScreen.matches&&!manual&&Boolean(options.editingId||options.draft)&&boundary.right-boundary.left>=820;
+    const useRow=page&&(editRow||options.docked||useDesktopToolRow(page,boundary,manual));
     if(!useRow)shared?.clear();
     const contextDock = (options.docked||useRow) && footer && slot;
     let dockBoundary: ScreenRect | null = null;
@@ -77,6 +81,12 @@ export function selectionToolbar(node: HTMLElement, initial: SelectionToolbarOpt
         if(!state){hide();return;}
         if(state.showInsert){hide(false);return;}
         dockBoundary=state.row;
+        if(editRow&&!slotRect.height){
+          // Keep the dock on the page axis even when the utility groups differ in width.
+          const center=(footerRect.left+footerRect.right)/2;
+          const half=Math.min(center-dockBoundary.left,dockBoundary.right-center);
+          if(half>=290)dockBoundary={...dockBoundary,left:center-half,right:center+half};
+        }
       }
     }
     if (options.docked&&!dockBoundary) {
