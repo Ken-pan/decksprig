@@ -255,7 +255,7 @@
     let popup: Window | null;
     try { popup = window.open(new URL('speaker.html',document.baseURI).href, '_blank', 'popup,width=1000,height=800'); }
     catch { popup = null; }
-    if (!popup) { speakerError='Speaker window blocked. Allow pop-ups for Decksprig and try again.'; return; }
+    if (!popup) { speakerError='Window blocked. Allow pop-ups and try again.'; return; }
     speakerWindow = popup; speakerOpening=true;
     const ready = await new Promise<boolean>(resolve => {
       let attempts = 0;
@@ -401,7 +401,7 @@
   </div>
   {#if panel}
     <div class="player-overlay">
-      <section bind:this={panelNode} tabindex="-1" class="player-panel" class:overview={panel === 'overview'} aria-label={panelTitle} transition:uiPresence>
+      <section bind:this={panelNode} data-modal-tabs tabindex="-1" class="player-panel" class:speaker-options={panel === 'speaker'} class:overview={panel === 'overview'} aria-label={panelTitle} transition:uiPresence>
         <header><h2>{panelTitle}</h2><button class="player-button" onclick={closePanel} aria-label="Close panel"><X size={20}/></button></header>
         {#if panel === 'overview'}
           {#if visibleIndices.length < deck.slides.length}<p class="player-panel-summary">{visibleIndices.length} visible · {deck.slides.length-visibleIndices.length} hidden</p>{/if}

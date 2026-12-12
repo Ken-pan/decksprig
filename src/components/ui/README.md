@@ -66,7 +66,7 @@ toolbars, and More stays visible while content scrolls and opens the full Dialog
 
 Overlay keyboard and focus details:
 
-- `ui-modal-focus.ts` loads with modal views and wraps the visible Tab sequence.
+- `ui-modal-focus.ts` loads with modal views and wraps the visible Tab sequence. When native Tab can skip essential buttons, mark the active panel with `data-modal-tabs` to follow each visible stop in order.
   Controls inside collapsed `details` do not participate, including nested
   summaries hidden by an outer disclosure. Native modal isolation stays authoritative.
 - Dialog handles an unconsumed Escape from its own controls explicitly. Nested

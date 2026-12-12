@@ -1,8 +1,10 @@
 <script lang="ts">
+  import {tick} from 'svelte';
+  import {countLabel} from '../core/ui-copy';
   import {slideLabel} from '../core/slide-label';
   import type {Deck} from '../core/model';
-  import {auditFonts,type FontAudit} from '../core/fidelity';
-  import {AlertTriangle} from '@lucide/svelte';
+  import {auditFonts,missingFontUsage,type FontAudit} from '../core/fidelity';
+  import {AlertTriangle,ArrowUp} from '@lucide/svelte';
   import {Button,EmptyState} from './ui';
   import PropertyChoice from './ui/PropertyChoice.svelte';
   import FeedbackState from './FeedbackState.svelte';
@@ -11,7 +13,25 @@
 
   let {deck,attach,fonts}:{deck:Deck;attach:()=>void;fonts:()=>void}=$props();
   let index=$state(0),mode=$state('side'),overlay=$state(50);
-  let audit=$state<FontAudit[]>([]),checking=$state(true),fontError=$state(false);
+  let audit=$state.raw<FontAudit[]>([]),checking=$state(true),fontError=$state(false);
+  let picker: HTMLSelectElement;
+  const inventory = $derived(audit.map(font => ({font, issues: missingFontUsage(font)}))
+    .sort((a,b) => Number(Boolean(b.issues.length)) - Number(Boolean(a.issues.length))));
+  const affected = $derived(new Set(inventory.flatMap(row => row.issues.flatMap(issue => issue.pages))));
+
+  async function reviewPage(page: number) {
+    if (!deck.slides[page - 1]) return;
+    index = page - 1;
+    await tick();
+    if (!picker?.isConnected) return;
+    picker.focus({preventScroll: true});
+    picker.closest('.review-controls')?.scrollIntoView({block: 'start', behavior: 'instant'});
+  }
+
+  function submitPage(event: SubmitEvent & {currentTarget: HTMLFormElement}) {
+    event.preventDefault();
+    void reviewPage(Number(new FormData(event.currentTarget).get('page')));
+  }
   let slide=$derived(deck.slides[Math.min(index,deck.slides.length-1)]);
   const comparison=[{value:'side',label:'Side by side'},{value:'overlay',label:'Overlay'}] as const;
   const fontTitle=$props.id();
@@ -19,6 +39,7 @@
   $effect(()=>{
     const source=deck;
     let current=true;
+    audit=[];
     checking=true;
     fontError=false;
     void auditFonts(source).then(
@@ -29,10 +50,10 @@
   });
 </script>
 
-<div class="fidelity-workspace">
+<div class="fidelity-workspace" data-modal-tabs>
   <div class="review-controls">
-    <label class="field-label">Slide<select aria-label="Slide to compare" bind:value={index}>
-      {#each deck.slides as item,i (item.id)}<option value={i}>{slideLabel(i)}</option>{/each}
+    <label class="field-label">Slide<select aria-label="Slide to compare" bind:this={picker} bind:value={index}>
+      {#each deck.slides as item,i (item.id)}<option value={i}>{slideLabel(i)}{affected.has(i+1) ? ' · Font issue' : ''}</option>{/each}
     </select></label>
     <div class="field-label">
       <span aria-hidden="true">Comparison view</span>
@@ -89,7 +110,7 @@
   <section class="review-fonts" aria-labelledby={fontTitle}>
     <div class="review-font-heading">
       <h3 id={fontTitle}>Fonts in this document</h3>
-      {#if !checking&&!fontError&&audit.some(f=>['missing','partial'].includes(f.status))}
+      {#if !checking&&!fontError&&affected.size>0}
         <Button variant="secondary" onclick={fonts}>Add source fonts</Button>
       {/if}
     </div>
@@ -99,14 +120,42 @@
       <FeedbackState state="error" title="Fonts could not be checked" description="Reopen the import report to try again." density="inline"/>
     {:else if audit.length}
       <ul class="font-audit">
-        {#each audit as font (font.family)}
+        {#each inventory as {font, issues} (font.family)}
+          {@const weights = [...font.weights].sort((a,b)=>a-b).join(' / ')}
           <li>
             <strong>{font.family}</strong>
             <span data-font-status={font.status}>
-              {#if ['missing','partial'].includes(font.status)}<AlertTriangle size={14} aria-hidden="true"/>{/if}
-              {({embedded:'Embedded in document',loaded:'Web font loaded',local:'Available on this device',missing:'Missing · Using a fallback',partial:`Missing weight ${font.missingWeights?.join(' / ')}`})[font.status]}
+              {#if issues.length}<AlertTriangle size={14} aria-hidden="true"/>{/if}
+              {({embedded:'Embedded in document',loaded:'Web font loaded',local:'Available on this device',missing:'Missing · Using a fallback',partial:'Incomplete embedded font'})[font.status]}
             </span>
-            <small>{font.pages.length===1?'Slide':'Slides'} {font.pages.join(', ')} · Weight {[...font.weights].sort((a,b)=>a-b).join(' / ')}</small>
+            {#if font.pages.length > 8}
+              <details class="font-usage">
+                <summary>Used on {countLabel(font.pages.length,'slide')} · {font.weights.length===1?'Weight':'Weights'} {weights}</summary>
+                <small>Slides {font.pages.join(', ')}</small>
+              </details>
+            {:else}
+              <small>Used on {font.pages.length===1?'slide':'slides'} {font.pages.join(', ')} · {font.weights.length===1?'Weight':'Weights'} {weights}</small>
+            {/if}
+            {#each issues as {weight, pages} (weight)}
+              {@const target = `${font.family}, weight ${weight}`}
+              <div class="font-issue">
+                <span>Missing weight {weight}</span>
+                {#if pages.length <= 3}
+                  {#each pages as page}
+                    <Button variant="secondary" size="sm" aria-label={`Slide ${page} · Review ${target}`} onclick={()=>reviewPage(page)}>
+                      Slide {page}<ArrowUp size={14} aria-hidden="true"/>
+                    </Button>
+                  {/each}
+                {:else}
+                  <form onsubmit={submitPage}>
+                    <select class="ui-property-input" name="page" aria-label={`Affected slides for ${target}`}>
+                      {#each pages as page}<option value={page}>Slide {page}</option>{/each}
+                    </select>
+                    <Button variant="secondary" type="submit" aria-label={`Review slide · ${target}`}>Review slide</Button>
+                  </form>
+                {/if}
+              </div>
+            {/each}
           </li>
         {/each}
       </ul>
@@ -142,7 +191,13 @@
   .review-font-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px}
   .review-font-heading h3,.review-fonts>p{margin:0}
   .font-audit li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 16px;padding:12px 0;border-top:1px solid var(--border-subtle);font-size:var(--ui-text);overflow-wrap:anywhere}
-  .font-audit small{grid-column:1/-1;color:var(--text-secondary)}
+  .font-audit small,.font-usage,.font-issue{grid-column:1/-1;font-size:var(--ui-label);color:var(--text-secondary)}
+  .font-usage summary{width:fit-content;padding-block:6px}
+  .font-issue,.font-issue form{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+  .font-issue{padding-top:4px;color:var(--text-primary)}
+  .font-issue>span{margin-inline-end:auto}
+  .font-issue select{width:auto;max-width:100%}
+  .review-controls{scroll-margin-top:12px}
   @media(max-width:760px){.review-controls{--comparison-height:48px}}
   @media(max-width:600px){
     .review-controls,.review-pair,.font-audit li{grid-template-columns:minmax(0,1fr)}

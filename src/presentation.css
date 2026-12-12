@@ -85,6 +85,7 @@ dialog.presentation{top:var(--ui-workspace-top,0px);bottom:auto;height:var(--ui-
   .presentation.speaker .presentation-workspace{grid-template-columns:1fr;grid-template-rows:minmax(200px,42%) minmax(0,1fr);}
 }
 
+.player-panel.speaker-options { width:min(100%, max(440px, 27.5rem)); }
 .speaker-choices { display:grid; gap:10px; }
 .speaker-choice.player-tool {
   align-items:flex-start;
