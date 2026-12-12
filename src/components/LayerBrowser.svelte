@@ -380,8 +380,18 @@
   @media(hover:hover) and (pointer:fine){
     .layer-group:hover:not(.chosen){background:var(--state-hover)}
     .layer-item:not(:hover,:focus-within,.layer-moving) .layer-grip{opacity:0}
-    .layer-item:not(:hover,:focus-within,:has(:popover-open)) .layer-control:not(.layer-state){display:none}
+    /* Reserve the eye and lock columns so a title click cannot land on a newly revealed action. */
+    .layer-item:not(:hover,:focus-within,:has(:popover-open)) .layer-control:not(.layer-state){visibility:hidden}
     .layer-item:not(:hover,:focus-within,:has(:popover-open)) .layer-more{opacity:0}
+  }
+  @media (max-width:1100px) and (hover:hover) and (pointer:fine){
+    .layer-item:not(:hover,:focus-within,:has(:popover-open)) .layer-control:not(.layer-state){display:none}
+  }
+  @media (min-width:1101px) and (hover:hover) and (pointer:fine){
+    .layer-item+.layer-item:not(.layer-group){margin-top:2px}
+    .layer-title>.layer-thumbnail{width:20px;height:20px;margin-inline:-2px}
+    .layer-grip:disabled{visibility:hidden}
+    .layer-item .layer-fold+.layer-grip:disabled~.layer-title>:global(svg){visibility:visible}
   }
   @container layer-area (max-width:14rem){
     .result-hint,.group-size,.layer-item[data-nested=true]:not([data-layer-drop])::after{display:none}

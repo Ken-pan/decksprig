@@ -18,7 +18,13 @@
   let enlarged=$state(false);
   const layersOnly=$derived(enlarged&&view==='layers'&&!editor.sourceMode);
   let properties=$state<HTMLDivElement>();
-  rememberPanelScroll(()=>active,()=>`${editor.deck?.id}:${editor.activeId}:${editor.selected.join(',')}`,()=>[properties]);
+  const propertyScope=$derived(JSON.stringify([editor.deck?.id,editor.activeId,editor.selectedGroup,editor.selected]));
+  rememberPanelScroll(()=>active&&!layersOnly,()=>propertyScope,()=>[properties]);
+  // Start each new selection at Layout. Edits to the current selection keep its position.
+  $effect(()=>{
+    propertyScope;
+    if(properties)properties.scrollTop=0;
+  });
   let e=$derived(editor.selection.find(e=>!e.locked)??editor.selection[0]);
   let currentStyle=$derived(editor.deck ? deckDesignSystem(editor.deck) : undefined);
   function changeView(value:string){view=value as typeof view;onviewchange?.(view);}
