@@ -153,7 +153,7 @@
     <div class="object-heading">
       <span class="object-type-icon"><ObjectIcon size={16} aria-hidden="true" /></span>
       <div class="object-heading-copy">
-        {#if single}<input class="object-name" aria-label="Object name" value={e.name} maxlength="200" disabled={e.locked} onchange={event=>{const name=event.currentTarget.value.trim();event.currentTarget.value=name||e.name;if(name&&name!==e.name)editor.patch({name});}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();event.currentTarget.value=e.name;}}} />{:else}<strong>{editor.selection.length} objects</strong>{/if}
+        {#if single}<input class="object-name" aria-label="Object name" title={e.name} value={e.name} maxlength="200" disabled={e.locked} onchange={event=>{const name=event.currentTarget.value.trim();event.currentTarget.value=name||e.name;if(name&&name!==e.name)editor.patch({name});}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();event.currentTarget.value=e.name;}}} />{:else}<strong>{editor.selection.length} objects</strong>{/if}
         {#if !single||e.sourceRegion||e.pageElement}<span>{sameType && (!drawings.any || drawings.all) ? elementLabel(e) : 'Mixed types'}{#if mixedLocks} · {editable.length} editable{/if}</span>{/if}
       </div>
       <ActionMenu class="object-menu" label="Object actions" iconOnly items={[
@@ -170,7 +170,7 @@
   {#if allLocked}
     <div class="inspector-lock-state"><p><Lock size={16} aria-hidden="true" /><span>{single ? 'Locked object' : 'Locked selection'}</span></p><Button variant="secondary" class="full" onclick={() => editor.patch({locked:false})}><Unlock size={16} />{single ? 'Unlock object' : 'Unlock objects'}</Button></div>
   {:else if mixedLocks}<p class="inspector-selection-note">Changes apply to {editable.length} editable {editable.length===1?'object':'objects'}. Locked objects stay unchanged.</p>{/if}
-  <GroupMembership standalone/>
+  {#if !single||editor.editingId!==e.id}<GroupMembership standalone/>{/if}
   <fieldset class="object-properties" disabled={allLocked}>
     {#if single&&editor.editingId===e.id}
       <InlineTypography id={e.id}/>
@@ -289,6 +289,12 @@
   .object-heading-copy{flex:1;min-width:0;gap:2px}
   .object-heading-copy>span{font-size:var(--ui-meta);line-height:var(--ui-line-body)}
   .object-name{padding:4px 8px;margin-left:-8px;min-height:32px;font-size:var(--ui-text);border-radius:var(--r-control)}
+  .object-name:not(:focus){text-overflow:ellipsis}
+  @container(max-width:14rem){
+    .object-type-icon{display:none}
+    .object-heading{gap:4px}
+    .object-heading-copy .object-name{margin:0;padding-inline:4px}
+  }
   .object-name:focus-visible{outline:2px solid var(--accent-line);outline-offset:0}
   .inspector-lock-state{padding:12px 16px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--border-subtle)}
   .inspector-lock-state p{display:flex;align-items:center;gap:8px;font-size:var(--ui-label);color:var(--text-secondary)}
@@ -356,5 +362,17 @@
   }
   @media(min-width:761px){.inspector-section{container-type:inline-size}}
   @container(max-width:15rem){.inspector-format-row{flex-wrap:wrap}.decoration-buttons{flex-basis:100%}}
+  @media(min-width:761px) and (hover:hover) and (pointer:fine){
+    @container(max-width:13.5rem){
+      .layout-property-row{grid-template-columns:minmax(0,1fr)}
+      .layout-property-row.has-ratio-toggle{grid-template-columns:minmax(0,1fr) 32px;gap:8px}
+      .has-ratio-toggle :global(.ratio-toggle){grid-column:2;grid-row:1/3}
+      /* The linked-field silhouette assumes two side-by-side inputs. */
+      .dimensions-linked :global(.dimensions-surface){display:none}
+      .dimensions-linked :global(.number-field){--field-surface:var(--state-selected)}
+      .property-choice-row{align-items:stretch;flex-direction:column;gap:4px}
+      .property-choice-row>span{flex-direction:row;gap:8px}
+    }
+  }
   @container(max-width:13rem){.stroke-width{padding-left:0}}
 </style>
