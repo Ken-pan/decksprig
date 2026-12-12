@@ -22,6 +22,7 @@
   import type { DeckBlock } from '../core/deck-blocks';
   import DeckBlockPreview from './DeckBlockPreview.svelte';
   import type {BodyTextEditor} from '../body-text-editor';
+  import {textFlowTop} from '../text-editing-viewport';
   let RichTextEditor=$state<typeof import('./CanvasRichText.svelte').default>(),bodyEditor=$state<BodyTextEditor|null>(null);
   let richTextRequest:Promise<void>|undefined;
   function loadRichText(){return richTextRequest??=import('./CanvasRichText.svelte').then(module=>{RichTextEditor=module.default;}).catch(()=>{throw Error('Text editing tools could not load. Refresh the app to retry.');});}
@@ -191,7 +192,7 @@
   });
   function renderedImage(e: SlideElement) {return regionRenderer && isRegionFill(e) ? regionRenderer(e) : themedImagePreview(e);}
   let adjustedClick = $derived(Boolean(insertPreview && insertPoint && !insertion?.active && (Math.abs(insertPreview.x - (insertion?.start ?? insertPoint).x) > .01 || Math.abs(insertPreview.y - (insertion?.start ?? insertPoint).y) > .01)));
-  const previewSize=$derived(!insertPreview?'':insertTool==='text'&&!insertion?.active?'Auto width':
+  const previewSize=$derived(!insertPreview?'':insertTool==='text'?(insertion?.active?`${Math.round(insertPreview.w)} px wide`:'Auto width'):
     insertTool==='line'?`${Math.round(Math.hypot(insertPreview.w,insertPreview.h))} px long`:
     `${Math.round(insertPreview.w)} × ${Math.round(insertPreview.h)} px`);
   $effect(()=>oninsertpreview?.(previewSize,adjustedClick));
@@ -206,7 +207,10 @@
     let current = text?textDraft.element:{...textDraft.element,text:'Type here…',runs:undefined,paragraphs:undefined};
     let size = browserTextSize(current, deck);
     if (!size) return;
-    if (current.textSizing === 'auto-width' && size.w > deck.width) {
+    // The placeholder must not move the caret away from a click near the right edge.
+    if (!text && current.textSizing === 'auto-width' && current.x + size.w > deck.width) {
+      size = {...size,w:1};
+    } else if (current.textSizing === 'auto-width' && size.w > deck.width) {
       current = {...current, w: deck.width, textSizing: 'auto-height'};
       size = browserTextSize(current, deck) ?? size;
     }
@@ -239,14 +243,76 @@
     insertPoint=canvasPoint(event.clientX,event.clientY);
     if(insertion)insertion={...insertion,end:insertPoint,active:insertion.active||passedDragThreshold(event.clientX-insertion.client.x,event.clientY-insertion.client.y,event.pointerType),constrained:event.shiftKey};
   }
+  // While the lazy editor loads, the actual input target owns typing, paste
+  // and composition. Never let a printable key fall through to a canvas tool.
+  let pendingText=$state.raw<SlideElement>();
+  let pendingField:HTMLTextAreaElement|undefined;
+  let pendingComposition=false,finishPending=false;
+  let resumePlacement:(()=>void)|undefined;
+  let initialInput:{text:string;range:TextRange;finish:boolean}|undefined;
+  function focusPending(node:HTMLTextAreaElement){
+    pendingField=node;
+    node.focus({preventScroll:true});
+    return {destroy(){if(pendingField===node)pendingField=undefined;}};
+  }
+  function pendingKey(event:KeyboardEvent){
+    event.stopPropagation();
+    if(event.isComposing||event.keyCode===229)return;
+    if(event.key==='Escape'){event.preventDefault();oninsertcancel?.();void focusCanvasSelection();}
+    if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();finishPending=true;}
+  }
+  function draftReady(value:BodyTextEditor|null){
+    setBodyEditor(value);
+    if(!value)return;
+    const input=initialInput;
+    initialInput=undefined;
+    if(input?.text)value.resumeInput(input.text,input.range);
+    value.focus();
+    if(input?.finish)finishTextDraft();
+  }
   let textInsertionRequest=0;
+  let textPreparation:{ready:boolean;loading:Promise<unknown>}|undefined;
+  function prepareInsertion(element:SlideElement,document:Deck){
+    return Promise.all([loadRichText(),import('../core/text-editing-fonts').then(module=>module.prepareTextEditingFonts(element,document))]);
+  }
+  // The body style is independent of placement. Prepare it while the user
+  // moves to the page so a ready editor mounts in the placement event's turn.
+  $effect(()=>{
+    if(insertTool!=='text'||!interactive||original||!editor.deck)return;
+    const sample=insertedElement('text',deck,insertionGeometry('text',deck,{x:0,y:0}),'',sourceSlide);
+    const prep={ready:false,loading:prepareInsertion(sample,editor.deck)};
+    textPreparation=prep;
+    void prep.loading.then(()=>{prep.ready=true;},()=>{/* Report an error only if the user places text. */});
+    return ()=>{textPreparation=undefined;pendingText=undefined;resumePlacement=undefined;textInsertionRequest++;};
+  });
   async function completeInsertion(type:InsertTool,geometry:InsertGeometry,revision:number,slideId:string) {
     if(!interactive||original||editor.deck?.revision!==revision||slide.id!==slideId)return;
     if(type==='text'){
       const request=++textInsertionRequest,document=editor.deck!,deckId=document.id,element=insertedElement('text',deck,geometry,'',sourceSlide);
-      try{await Promise.all([loadRichText(),import('../core/text-editing-fonts').then(module=>module.prepareTextEditingFonts(element,document))]);}catch(error){if(request===textInsertionRequest&&editor.deck?.id===deckId){editor.notify((error as Error).message.startsWith('Text editing tools')?(error as Error).message:'The font is unavailable. Choose a font from the font library and retry.','warning');oninsertcancel?.();}return;}if(!interactive||original||insertTool!=='text'||request!==textInsertionRequest||editor.deck?.id!==deckId||editor.deck?.revision!==revision||slide.id!==slideId)return;
-      draftLayout=null;textDraft={element,revision,slideId,deckId};ontextdraft?.(true);
-      void tick().then(updateDraftLayout);
+      try{
+        if(!textPreparation?.ready){
+          pendingText=element;
+          pendingComposition=finishPending=false;
+          await (textPreparation?.loading??prepareInsertion(element,document));
+        }
+      }catch(error){
+        if(request===textInsertionRequest&&editor.deck?.id===deckId){
+          editor.notify((error as Error).message.startsWith('Text editing tools')?(error as Error).message:'The font is unavailable. Choose a font from the font library and retry.','warning');
+          oninsertcancel?.();
+        }
+        return;
+      }
+      const mount=()=>{
+        if(!interactive||original||insertTool!=='text'||request!==textInsertionRequest||editor.deck?.id!==deckId||editor.deck?.revision!==revision||slide.id!==slideId)return;
+        const field=pendingText===element&&pendingField;
+        initialInput=field?{text:field.value,range:{start:field.selectionStart,end:field.selectionEnd},finish:finishPending}:undefined;
+        pendingText=undefined;
+        draftLayout=null;textDraft={element,revision,slideId,deckId};ontextdraft?.(true);
+        void tick().then(updateDraftLayout);
+      };
+      if(request!==textInsertionRequest)return;
+      if(pendingComposition)resumePlacement=mount;
+      else mount();
     }else onplace?.(type,geometry,revision,slideId,'',type==='line'?{line:{...lineState.style}}:{});
     insertPoint=null;
   }
@@ -548,7 +614,7 @@
   }
   let textFontRequest = 0;
   let loadingTextId = $state('');
-  let preparedText:{deck:string;revision:number;id:string;point?:{left:number;top:number}}|undefined;
+  let preparedText:{deck:string;revision:number;id:string;point?:{left:number;top:number;flowTop?:number}}|undefined;
   $effect(()=>{const id=editing;if(!id||bodyEditor?.dom.isConnected&&bodyEditor.element().id===id||preparedText&&preparedText.deck===editor.deck?.id&&preparedText.revision===editor.deck?.revision&&preparedText.id===id)return;const target=sourceSlide.elements.find(e=>e.id===id);if(target)untrack(()=>{editor.editingId='';void edit(target);});});
   let readyTextFonts = $state(new Map<string,string>());
   $effect(() => {
@@ -572,7 +638,10 @@
       if (request !== textFontRequest || editor.deck?.id !== document.id || editor.deck.revision !== document.revision || sourceSlide.id !== slideId || editor.selected.length !== 1 || editor.selected[0] !== e.id || !interactive || original) return;
       const native=nativeTextSpans(e);if(native)readyTextFonts=new Map(readyTextFonts).set(e.id,native.fingerprint);
       mobileTextEditing=canEditText(e)&&matchMedia('(max-width:760px), (pointer:coarse)').matches;
-      preparedText={deck:document.id,revision:document.revision,id:e.id,point};editor.editingId=e.id;
+      // Capture the displayed flow before swapping the clipped box for the editor.
+      const flow=point&&!mobileTextEditing&&host?.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(e.id)}"] .text-content > .text-flow`);
+      preparedText={deck:document.id,revision:document.revision,id:e.id,point:flow&&point?{...point,flowTop:textFlowTop(flow,flow.parentElement!)}:point};
+      editor.editingId=e.id;
     } catch(error) {
       if (request === textFontRequest && editor.deck?.id === document.id && editor.deck.revision === document.revision && editor.selected[0] === e.id) editor.notify((error as Error).message.startsWith('Text editing tools')?(error as Error).message:'The original font is unavailable. Import the font file or choose a font from the font library.', 'warning');
     } finally {
@@ -904,7 +973,14 @@
         {:else}
         <div class="insertion-surface" class:inserting-text={insertTool==='text'} aria-hidden="true" onpointerdown={beginInsertion} onpointerleave={()=>{if(!insertion)insertPoint=null;}}></div>
         {/if}
-        {#if insertPreview}
+        {#if pendingText}
+          {#key pendingText.id}
+            <textarea class="insertion-text-draft pending-input" aria-label="New text" rows="1" maxlength="50000" use:focusPending
+              style="left:{fmt(pendingText.x)};top:{fmt(pendingText.y)};width:{fmt(pendingText.textSizing==='auto-width'?deck.width-pendingText.x:pendingText.w)};{visual(pendingText)}"
+              onkeydown={pendingKey} oncompositionstart={()=>pendingComposition=true}
+              oncompositionend={()=>{pendingComposition=false;resumePlacement?.();resumePlacement=undefined;}}></textarea>
+          {/key}
+        {:else if insertPreview}
           <div class="insertion-preview" class:ellipse-preview={insertTool==='ellipse'} class:line-preview={insertTool==='line'} class:shape-preview={isShapeTool(insertTool)&&!['rect','ellipse','line'].includes(insertTool)} class:image-preview={insertTool==='image'||insertTool==='block'} class:region-preview={isRegionFill(insertImage)} class:text-preview={insertTool==='text'&&!insertion?.active} style:left={fmt(insertPreview.x)} style:top={fmt(insertPreview.y)} style:width={fmt(insertPreview.w)} style:height={fmt(insertPreview.h)}>
             {#if insertTool==='block' && insertBlock}<DeckBlockPreview block={insertBlock} {slide}/>{/if}
             {#if insertTool==='image' && insertImage}<img src={renderedImage({...insertImage,...insertPreview})} alt="" draggable="false" />{/if}
@@ -916,8 +992,13 @@
       {#if textDraft}
         {#key textDraft.element.id}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div bind:this={draftInput} class="insertion-text-draft" style="left:{fmt(draftBounds!.x)};top:{fmt(draftBounds!.y)};width:{draftBounds!.textSizing === 'auto-width' ? 'max-content' : fmt(draftBounds!.w)};min-height:{fmt(draftBounds!.h)};{visual(textDraft.element)};white-space:{draftBounds!.textSizing === 'auto-width' ? 'pre' : 'pre-wrap'}" onkeydown={event=>textKey(event,true)}>
-          {#if RichTextEditor}<RichTextEditor element={textDraft.element} label="New text" placeholder="Type here…" current={()=>Boolean(textDraft)} onchange={bodyChanged} onready={value=>{setBodyEditor(value);value?.focus();}} onblur={event=>{if(!(event.relatedTarget instanceof Element&&event.relatedTarget.closest('[data-text-formatting],.selection-context,.ui-context-menu')))finishTextDraft();}} onerror={()=>finishTextDraft(true)}/>{/if}
+        <div bind:this={draftInput} class="insertion-text-draft"
+          class:caret-only={draftLayout?.w===1&&draftLayout.textSizing==='auto-width'}
+          class:scroll-draft={draftBounds!.h>deck.height}
+          style="left:{fmt(draftBounds!.x)};top:{fmt(draftBounds!.y)};width:{draftBounds!.textSizing === 'auto-width' ? 'max-content' : fmt(draftBounds!.w)};min-height:{fmt(Math.min(draftBounds!.h,deck.height))};{visual(textDraft.element)};white-space:{draftBounds!.textSizing === 'auto-width' ? 'pre' : 'pre-wrap'}"
+          onwheel={event=>{if(!event.ctrlKey&&!event.metaKey&&event.currentTarget.scrollHeight>event.currentTarget.clientHeight)event.stopPropagation();}}
+          onkeydown={event=>textKey(event,true)}>
+          {#if RichTextEditor}<RichTextEditor element={textDraft.element} label="New text" placeholder="Type here…" current={()=>Boolean(textDraft)} onchange={bodyChanged} onready={draftReady} onblur={event=>{if(!(event.relatedTarget instanceof Element&&event.relatedTarget.closest('[data-text-formatting],.selection-context,.ui-context-menu')))finishTextDraft();}} onerror={()=>finishTextDraft(true)}/>{/if}
         </div>
         {/key}
       {/if}
@@ -1004,7 +1085,12 @@
   .insertion-preview.shape-preview path{fill:color-mix(in srgb,var(--canvas-selection) 9%,transparent);stroke:var(--canvas-selection);stroke-width:calc(2px / var(--canvas-scale))}
   .insertion-preview svg{width:100%;height:100%;overflow:visible}
   .insertion-text-draft{position:absolute;z-index:62;white-space:pre-wrap;overflow-wrap:break-word;outline:calc(1.5px / var(--canvas-scale)) solid var(--canvas-selection);outline-offset:calc(2px / var(--canvas-scale));cursor:text;user-select:text}
-  .insertion-text-draft:empty::before{content:attr(data-placeholder);opacity:.45;pointer-events:none}
+  .insertion-text-draft :global(.body-text-editor[data-empty=true] > :first-child)::before{opacity:.62}
+  .pending-input{resize:none;border:0;padding:0;margin:0;background:transparent;border-radius:0;min-height:0;box-shadow:none;outline:none}
+  .insertion-text-draft.caret-only{min-width:1px}
+  .insertion-text-draft.caret-only :global(.body-text-editor[data-empty=true] > :first-child)::before{content:none}
+  /* Only the editing surface scrolls. The draft retains its full measured height for placement. */
+  .insertion-text-draft.scroll-draft{max-height:100%;overflow:auto;overscroll-behavior:contain}
   .slide-render{isolation:isolate;position:absolute;inset:0 auto auto 0;transform-origin:top left;color-scheme:light;overflow:hidden;letter-spacing:0}
   .slide-element.decorative-pattern,.slide-element.block-sizing-frame{pointer-events:none}
   .slide-element{position:absolute;transform-origin:center;outline:none;}

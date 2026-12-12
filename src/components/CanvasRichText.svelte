@@ -29,4 +29,9 @@
   :global(.body-text-editor[data-empty=true][data-placeholder]>:first-child::before){content:var(--body-placeholder);pointer-events:none}
   :global(.body-text-editor .ProseMirror-separator){display:inline!important;width:0!important;height:0!important;margin:0!important;border:0!important}
   :global(.body-text-editor.ProseMirror-hideselection *::selection){background:transparent}
+  @media (min-width:1101px) and (hover:hover) and (pointer:fine) and (forced-colors:none) {
+    :global(.stage-canvas .body-text-editor ::highlight(deck-text-target)) {
+      background-color:color-mix(in srgb,var(--canvas-selection) 25%,transparent);
+    }
+  }
 </style>
