@@ -5,7 +5,7 @@
   import { onMount, tick, mount, unmount } from 'svelte';
   import {EmptyState} from './ui';
   import { uiPresence } from '../ui-motion';
-  import { ArrowLeft, ArrowRight, RotateCcw, Maximize2, Minimize2, X, PanelRight, Pause, Play, Grid2X2, Ellipsis, Search, CircleHelp, EyeOff } from '@lucide/svelte';
+  import { ArrowLeft, ArrowRight, RotateCcw, Maximize2, Minimize2, X, PanelRight, ExternalLink, Pause, Play, Grid2X2, Ellipsis, Search, CircleHelp, EyeOff } from '@lucide/svelte';
   import SlideCanvas from './SlideCanvas.svelte';
   import SlideThumbnail from './SlideThumbnail.svelte';
   import SpeakerPanel from './SpeakerPanel.svelte';
@@ -46,7 +46,8 @@
   let stageSize = $state({width: 0, height: 0});
   let canvasWidth = $derived(Math.min(stageSize.width, stageSize.height * deck.width / deck.height));
   let chrome = $state(false), finePointer = $state(true), isFullscreen = $state(false);
-  let panel = $state<'overview' | 'tools' | 'help' | null>(null), search = $state(''), numberBuffer = $state(''), status = $state('');
+  let panel = $state<'overview' | 'tools' | 'speaker' | 'help' | null>(null), search = $state(''), numberBuffer = $state(''), status = $state('');
+  let panelTitle = $derived(panel === 'speaker' ? 'Speaker view' : panel === 'overview' ? 'All slides' : panel === 'tools' ? 'Presentation tools' : 'Keyboard shortcuts');
   let searchInput = $state<HTMLInputElement>(), panelNode = $state<HTMLElement>();
   let pointer = $state<'none' | 'laser' | 'spotlight'>('none'), point = $state<{x: number; y: number} | null>(null);
   let autoplay = $state(false), interval = $state(10), loop = $state(false);
@@ -69,10 +70,15 @@
     if(action.command==='go_to'){const next=deck.slides.findIndex(s=>s.id===action.slideId);if(next<0)throw new Error('Slide no longer exists.');jump(next);}
     if(action.command==='restart')restart();if(action.command==='pause')paused=true;if(action.command==='resume')paused=false;
     if(action.command==='blackout')blackout=true;if(action.command==='show_slide')blackout=false;
-    if(action.command==='speaker_view'&&!speakerWindowOpen)speaker=true;if(action.command==='close_speaker_view'){if(speakerWindow)closeSpeakerWindow();else if(speaker)closeSpeakerPanel();}
+    if (action.command==='speaker_view' && !speakerWindowOpen && !speaker && panel!=='speaker') toggleSpeakerView();
+    if (action.command==='close_speaker_view') {
+      if (panel==='speaker') closePanel();
+      if (speakerWindow) closeSpeakerWindow();
+      if (speaker) closeSpeakerPanel();
+    }
     if(action.command==='reset_timer')resetClock();if(action.command==='pause_timer'&&clock?.running)toggleClock();if(action.command==='resume_timer'&&!clock?.running)toggleClock();
     if(action.command==='autoplay'){interval=action.interval??10;loop=action.loop??false;autoplay=true;}if(action.command==='stop_autoplay')autoplay=false;
-    await tick();resolve({message:`Presentation ${action.command.replaceAll('_',' ')} completed`,slideId:slide.id,state:`slide-${index+1}-cue-${step}`});
+    await tick();resolve({message:action.command==='speaker_view'&&panel==='speaker' ? 'Choose where to show speaker notes in the presentation.' : `Presentation ${action.command.replaceAll('_',' ')} completed`,slideId:slide.id,state:`slide-${index+1}-cue-${step}`});
   }catch(error){reject(error as Error);}};document.addEventListener('deck-studio-presentation-command',listener);return()=>document.removeEventListener('deck-studio-presentation-command',listener);});
   const gestures = createPlaybackGestures(n => go(n), target => target.focus({preventScroll:true}));
   async function transition() {
@@ -116,9 +122,13 @@
     if (panel === next) { closePanel(); return; }
     if (!panel) lastPanelTrigger = trigger?.currentTarget as HTMLElement ?? document.activeElement as HTMLElement;
     panel = next; search = ''; reveal(); await tick();
-    if (next === 'overview') searchInput?.focus(); else panelNode?.focus();
+    if (panel!==next) return;
+    if (next === 'overview') searchInput?.focus();
+    else if (next === 'speaker') panelNode?.querySelector<HTMLButtonElement>('.speaker-choice')?.focus();
+    else panelNode?.focus();
   }
   function closePanel() {
+    if (panel==='speaker' && speakerOpening) disposeSpeakerWindow();
     const origin=lastPanelTrigger;
     lastPanelTrigger=null;
     panel=null;
@@ -192,10 +202,24 @@
     speaker=false;
     returnToSpeakerControl();
   }
-  function toggleSpeakerView() {
-    if (speakerWindowOpen) void openSpeakerWindow();
-    else if (speaker) closeSpeakerPanel();
-    else { speaker=true; settlePage(); reveal(); }
+  function toggleSpeakerView(trigger?: Event) {
+    if (speakerWindowOpen || speaker) {
+      if (panel) closePanel();
+      if (speakerWindowOpen) void openSpeakerWindow();
+      else closeSpeakerPanel();
+      return;
+    }
+    speakerError = '';
+    void openPanel('speaker',trigger);
+  }
+  // Only this explicit choice may put private notes on the shared display.
+  async function showNotesHere() {
+    if (speakerOpening || blackout) return;
+    closePanel();
+    speaker = true;
+    settlePage();
+    await tick();
+    viewer.querySelector<HTMLElement>('.speaker-panel')?.focus({preventScroll:true});
   }
   function speakerKeyboard(event: KeyboardEvent) {
     if (event.key==='Escape'&&!event.defaultPrevented&&!event.isComposing&&event.keyCode!==229&&!event.metaKey&&!event.ctrlKey&&!event.altKey) {
@@ -218,11 +242,20 @@
     returnToSpeakerControl();
   }
   async function openSpeakerWindow() {
+    if (speakerOpening) return;
     if (speakerWindow && !speakerWindow.closed) { speakerWindow.focus(); return; }
     if (speakerWindow) disposeSpeakerWindow(false);
     speakerError='';
-    const popup = window.open(new URL('speaker.html',document.baseURI).href, '_blank', 'popup,width=1000,height=800');
-    if (!popup) { speakerError='Allow pop-ups for Decksprig and try again from this panel.'; speaker = true; reveal(); return; }
+    if (panel !== 'speaker') {
+      speaker = false;
+      void openPanel('speaker');
+      lastPanelTrigger = speakerToggle;
+    }
+    // Keep window.open in the original click, even when moving out of inline mode.
+    let popup: Window | null;
+    try { popup = window.open(new URL('speaker.html',document.baseURI).href, '_blank', 'popup,width=1000,height=800'); }
+    catch { popup = null; }
+    if (!popup) { speakerError='Speaker window blocked. Allow pop-ups for Decksprig and try again.'; return; }
     speakerWindow = popup; speakerOpening=true;
     const ready = await new Promise<boolean>(resolve => {
       let attempts = 0;
@@ -237,7 +270,7 @@
     if (!ready) {
       if (speakerWindow === popup) {
         const cancelled = popup.closed;
-        disposeSpeakerWindow(); speaker = true;
+        disposeSpeakerWindow();
         if (!cancelled) speakerError = 'The speaker window could not load. Try opening it again.';
         reveal();
       }
@@ -282,7 +315,7 @@
     });
     if (speakerWindow !== popup) return;
     if (!loaded || popup.closed) {
-      disposeSpeakerWindow(); speaker = true;
+      disposeSpeakerWindow();
       if (!loaded) speakerError = 'The speaker window could not load. Try opening it again.';
       reveal();
       return;
@@ -291,7 +324,7 @@
     const root = doc.createElement('main'); doc.body.replaceChildren(root);
     speakerComponent = mount(SpeakerPanel,{target:root,props:{session,detached:true,onadvance:go,onclock:toggleClock,onreset:resetClock,onresize:resizeSpeakerNotes,onclose:closeSpeakerWindow}});
     popup.addEventListener('keydown',speakerKeyboard);
-    speakerWindowOpen = true; speakerOpening=false; speaker = false; settlePage(); reveal();
+    speakerWindowOpen = true; speakerOpening=false; closePanel(); settlePage();
     await tick();
     if(speakerWindow===popup)root.querySelector<HTMLElement>('.speaker-panel')?.focus({preventScroll:true});
   }
@@ -334,8 +367,8 @@
   import {modalFocus} from '../ui-modal-focus';
 </script>
 <svelte:window onkeydown={keyboard} />
-<dialog bind:this={viewer} use:modalFocus={()=>returnTo} aria-modal="true" transition:uiPresence={{y:0}} class="presentation" class:blackout class:speaker class:chrome-visible={chrome || !finePointer || Boolean(panel)} aria-label={preview?'Preview motion':'Present document'} onfocusin={e => { if ((e.target as HTMLElement).closest('.presentation-header,.presentation-controls,.player-panel,.speaker-panel')) reveal(); }} oncancel={e => { e.preventDefault(); if (panel) closePanel(); else if (blackout) toggleBlackout(); else void close(); }}>
-  <span id="player-keyboard-help" hidden>Arrow keys or Space advance slides and builds. Swipe on touch screens. G opens all slides, N shows speaker notes, B toggles a black screen, F toggles full screen, R replays, P pauses motion. Press ? for all shortcuts. Type a slide number and press Enter to jump.</span>
+<dialog bind:this={viewer} use:modalFocus={()=>returnTo} aria-modal="true" transition:uiPresence={{y:0}} class="presentation" class:blackout class:speaker={speaker && !blackout} class:chrome-visible={chrome || !finePointer || Boolean(panel)} aria-label={preview?'Preview motion':'Present document'} onfocusin={e => { if ((e.target as HTMLElement).closest('.presentation-header,.presentation-controls,.player-panel,.speaker-panel')) reveal(); }} oncancel={e => { e.preventDefault(); if (panel) closePanel(); else if (blackout) toggleBlackout(); else void close(); }}>
+  <span id="player-keyboard-help" hidden>Arrow keys or Space advance slides and builds. Swipe on touch screens. G opens all slides, N opens speaker options, B toggles a black screen, F toggles full screen, R replays, P pauses motion. Press ? for all shortcuts. Type a slide number and press Enter to jump.</span>
   <div class="presentation-workspace" inert={Boolean(panel)}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="presentation-stage" class:has-photo-credits={hasPhotoCredits} bind:this={stage} onpointermove={e => { if (e.pointerType !== 'touch' && e.clientY > stage.getBoundingClientRect().bottom - 72) reveal(); }}>
@@ -364,20 +397,33 @@
       {#if numberBuffer}<div class="player-message" role="status">Go to slide {numberBuffer}<span>Press Enter</span></div>{/if}
       {#if status}<div class="player-message" role="status">{status}<button class="player-button" onclick={() => status = ''} aria-label="Dismiss message"><X size={16}/></button></div>{/if}
     </div>
-    {#if speaker}<SpeakerPanel {session} opening={speakerOpening} error={speakerError} onadvance={go} onclock={toggleClock} onreset={resetClock} onresize={resizeSpeakerNotes} ondetach={openSpeakerWindow} onclose={closeSpeakerPanel}/>{/if}
+    {#if speaker && !blackout}<SpeakerPanel {session} onadvance={go} onclock={toggleClock} onreset={resetClock} onresize={resizeSpeakerNotes} ondetach={openSpeakerWindow} onclose={closeSpeakerPanel}/>{/if}
   </div>
   {#if panel}
     <div class="player-overlay">
-      <section bind:this={panelNode} tabindex="-1" class="player-panel" class:overview={panel === 'overview'} aria-label={panel === 'overview' ? 'All slides' : panel === 'tools' ? 'Presentation tools' : 'Keyboard shortcuts'} transition:uiPresence>
-        <header><h2>{panel === 'overview' ? 'All slides' : panel === 'tools' ? 'Presentation tools' : 'Keyboard shortcuts'}</h2><button class="player-button" onclick={closePanel} aria-label="Close panel"><X size={20}/></button></header>
+      <section bind:this={panelNode} tabindex="-1" class="player-panel" class:overview={panel === 'overview'} aria-label={panelTitle} transition:uiPresence>
+        <header><h2>{panelTitle}</h2><button class="player-button" onclick={closePanel} aria-label="Close panel"><X size={20}/></button></header>
         {#if panel === 'overview'}
           {#if visibleIndices.length < deck.slides.length}<p class="player-panel-summary">{visibleIndices.length} visible · {deck.slides.length-visibleIndices.length} hidden</p>{/if}
           <label class="player-search"><Search size={18}/><input bind:this={searchInput} bind:value={search} aria-label="Search slides" placeholder="Find slide or text"/></label>
           <div class="player-slide-grid">{#each filteredSlides as item (item.slide.id)}<button class="player-slide-option" class:current={item.index === index} aria-current={item.index === index ? 'page' : undefined} onclick={() => selectSlide(item.index)}><SlideThumbnail {deck} slide={item.slide} {original} active={item.index === index}/><span><span class="sr-only">Slide </span><strong>{String(item.index + 1).padStart(2,'0')}</strong>{#if item.slide.hidden}<span class="player-hidden-label"><EyeOff size={14} aria-hidden="true"/>Hidden</span>{/if}</span></button>{:else}<div class="player-empty"><EmptyState icon={Search} title="No matching slides" description="Try slide text or a slide number."><button class="player-button" onclick={()=>{search='';searchInput?.focus();}}>Clear search</button></EmptyState></div>{/each}</div>
           <p class="player-panel-hint">Hidden slides are skipped during navigation. Choose any slide to show it, or type its number during the presentation and press Enter.</p>
+        {:else if panel === 'speaker'}
+          <div class="speaker-choices">
+            <button class="player-tool speaker-choice" aria-labelledby="separate-notes" aria-describedby="separate-hint" aria-disabled={speakerOpening} onclick={openSpeakerWindow}>
+              <ExternalLink size={19} aria-hidden="true"/>
+              <span><strong id="separate-notes">{speakerOpening ? 'Opening speaker window…' : 'Open speaker window'}</strong><span id="separate-hint">Keep notes and the timer in a separate window. Share only the presentation window.</span></span>
+            </button>
+            {#if speakerError}<p class="speaker-error" role="alert">{speakerError}</p>{/if}
+            <button class="player-tool speaker-choice" aria-labelledby="local-notes" aria-describedby="local-hint" disabled={speakerOpening || blackout} onclick={showNotesHere}>
+              <PanelRight size={19} aria-hidden="true"/>
+              <span><strong id="local-notes">Show notes here</strong><span id="local-hint">{blackout ? 'Turn off black screen before showing notes here.' : 'Anyone viewing this window will see your notes.'}</span></span>
+            </button>
+          </div>
         {:else if panel === 'tools'}
           <div class="player-tools-grid">
             <button class="player-tool" onclick={() => openPanel('overview')}><Grid2X2 size={18}/><span>All slides</span><kbd>G</kbd></button>
+            <button class="player-tool" onclick={toggleSpeakerView}><PanelRight size={18}/><span>{speakerWindowOpen ? 'Focus speaker window' : speaker ? 'Close speaker view' : 'Speaker view'}</span><kbd>N</kbd></button>
             <button class="player-tool" onclick={restart}><RotateCcw size={18}/><span>Replay this slide</span><kbd>R</kbd></button>
             <button class="player-tool" onclick={pause} disabled={(reduced || quiet)&&nativeTiming?.type!=='AFTER_DELAY'} aria-pressed={paused}>{#if paused}<Play size={18}/>{:else}<Pause size={18}/>{/if}<span>{paused ? 'Resume motion' : 'Pause motion'}</span><kbd>P</kbd></button>
             <button class="player-tool" onclick={() => { toggleBlackout(); closePanel(); }} aria-pressed={blackout}><span class="player-black-icon"></span><span>{blackout ? 'Show presentation' : 'Black screen'}</span><kbd>B</kbd></button>

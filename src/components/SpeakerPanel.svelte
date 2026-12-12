@@ -1,13 +1,12 @@
 <script lang="ts">
   import { Button, EmptyState } from './ui';
-  import Notice from './ui/Notice.svelte';
   import { FileText, ArrowLeft, ArrowRight, Pause, Play, RotateCcw, Minus, Plus, ExternalLink, X } from '@lucide/svelte';
   import SlideThumbnail from './SlideThumbnail.svelte';
-  import type { SpeakerSession } from '../core/presentation-session';
+  import { speakerPreview, type SpeakerSession } from '../core/presentation-session';
   import { adjacentVisibleSlide } from '../core/slide-visibility';
 
-  let { session, detached = false, opening = false, error = '', onadvance, onclock, onreset, onresize, ondetach, onclose }:
-    { session: SpeakerSession; detached?: boolean; opening?: boolean; error?: string; onadvance: (direction: number) => void; onclock: () => void; onreset: () => void; onresize: (delta: number) => void; ondetach?: () => void; onclose?: () => void } = $props();
+  let { session, detached = false, onadvance, onclock, onreset, onresize, ondetach, onclose }:
+    { session: SpeakerSession; detached?: boolean; onadvance: (direction: number) => void; onclock: () => void; onreset: () => void; onresize: (delta: number) => void; ondetach?: () => void; onclose?: () => void } = $props();
   const notesTitle = $props.id();
   let notesNode = $state<HTMLDivElement>();
   $effect(() => {
@@ -17,8 +16,11 @@
   let slide = $derived(session.deck.slides[session.index]);
   let nextIndex = $derived(adjacentVisibleSlide(session.deck.slides, session.index, 1));
   let previousIndex = $derived(adjacentVisibleSlide(session.deck.slides, session.index, -1));
-  let next = $derived(nextIndex === null ? undefined : session.deck.slides[nextIndex]);
   let hasBuild = $derived(session.step < session.steps);
+  let current = $derived(speakerPreview(slide,session.step,session.original));
+  let next = $derived(hasBuild
+    ? speakerPreview(slide,session.step + 1,session.original)
+    : nextIndex === null ? undefined : speakerPreview(session.deck.slides[nextIndex],0,session.original));
 </script>
 
 <section class="speaker-panel" class:detached aria-label="Speaker view" tabindex="-1">
@@ -26,7 +28,7 @@
     <header class="speaker-heading">
       <h2>Speaker view</h2>
       {#if ondetach}
-        <Button kind="icon" class="player-button" busy={opening} onclick={ondetach} aria-label="Open speaker window" title="Open speaker window">{#if !opening}<ExternalLink size={18}/>{/if}</Button>
+        <Button kind="icon" class="player-button" onclick={ondetach} aria-label="Open speaker window" title="Open speaker window"><ExternalLink size={18}/></Button>
       {/if}
       {#if onclose}
         <button class="player-button" onclick={onclose} aria-label={detached ? 'Close speaker window' : 'Close speaker view'}><X size={18}/></button>
@@ -38,7 +40,6 @@
       <button class="player-button" onclick={onclock} aria-label={session.timerRunning ? 'Pause timer' : 'Resume timer'} title={session.timerRunning ? 'Pause timer' : 'Resume timer'}>{#if session.timerRunning}<Pause size={18}/>{:else}<Play size={18}/>{/if}</button>
       <button class="player-button" onclick={onreset} aria-label="Reset timer" title="Reset timer"><RotateCcw size={18}/></button>
     </div>
-    {#if error}<Notice tone="warning" title="Speaker window unavailable" message={error}/>{/if}
   </div>
 
   <div class="speaker-content">
@@ -46,15 +47,15 @@
       {#if detached}
         <div class="speaker-current">
           <div class="speaker-section-heading"><h3>Current slide</h3><span>{session.index + 1} / {session.deck.slides.length}</span></div>
-          <div class="speaker-preview-frame"><SlideThumbnail deck={session.deck} {slide} original={session.original} active /></div>
+          <div class="speaker-preview-frame"><SlideThumbnail deck={session.deck} slide={current} original={session.original} active /></div>
         </div>
       {/if}
       <div class="speaker-next">
-        <div class="speaker-section-heading"><h3>Up next</h3>{#if next}<span>Slide {nextIndex! + 1}</span>{/if}</div>
+        <div class="speaker-section-heading"><h3>Up next</h3>{#if hasBuild}<span>Step {session.step + 1}</span>{:else if nextIndex !== null}<span>Slide {nextIndex + 1}</span>{/if}</div>
         {#if next}
           <div class="speaker-preview-frame"><SlideThumbnail deck={session.deck} slide={next} original={session.original} active /></div>
         {:else}
-          <p class="speaker-end">{hasBuild ? 'Builds remain on this slide.' : 'You have reached the last slide.'}</p>
+          <p class="speaker-end">You have reached the last slide.</p>
         {/if}
       </div>
     </div>
@@ -80,7 +81,7 @@
       {#if session.blackout}<small>Audience screen is black</small>
       {:else if session.steps}<small>Step {session.step} of {session.steps}</small>{/if}
     </div>
-    <Button kind="icon" class="player-button" onclick={() => onadvance(1)} aria-disabled={!next && !hasBuild && !session.blackout} aria-label="Next slide or step"><ArrowRight size={20}/></Button>
+    <Button kind="icon" class="player-button" onclick={() => onadvance(1)} aria-disabled={!next && !session.blackout} aria-label="Next slide or step"><ArrowRight size={20}/></Button>
   </footer>
 </section>
 

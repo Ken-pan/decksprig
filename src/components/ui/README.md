@@ -209,7 +209,12 @@ the change summary into view.
 Presentation windows share neutral dark chrome and keep the artwork separate
 from its controls. Speaker view keeps navigation next to the notes, with a
 scroll region for each slide's notes and bounded current and next previews in
-the detached window. Notes size is shared for the presentation session.
+the detached window. The current preview shows the settled build. Up next
+shows the next build or the first step of the next visible slide. Notes size
+is shared for the presentation session. The speaker control, N and presentation
+commands open a choice of displays before any notes are shown. A blocked
+window keeps that choice open for retry. Only Show notes here enables inline
+notes. Black screen hides inline notes and keeps the separate window usable.
 Closing the detached window returns to the audience window's speaker control.
 Closing a tool reached through another player panel returns to the player
 control that opened the panel.

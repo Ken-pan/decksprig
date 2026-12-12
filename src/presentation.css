@@ -84,3 +84,16 @@ dialog.presentation{top:var(--ui-workspace-top,0px);bottom:auto;height:var(--ui-
 @media(max-width:580px){
   .presentation.speaker .presentation-workspace{grid-template-columns:1fr;grid-template-rows:minmax(200px,42%) minmax(0,1fr);}
 }
+
+.speaker-choices { display:grid; gap:10px; }
+.speaker-choice.player-tool {
+  align-items:flex-start;
+  padding:16px;
+  border:1px solid var(--player-border);
+  line-height:var(--ui-line-body);
+}
+.speaker-choice > svg { flex:none; margin-top:1px; }
+.speaker-choice strong { display:block; margin-bottom:4px; font-weight:600; }
+.speaker-choice span span { color:var(--player-muted); font-size:var(--ui-text); }
+.speaker-choice:is(:disabled,[aria-disabled='true']) { opacity:.65; cursor:default; }
+.speaker-error { margin:0 4px 4px; font-size:var(--ui-text); line-height:var(--ui-line-body); color:var(--player-text); }
