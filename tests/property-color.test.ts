@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {propertyColor,pickedPropertyColor,nativePropertyColor} from '../src/core/property-color';
+import {propertyColor,mixedColorPaint,pickedPropertyColor,nativePropertyColor} from '../src/core/property-color';
 
 test('property colors normalize pasted short hex and preserve authored alpha',()=>{
   assert.equal(propertyColor(' ABC '),'#aabbcc');
@@ -16,4 +16,11 @@ test('native RGB edits retain alpha unless the selection is mixed',()=>{
   assert.equal(pickedPropertyColor('#445566','transparent'),'#445566');
   assert.equal(nativePropertyColor('#abc8'),'#aabbcc');
   assert.equal(nativePropertyColor('transparent'),'#ffffff');
+});
+
+test('mixed swatches canonicalize and cap samples without obscuring transparent fills',()=>{
+  assert.equal(mixedColorPaint(['#FFF','ffffff','transparent','#aa223344','#456','red','#012']),
+    'linear-gradient(90deg,#ffffff 0% 25%,transparent 25% 50%,#aa223344 50% 75%,#445566 75% 100%)');
+  assert.equal(mixedColorPaint(['#fff','url(unsafe)']),mixedColorPaint());
+  assert.match(mixedColorPaint(),/var\(--text-secondary\)/);
 });

@@ -5,8 +5,8 @@
   import { positionFloating, visualBounds } from '../../ui-viewport';
   import { availableFocus, restoreFocus, popoverFocus } from '../../ui-focus';
   const generatedId = $props.id();
-  let {title, triggerLabel, children, headerActions, trigger, anchor, avoid, returnFocus, id = generatedId, open = $bindable(false), width = 420, height = 580, minHeight = 160, autoHeight = false, mobileSheet = false, viewportOnly = false, iconOnly = false, disabled = false, onopen, onkeydown, class: className = ''}: {
-    title: string; triggerLabel?: string; children: Snippet; headerActions?: Snippet; trigger?: Snippet; anchor?: HTMLElement; avoid?: () => HTMLElement | null | undefined; returnFocus?: () => HTMLElement | undefined; id?: string;
+  let {title, triggerLabel, children, headerActions, trigger, anchor, place, avoid, returnFocus, id = generatedId, open = $bindable(false), width = 420, height = 580, minHeight = 160, autoHeight = false, mobileSheet = false, viewportOnly = false, iconOnly = false, disabled = false, onopen, onkeydown, class: className = ''}: {
+    title: string; triggerLabel?: string; children: Snippet; headerActions?: Snippet; trigger?: Snippet; anchor?: HTMLElement; place?: (panel: HTMLElement, anchor: DOMRect, preferredHeight: number) => void; avoid?: () => HTMLElement | null | undefined; returnFocus?: () => HTMLElement | undefined; id?: string;
     open?: boolean; width?: number; height?: number; minHeight?: number; autoHeight?: boolean; mobileSheet?: boolean; viewportOnly?:boolean; iconOnly?: boolean; disabled?: boolean; onopen?: () => void; onkeydown?: (event: KeyboardEvent) => void; class?: string;
   } = $props();
   let panel = $state<HTMLDivElement>(), origin = $state<HTMLDivElement>(), heading = $state<HTMLHeadingElement>();
@@ -23,6 +23,7 @@
     panel.style.height = sheet ? `${height}px` : autoHeight ? 'auto' : `${height}px`;
     const body = panel.querySelector<HTMLElement>('.ui-popover-body'), head = panel.querySelector<HTMLElement>('.ui-popover-head');
     const preferredHeight = autoHeight ? Math.min(height, (head?.offsetHeight ?? 0) + (body?.scrollHeight ?? 0) + 2) : height;
+    if (place && !sheet) return place(panel, bounds, preferredHeight);
     const toolbar = viewportOnly ? null : document.querySelector<HTMLElement>('.topbar');
     const topBoundary = toolbar && !toolbar.inert && toolbar.getClientRects().length ? toolbar.getBoundingClientRect().bottom + 8 : undefined;
     const dock = viewportOnly ? null : document.querySelector<HTMLElement>('.canvas-insert-dock'), dockBounds = dock?.getBoundingClientRect();

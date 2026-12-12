@@ -47,6 +47,35 @@ export function positionAlignmentPanel(popup:HTMLElement,anchor:DOMRect) {
   positionFloating(popup,new DOMRect(bounds.left,bounds.top,anchor.width,bounds.bottom-bounds.top),options,area);
 }
 
+// Move sideways only by the amount needed to see the object being formatted.
+// Preserve the toolbar gap and prefer keeping the palette inside the canvas.
+export function formattingAnchor(anchor:ScreenRect,toolbar:ScreenRect,target:ScreenRect,view:ScreenRect,viewport:ViewportBounds,size:ToolbarSize) {
+  const bounds={left:anchor.left,right:anchor.right,top:toolbar.top,bottom:toolbar.bottom};
+  const at=floatingPlacement(bounds,size,viewport,{minHeight:160});
+  const panel={...at,right:at.left+size.width,bottom:at.top+Math.min(size.height,at.maxHeight)};
+  if (!intersectRect(panel,target)) return bounds;
+  const sides=[target.right+12,target.left-size.width-12].sort((a,b)=>Math.abs(a-at.left)-Math.abs(b-at.left));
+  const within=(left:number,right:number)=>sides.find(x=>x>=left+12&&x+size.width<=right-12);
+  const left=within(view.left,view.right)??within(viewport.left,viewport.left+viewport.width);
+  return left===undefined?bounds:{...bounds,left,right:left+anchor.right-anchor.left};
+}
+
+export function positionFormattingPanel(popup:HTMLElement,anchor:DOMRect,preferredHeight:number) {
+  const toolbar=popup.closest('.selection-context');
+  const options={preferredHeight,minHeight:160};
+  if (toolbar && matchMedia('(min-width:1101px) and (pointer:fine)').matches) {
+    const stage=document.querySelector<HTMLElement>('.canvas-stage');
+    const view=stage&&canvasOverlayBounds(stage),selection=stage&&renderedBounds(stage);
+    const target=view&&selection&&intersectRect(selection,view);
+    if (view&&target) {
+      const size={width:popup.offsetWidth,height:preferredHeight};
+      const bounds=formattingAnchor(anchor,toolbar.getBoundingClientRect(),target,view,visualBounds(),size);
+      return positionFloating(popup,bounds,options);
+    }
+  }
+  positionFloating(popup,anchor,options);
+}
+
 function scrollView(stage:HTMLElement) {
   const {scrollLeft:left,scrollTop:top,clientWidth,clientHeight,scrollWidth,scrollHeight}=stage;
   return {left,top,clientWidth,clientHeight,scrollWidth,scrollHeight};

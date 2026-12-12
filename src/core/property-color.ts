@@ -17,3 +17,16 @@ export function nativePropertyColor(value: string): string {
   const color = propertyColor(value);
   return color && color !== 'transparent' ? color.slice(0, 7) : '#ffffff';
 }
+
+// Display a bounded sample, keeping the transparency grid visible under alpha.
+export function mixedColorPaint(samples:string[] = []) {
+  const colors = new Set<string>();
+  for (const sample of samples) {
+    const color = propertyColor(sample);
+    if (color) colors.add(color);
+    if (colors.size === 4) break;
+  }
+  if (colors.size < 2) return 'linear-gradient(135deg,var(--text-secondary) 50%,var(--surface-chrome) 50%)';
+  const stops = [...colors].map((color,i) => `${color} ${i*100/colors.size}% ${(i+1)*100/colors.size}%`);
+  return `linear-gradient(90deg,${stops.join(',')})`;
+}

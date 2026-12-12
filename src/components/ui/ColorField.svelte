@@ -1,10 +1,10 @@
 <script lang="ts">
   import {getContext,onDestroy,untrack} from 'svelte';
-  import {Minus, Ellipsis, Unlink} from '@lucide/svelte';
+  import {Minus, ChevronDown, Ellipsis, Unlink} from '@lucide/svelte';
   import ActionMenu from './ActionMenu.svelte';
   import ColorSwatch from './ColorSwatch.svelte';
   import {propertyColor} from '../../core/property-color';
-  let {label,value,mixed=false,disabled=false,onchange,roles=[],roleValue='',onrole,allowClear=true,opaque=false,toolbar=false,onvaliditychange,clearLabel}: {label:string;value:string;clearLabel?:string;mixed?:boolean;disabled?:boolean;onchange:(value:string)=>boolean|void;roles?:{value:string;label:string;color?:string}[];roleValue?:string;onrole?:(role:string)=>void;allowClear?:boolean;opaque?:boolean;toolbar?:boolean;onvaliditychange?:(valid:boolean)=>void}=$props();
+  let {label,value,samples,mixed=false,disabled=false,onchange,roles=[],roleValue='',onrole,allowClear=true,opaque=false,toolbar=false,onvaliditychange,clearLabel}: {label:string;value:string;samples?:string[];clearLabel?:string;mixed?:boolean;disabled?:boolean;onchange:(value:string)=>boolean|void;roles?:{value:string;label:string;color?:string}[];roleValue?:string;onrole?:(role:string)=>void;allowClear?:boolean;opaque?:boolean;toolbar?:boolean;onvaliditychange?:(valid:boolean)=>void}=$props();
   const id=$props.id(),editScope=getContext<()=>string|undefined>('property-edit-scope');
   let scope=editScope?.();
   let error=$state(''),input=$state<HTMLInputElement>(),submitted:string|undefined,disposed=false;
@@ -43,7 +43,7 @@
 <div class="color-property" class:toolbar>
   <div class="color-control-row">
   <div class="color-field" class:has-error={Boolean(error)}>
-    <ColorSwatch tokenLabel={!toolbar&&onrole?linkedRole?.label:undefined} roles={onrole?roles:[]} {roleValue} onrole={chooseRole} {label} {value} {mixed} {disabled} {opaque} framed={toolbar} descriptionId={help?`${id}-help`:undefined} oninput={apply} onchange={apply}/>
+    <ColorSwatch tokenLabel={!toolbar&&onrole?linkedRole?.label:undefined} roles={onrole?roles:[]} {roleValue} onrole={chooseRole} {label} {value} {samples} {mixed} {disabled} {opaque} framed={toolbar} descriptionId={help?`${id}-help`:undefined} oninput={apply} onchange={apply}/>
     {#if !toolbar&&!(onrole&&linkedRole)}
     <input bind:this={input} class="color-hex" data-document-value={displayed} {disabled} spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="{label} hex" aria-invalid={Boolean(error)} aria-describedby={[error?`${id}-error`:'',help?`${id}-help`:''].filter(Boolean).join(' ')||undefined} value={displayed} placeholder={mixed?'Mixed':undefined} oninput={event=>{if(!current())return;error='';const color=propertyColor(event.currentTarget.value);onvaliditychange?.(Boolean(color&&(!opaque||color!=='transparent'&&color.length===7))||mixed&&!event.currentTarget.value.trim());}} onchange={commit} onkeydown={key}/>
     {/if}
@@ -51,7 +51,7 @@
     {#if onrole&&roles.length}<ActionMenu label={`${label} options`} iconOnly items={[
       {label:'Use custom color',icon:Unlink,checked:!roleValue,onselect:()=>chooseRole('')},
       ...(allowClear?[{label:clearLabel??`Remove ${label.toLowerCase()}`,icon:Minus,tone:'danger' as const,disabled:disabled||value==='transparent'&&!mixed,onselect:()=>{apply('transparent');}}]:[])
-    ]} {disabled}><Ellipsis size={16} aria-hidden="true"/></ActionMenu>
+    ]} {disabled}>{#if toolbar}<ChevronDown size={14} aria-hidden="true"/>{:else}<Ellipsis size={16} aria-hidden="true"/>{/if}</ActionMenu>
     {:else if allowClear}<button type="button" class="color-clear" data-tone="danger" aria-label="No {label.toLowerCase()}" title="No {label.toLowerCase()}" disabled={disabled||value==='transparent'&&!mixed} onclick={()=>{if(input)input.value='transparent';apply('transparent');}}><Minus size={16} aria-hidden="true"/></button>{/if}
   </div>
   {#if help}<span id="{id}-help" class="sr-only">{help}</span>{/if}

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {alignmentPanelArea,alignmentScroll,AlignmentViews,sameScrollView} from '../src/alignment-viewport';
+import {formattingAnchor,alignmentPanelArea,alignmentScroll,AlignmentViews,sameScrollView} from '../src/alignment-viewport';
 import {floatingPlacement} from '../src/ui-viewport';
 
 const view={left:196,top:60,right:1160,bottom:820};
@@ -80,4 +80,21 @@ test('the panel fits beside a small selection and below a large one without cove
     assert(pos.left>=avoid.right||pos.top>=avoid.bottom);
   }
   assert.equal(alignmentPanelArea(anchor,view,view,viewport,size),undefined);
+});
+
+test('a formatting palette clears the artwork and stays attached to either toolbar row',()=>{
+  const viewport={left:0,top:0,width:1440,height:900};
+  const size={width:288,height:437};
+  const target={left:293,right:810,top:461,bottom:537};
+  const anchor={left:659,right:695,top:112,bottom:148};
+  for(const top of [107,835]){
+    const toolbar={left:458,right:898,top,bottom:top+46};
+    const place=(selection:typeof target)=>floatingPlacement(formattingAnchor(anchor,toolbar,selection,view,viewport,size),size,viewport);
+    const panel=place(target);
+    assert.equal(panel.left,822);
+    assert.equal(panel.top,top===107?161:390);
+    assert.equal(place({...target,left:807,right:1050}).left,507);
+    assert.equal(place({...target,right:540}).left,659);
+    assert.equal(place({...target,left:10,right:1420}).left,659);
+  }
 });

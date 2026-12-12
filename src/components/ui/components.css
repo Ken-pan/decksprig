@@ -80,8 +80,7 @@ a > .lucide-icon { vertical-align: -2px; margin-inline-start: 4px; }
 .color-property .color-field { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: var(--property-control-height,36px); padding: 5px; border: 1px solid var(--field-border); border-radius: var(--r-field); background: var(--field-surface); }
 .color-picker { position: relative; display: grid; place-items: center; flex: none; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-item); background: transparent; cursor: pointer; }
 .color-picker.framed { width: 36px; height: 36px; border: 1px solid var(--field-border); border-radius: var(--r-field); background: var(--field-surface); }
-.color-preview { width: 24px; height: 24px; border: 1px solid var(--border-default); border-radius: var(--r-item); background: linear-gradient(var(--property-color),var(--property-color)), repeating-conic-gradient(var(--border-default) 0% 25%,var(--surface-chrome) 0% 50%) 50%/8px 8px; forced-color-adjust: none; pointer-events: none; }
-.color-preview.empty { background: repeating-conic-gradient(var(--border-default) 0% 25%,var(--surface-chrome) 0% 50%) 50%/8px 8px; }
+.color-preview { width: 24px; height: 24px; border: 1px solid var(--border-default); border-radius: var(--r-item); background: var(--property-paint,linear-gradient(var(--property-color),var(--property-color))), repeating-conic-gradient(var(--border-default) 0% 25%,var(--surface-chrome) 0% 50%) 50%/8px 8px; forced-color-adjust: none; pointer-events: none; }
 .color-picker:disabled { cursor: default; }
 .color-picker:disabled .color-preview { opacity: var(--state-disabled-opacity); }
 .color-picker-load-error { font-size: var(--ui-meta); color: var(--danger-text); }
