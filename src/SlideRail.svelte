@@ -109,12 +109,51 @@
     {label:'Move later',icon:MoveDown,disabled:activeIndex>=(editor.deck?.slides.length||1)-1,onselect:()=>slideOrder(1)},
     {label:'Delete current slide',icon:Trash2,tone:'danger' as const,divider:true,disabled:(editor.deck?.slides.length||0)<2,onselect:()=>editor.slide&&editor.commit([{op:'delete_slide',slideId:editor.slide.id}])},
   ];}
+  // The list owns edge scrolling. A selected thumbnail or gap is not a valid
+  // drop target, but it must still let the pointer travel through a long range.
+  let scrollFrame = 0, speed = 0;
+  function stopScroll() {
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = speed = 0;
+  }
+  function scrollEdge() {
+    scrollFrame = 0;
+    if (!draggedSlide || proposalDeck || !speed || !list?.isConnected) return;
+    const axis = horizontal ? 'scrollLeft' : 'scrollTop';
+    const before = list[axis];
+    list[axis] += speed;
+    if (list[axis] !== before) scrollFrame = requestAnimationFrame(scrollEdge);
+  }
+  function dragEdge(event: DragEvent) {
+    if (!draggedSlide || proposalDeck || !event.dataTransfer?.types.includes('application/x-deck-slide')) return stopScroll();
+    const box = list.getBoundingClientRect();
+    const start = horizontal ? event.clientX - box.left : event.clientY - box.top;
+    const end = (horizontal ? box.width : box.height) - start;
+    speed = start < 28 ? -Math.ceil((28-start)/2) : end < 28 ? Math.ceil((28-end)/2) : 0;
+    if (!speed) stopScroll();
+    else if (!scrollFrame) scrollFrame = requestAnimationFrame(scrollEdge);
+  }
+  function leaveEdge(event: DragEvent) {
+    if (!(event.relatedTarget instanceof Node && list.contains(event.relatedTarget))) stopScroll();
+  }
+  $effect(() => {
+    if (draggedSlide) return stopScroll;
+  });
+
   function slideKey(event: KeyboardEvent) {
     if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
     if(event.altKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();event.stopPropagation();if(!proposalDeck){editor.moveSlides(editor.selectedSlides,event.key==='Home'?'start':event.key==='End'?'end':['ArrowLeft','ArrowUp'].includes(event.key)?'earlier':'later');focusCurrentSlide();}return;}
     if(event.altKey)return;
     const button=event.currentTarget as HTMLButtonElement,cmd=event.ctrlKey||event.metaKey;
-    const id=button.dataset.slideId!;
+    // The multi-selection grip has no slide of its own. Follow the active
+    // page without collapsing the selection, even outside explicit select mode.
+    const grip = !button.dataset.slideId;
+    const id = button.dataset.slideId ?? shownActiveId;
+    if (grip && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault(); event.stopPropagation();
+      if (!event.repeat) void focusSlide(id);
+      return;
+    }
     if(cmd&&!event.shiftKey&&event.key.toLowerCase()==='a') {event.preventDefault();event.stopPropagation();if(!proposalDeck)editor.selectAllSlides();return;}
     if(event.key==='Escape'&&slideSelecting){event.preventDefault();event.stopPropagation();endSlideSelection();return;}
     if(event.key===' '){event.preventDefault();event.stopPropagation();if(!proposalDeck&&!event.repeat)editor.selectSlide(id,{toggle:true,range:event.shiftKey});return;}
@@ -122,7 +161,7 @@
     const index=shownIds.indexOf(id);
     event.preventDefault();event.stopPropagation();
     const next=shownIds[event.key==='Home'?0:event.key==='End'?shownIds.length-1:Math.max(0,Math.min(shownIds.length-1,index+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)))];
-    if(next){if(proposalDeck)onPreviewSelect?.(next);else editor.selectSlide(next,{range:event.shiftKey,additive:cmd,focusOnly:!event.shiftKey&&(cmd||editor.slideSelectionMode)});void focusSlide(next);}
+    if(next){if(proposalDeck)onPreviewSelect?.(next);else editor.selectSlide(next,{range:event.shiftKey,additive:cmd,focusOnly:!event.shiftKey&&(grip||cmd||editor.slideSelectionMode)});void focusSlide(next);}
   }
 </script>
         <div class="rail-head">
@@ -147,8 +186,9 @@
           {#if jumpError}<small class="jump-error" role="alert">Enter 1–{shownIds.length}</small>{/if}
           {#if hiddenSlideCount}<small class="rail-hidden-count">{hiddenSlideCount} hidden</small>{/if}
         </div>
-        {#if slideSelecting}<div class="slide-selection-status" class:narrow-rail={leftWidth<180&&viewportWidth>1100}><span role="status" aria-live="polite" aria-atomic="true">{touchMoving||draggedSlide?'Moving ':''}{selectedSlidePages.length}{touchMoving||draggedSlide?' slides':' selected'}</span><div class="slide-selection-grip" use:slideSelectionDrag={{start:()=>!proposalDeck&&editor.deck&&selectedSlidePages.length?{ids:[...editor.selectedSlides],deckId:editor.deck.id,revision:editor.deck.revision}:undefined,preview:(target,after,moving)=>{touchDrop=target;touchAfter=after;touchMoving=moving;},drop:(snapshot,target,after)=>{if(!proposalDeck&&editor.deck?.id===snapshot.deckId){editor.dropSlides(snapshot.ids,target,after,snapshot.revision);focusCurrentSlide();}}}}><Button kind="icon" aria-label="Drag selected slides to reorder" title="Drag selected slides to reorder" disabled={!selectedSlidePages.length||proposalDeck} onkeydown={slideKey}><GripVertical size={16}/></Button></div><Button kind="text" aria-label="Done selecting slides" onclick={endSlideSelection}>Done</Button></div>{/if}
-        <div class="slide-list" role="listbox" aria-label="Slides" aria-multiselectable="true" aria-orientation={horizontal?'horizontal':'vertical'}
+        {#if slideSelecting}<div class="slide-selection-status" class:narrow-rail={leftWidth<180&&viewportWidth>1100}><span role="status" aria-live="polite" aria-atomic="true">{touchMoving||draggedSlide?'Moving ':''}{selectedSlidePages.length}{touchMoving||draggedSlide?' slides':' selected'}</span><div class="slide-selection-grip" use:slideSelectionDrag={{start:()=>!proposalDeck&&editor.deck&&selectedSlidePages.length?{ids:[...editor.selectedSlides],deckId:editor.deck.id,revision:editor.deck.revision}:undefined,preview:(target,after,moving)=>{touchDrop=target;touchAfter=after;touchMoving=moving;},drop:(snapshot,target,after)=>{if(!proposalDeck&&editor.deck?.id===snapshot.deckId){editor.dropSlides(snapshot.ids,target,after,snapshot.revision);focusCurrentSlide();}}}}><Button kind="icon" aria-label="Drag selected slides to reorder" title="Drag selected slides to reorder" aria-description="Use Alt and an arrow key to move selected slides." disabled={!selectedSlidePages.length||proposalDeck} onkeydown={slideKey}><GripVertical size={16}/></Button></div><Button kind="text" aria-label="Done selecting slides" onclick={endSlideSelection}>Done</Button></div>{/if}
+        <div class="slide-list" role="listbox" tabindex="-1" aria-label="Slides" aria-multiselectable="true" aria-orientation={horizontal?'horizontal':'vertical'}
+          ondragover={dragEdge} ondragleave={leaveEdge}
           bind:this={list} class:windowed={windowReady} style:--rail-item-size={windowReady?`${size}px`:undefined} style:--rail-item-count={windowReady?shownIds.length:undefined}
           use:uiCurrentSlide={`${shownActiveId}:${windowReady}:${horizontal}`} use:slideRailWindow={{enabled:windowed,horizontal,count:shownIds.length,active:shownActiveId,update:updateWindow}}>
           {#each mountedIndices as i (shownIds[i])}{@const id=shownIds[i]}{@const slide=shownDeck!.slides[i]}<button class="slide-thumb" role="option" aria-selected={selectedSlideIds.has(slide.id)} aria-setsize={windowed?shownIds.length:undefined} aria-posinset={windowed?i+1:undefined}

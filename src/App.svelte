@@ -576,8 +576,6 @@
     if(event.dataTransfer)event.dataTransfer.dropEffect=allowed?'move':'none';if(!allowed){dropSlide='';return;}
     dropSlide=target;const r=event.currentTarget instanceof HTMLElement?event.currentTarget.getBoundingClientRect():null;
     if(r)dropAfter=innerWidth<=1100?event.clientX>r.x+r.width/2:event.clientY>r.y+r.height/2;
-    const list=(event.currentTarget as HTMLElement).closest<HTMLElement>('.slide-list'),box=list?.getBoundingClientRect();
-    if(list&&box){const horizontal=innerWidth<=1100,p=horizontal?event.clientX:event.clientY,min=horizontal?box.left:box.top,max=horizontal?box.right:box.bottom,delta=p<min+28?-16:p>max-28?16:0;if(delta)list.scrollBy(horizontal?{left:delta}:{top:delta});}
   }
   function canvasDragOver(event:DragEvent){event.preventDefault();dropSlide='';const allowed=!proposalDeck&&event.dataTransfer?.types.includes('Files');fileDropActive=Boolean(allowed);if(event.dataTransfer)event.dataTransfer.dropEffect=allowed?'copy':'none';}
   function slideDrop(event:DragEvent,target:string){
