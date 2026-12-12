@@ -98,7 +98,10 @@ export function diffProposal(deck: Deck, proposal: Proposal): {slide: string; ta
       case 'add_slide': return result('Add slide', '', `${countLabel(op.slide.elements.length,'object')}`);
       case 'delete_slide': return result('Remove slide', context, 'Remove from this document');
       case 'reorder_slides': {
-        const order = (ids: string[]) => ids.map((id,i) => `${i+1}. ${slideLabel(slides.get(id)?.index??-1)}`).join('\n');
+        const order = (ids: string[]) => ids.map((id,i) => {
+          const original = slides.get(id);
+          return `${i+1}. ${original ? slideLabel(original.index) : 'New slide'}`;
+        }).join('\n');
         return result('Slide order', order(deck.slides.map(s => s.id)), order(op.ids));
       }
       case 'reorder_elements': {

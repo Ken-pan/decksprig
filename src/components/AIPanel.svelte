@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {focusCanvasSelection} from '../editor-focus';
   import {slideLabel} from '../core/slide-label';
   import {tick,onDestroy,untrack} from 'svelte';
   import { countLabel } from "../core/ui-copy";
@@ -12,11 +13,11 @@
   import type {WorkflowOutcome,WorkflowRequest,AIInformation} from '../core/workflows';
   import {readAISession,saveAISession,appendAIHistory,type AIHistory} from '../core/ai-session';
   import {requestAI} from '../core/ai-client';
-  import { applyOperations, ProposalSchema } from '../core/operations';
-  import {proposalReviewRange,proposalReviewChanges} from '../core/proposal-review';
+  import { ProposalSchema } from '../core/operations';
+  import {proposalReviewRange,proposalReviewChanges,proposalPreviewPlan} from '../core/proposal-review';
   import ProposalChange from './ProposalChange.svelte';
   import type { AISettings } from '../../server/ai';
-  let {workflow,workflowBusy,onworkflow,onrunworkflow,ondismissworkflow,settings, sessionVersion=0,onsettings, onpreview, preview = false, serverConfigured=false,active=true}: {workflow?:WorkflowRequest|null;workflowBusy?:'run'|'dismiss';onworkflow?:(outcome:WorkflowOutcome)=>void;onrunworkflow?:()=>void;ondismissworkflow?:()=>Promise<void>|void;settings: AISettings;sessionVersion?:number;serverConfigured?:boolean;active?:boolean; onsettings: () => void; onpreview: () => void; preview?: boolean} = $props();
+  let {workflow,workflowBusy,onworkflow,onrunworkflow,ondismissworkflow,settings, sessionVersion=0,onsettings, onpreview, previewId = '', serverConfigured=false,active=true}: {workflow?:WorkflowRequest|null;workflowBusy?:'run'|'dismiss';onworkflow?:(outcome:WorkflowOutcome)=>void;onrunworkflow?:()=>void;ondismissworkflow?:()=>Promise<void>|void;settings: AISettings;sessionVersion?:number;serverConfigured?:boolean;active?:boolean; onsettings: () => void; onpreview: (slideId?:string) => void; previewId?: string} = $props();
   let modelReady=$derived(Boolean(settings.model.trim())&&(settings.provider==='compatible'||Boolean(settings.apiKey?.trim())||serverConfigured));
   let root=$state<HTMLDivElement>();
   let prompt = $state(''); let scope = $state('slide'); let busy = $state(false); let error = $state('');
@@ -74,19 +75,26 @@
     if(heldFocus&&origin.disabled&&(document.activeElement===origin||document.activeElement===document.body))reviewBody?.focus({preventScroll:true});
   }
   let stale = $derived(Boolean(editor.pending && editor.pending.baseRevision !== editor.deck?.revision));
-  let validationError = $derived.by(() => {
-    if (!active || !editor.pending || !editor.deck || stale) return '';
-    try { applyOperations(editor.operationDocument(), editor.pending.operations, editor.pending.baseRevision, 'ai'); return ''; }
-    catch { return 'This proposal contains changes that cannot be applied. Generate a new proposal.'; }
+  const plan = $derived.by(() => {
+    if (!active || !editor.pending || !editor.deck || stale) return;
+    try { return proposalPreviewPlan(editor.operationDocument(), editor.pending, editor.activeId); }
+    catch { return null; }
   });
+  const validationError = $derived(plan === null ? 'This proposal contains changes that cannot be applied. Generate a new proposal.' : '');
+  const preview = $derived(plan?.pages.get(previewId));
+  const location = $derived(preview ? `Preview · ${slideLabel(preview.index)}` :
+    `Current · ${slideLabel(editor.deck?.slides.findIndex(s=>s.id===editor.activeId) ?? 0)}`);
   let needsRegeneration = $derived(stale || Boolean(validationError));
   function actionFocus() {
     return root?.contains(document.activeElement) ? document.activeElement : null;
   }
-  async function returnToRequest(origin: Element | null, deckId: string | undefined) {
+  async function restoreFocus(origin: Element | null, deckId: string | undefined, afterApply=false) {
     await tick();
     if (!origin || origin.isConnected || editor.deck?.id!==deckId || editor.pending || document.activeElement!==document.body) return;
-    (root?.querySelector<HTMLButtonElement>('.ai-receipt button') ?? requestInput)?.focus();
+    const retry = root?.querySelector<HTMLButtonElement>('.ai-receipt button');
+    // An empty prompt would consume the document's immediate undo shortcut.
+    if (afterApply && !retry) return focusCanvasSelection();
+    (retry ?? requestInput)?.focus();
   }
   async function updateReceipts(ids: readonly string[]) {
     for (const id of ids) {
@@ -101,7 +109,7 @@
     acting='receipt';
     try { await updateReceipts(receiptIds); }
     finally { acting=''; }
-    await returnToRequest(origin,deckId);
+    await restoreFocus(origin,deckId);
   }
   async function proposalAction(action: 'apply' | 'refine' | 'discard') {
     if (acting || !editor.pending) return;
@@ -122,7 +130,7 @@
         reviewBody?.scrollTo({top:0});
       }
     } finally { acting=''; }
-    await returnToRequest(origin,deckId);
+    await restoreFocus(origin,deckId,action==='apply');
   }
   async function generate() {
     if (!editor.deck || busy || acting || editor.pending || !prompt.trim() || (scope === 'selection' && !selection.length)) return;
@@ -155,18 +163,20 @@
     <!-- Scrollable proposal text needs a keyboard stop before the fixed actions. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="ai-preview" bind:this={reviewBody} in:uiPresence role="region" tabindex="0" aria-label="AI change details">
-      <div class="ai-review-heading"><div class="section-label"><span>Change preview</span><span>{countLabel(editor.pending.operations.length, "change")}</span></div>{#if reviewRange.pages>1}<nav class="ai-review-pages" aria-label="Proposal changes"><Button variant="quiet" aria-label="Previous changes" disabled={reviewRange.page===0} onclick={event=>void showChanges(reviewRange.page-1,event.currentTarget)}><ChevronLeft size={16}/></Button><span role="status">{reviewRange.start+1}–{reviewRange.end} of {editor.pending.operations.length}</span><Button variant="quiet" aria-label="Next changes" disabled={reviewRange.page===reviewRange.pages-1} onclick={event=>void showChanges(reviewRange.page+1,event.currentTarget)}><ChevronRight size={16}/></Button></nav>{/if}</div>
+      <div class="ai-review-heading"><div class="section-label"><span role="status">{location}</span><span>{countLabel(editor.pending.operations.length, "change")}</span></div>{#if reviewRange.pages>1}<nav class="ai-review-pages" aria-label="Proposal changes"><Button variant="quiet" aria-label="Previous changes" disabled={reviewRange.page===0} onclick={event=>void showChanges(reviewRange.page-1,event.currentTarget)}><ChevronLeft size={16}/></Button><span role="status">{reviewRange.start+1}–{reviewRange.end} of {editor.pending.operations.length}</span><Button variant="quiet" aria-label="Next changes" disabled={reviewRange.page===reviewRange.pages-1} onclick={event=>void showChanges(reviewRange.page+1,event.currentTarget)}><ChevronRight size={16}/></Button></nav>{/if}</div>
       {#if error}<Notice class="ai-review-error" tone="error" title="Proposal action failed" message={error}/>{/if}
+      {#if stale}<Notice class="ai-review-error" tone="warning" title="Proposal needs an update" message="The document has changed. Edit the request and generate a new proposal."/>{/if}
+      {#if validationError}<Notice class="ai-review-error" tone="error" message={validationError}/>{/if}
       <p class="ai-summary">{editor.pending.summary}</p>
-      {#each changes as change,index (reviewRange.start+index)}<ProposalChange {change}/>{/each}
-      {#if stale}<Notice tone="warning" title="Proposal needs an update" message="The document has changed. Edit the request and generate a new proposal."/>{/if}
-      {#if validationError}<Notice tone="error" message={validationError}/>{/if}
+      {#each changes as change,index (reviewRange.start+index)}
+        <ProposalChange {change} target={plan?.targets[reviewRange.start+index]} {previewId} {onpreview} disabled={Boolean(acting)}/>
+      {/each}
     </div>
     <div class="ai-review-actions">
       {#if needsRegeneration}<Button variant="primary" busy={acting==='refine'} disabled={Boolean(acting)&&acting!=='refine'} onclick={()=>proposalAction('refine')}>Edit request</Button>
-      {:else}<div class="ai-review-buttons"><Button variant={preview?'secondary':'primary'} disabled={Boolean(acting)} aria-label={preview?"Exit preview and return to the current version":"Preview changes"} onclick={onpreview}>{preview?'Exit preview':'Preview'}</Button><Button variant={preview?'primary':'secondary'} busy={acting==='apply'} disabled={Boolean(acting)&&acting!=='apply'} onclick={()=>proposalAction('apply')}><Check size={15}/>Apply changes</Button></div>{/if}
+      {:else}<div class="ai-review-buttons"><Button variant={preview?'secondary':'primary'} disabled={Boolean(acting)} aria-label={preview?"Exit preview and return to the current version":"Preview changes"} onclick={()=>onpreview(preview ? undefined : plan?.first.id)}>{preview?'Exit preview':'Preview'}</Button><Button variant={preview?'primary':'secondary'} busy={acting==='apply'} disabled={Boolean(acting)&&acting!=='apply'} onclick={()=>proposalAction('apply')}><Check size={15}/>Apply changes</Button></div>{/if}
       <div class="ai-review-secondary">{#if !needsRegeneration}<Button variant="quiet" size="sm" busy={acting==='refine'} disabled={Boolean(acting)&&acting!=='refine'} onclick={()=>proposalAction('refine')}>Refine request</Button>{/if}<ActionMenu label="Proposal actions" iconOnly busy={acting==='discard'} disabled={Boolean(acting)&&acting!=='discard'} items={[{label:'Discard proposal',icon:X,tone:'danger',onselect:()=>proposalAction('discard')}]}>{#if acting!=='discard'}<Ellipsis size={16}/>{/if}</ActionMenu></div>
-      <p class="hint">Check content and sources. ⌘Z to undo.</p>
+      {#if !needsRegeneration}<p class="hint">Check content and sources. ⌘Z to undo.</p>{/if}
     </div>
   {:else}
     <div class="ai-request-body">
@@ -227,14 +237,15 @@
   .ai-review-buttons{grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr))}
   .ai-preview :global(.ai-review-error){margin-top:8px}
   .ai-request-body :global(.ai-receipt){margin-bottom:16px}
-  .ai-review-heading{position:sticky;top:0;z-index:1;background:var(--surface-chrome);padding-bottom:8px;border-bottom:1px solid var(--border-subtle)}
+  .ai-review-heading{position:sticky;top:0;z-index:1;background:var(--surface-chrome);padding:12px 0 8px;border-bottom:1px solid var(--border-subtle)}
   .ai-review-pages{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;font-size:var(--ui-meta);color:var(--text-secondary);font-variant-numeric:tabular-nums}
   .ai-review-pages :global(button){flex:none;min-width:36px;padding:8px}
   .ai-review-heading .section-label{flex-wrap:wrap;gap:4px 8px;align-items:baseline}
   .ai-review-pages span{flex:1;min-width:0;text-align:center;overflow-wrap:anywhere}
   .ai-review-secondary{display:flex;justify-content:space-between;gap:8px;align-items:center}
   .ai-review-actions{padding:12px;gap:8px}
-  .ai-preview{padding:12px;scrollbar-gutter:stable}
+  .ai-preview{padding:0 12px 12px;scrollbar-gutter:stable;scroll-padding-block:56px 8px}
+  .ai-preview:has(.ai-review-pages){scroll-padding-block-start:100px}
   @media(max-height:520px){.ai-panel{overflow:auto;overscroll-behavior:contain}.ai-request-body,.ai-preview{flex:none;overflow:visible}.ai-compose textarea{height:min(3lh,30dvh);min-height:2lh;max-height:45dvh}}
   @media(max-width:760px),(pointer:coarse){.ai-request-help summary,.ai-suggestions button,.ai-request-actions :global(button),.ai-review-actions :global(button),.ai-review-pages :global(button){min-height:44px}.ai-review-pages :global(button){min-width:44px}}
 </style>
