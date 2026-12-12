@@ -36,7 +36,10 @@ kbd { height: auto; min-height: 20px; padding-block: 2px; font-size: var(--ui-me
 
 /* Optical UI roles: keep authored slide SVG and fonts independent. */
 :is(.editor-app,.modal,[popover]) :is(button,h3)>svg.lucide { stroke-width:1.5; }
-.property-panel h3 { font-weight:var(--ui-weight-medium); }
+.property-panel :is(.panel-section, .ai-request-heading) h3,
+.property-panel .layers-disclosure > span { font-size:var(--ui-text); font-weight:var(--ui-weight-medium); line-height:var(--ui-line-body); }
+.property-panel .section-label { flex-wrap:wrap; align-items:center; row-gap:var(--space-1); }
+.property-panel :is(.section-label, .number-field, .color-hex), .zoom-value { font-variant-numeric:tabular-nums; }
 .property-panel h3>svg { width:16px; height:16px; }
 .thumb-number { font-weight:var(--ui-weight-normal); font-variant-numeric:tabular-nums; }
 .seg button:is([aria-pressed='true'],[aria-checked='true']),.ui-button.primary,.ui-button:is([aria-pressed='true'],[aria-checked='true']) { font-weight:var(--ui-weight-medium); }

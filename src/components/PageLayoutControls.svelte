@@ -4,7 +4,7 @@
   import {Button} from './ui';
   import {popoverFocus,restoreFocus} from '../ui-focus';
   import {onMount,tick} from 'svelte';
-  import {Ruler,X,Link,Unlink} from '@lucide/svelte';
+  import {ChevronRight,Ruler,X,Link,Unlink} from '@lucide/svelte';
   import {editor} from '../core/editor.svelte';
   import {pageLayout,pageLayoutOperations} from '../core/page-layout';
   import type {PageLayout} from '../core/model';
@@ -121,7 +121,7 @@
   });
 </script>
 
-<button bind:this={trigger} class="text-btn page-layout-trigger" aria-label="Slide layout settings · Margins and columns" title="Slide layout · Margins and columns" aria-haspopup="dialog" aria-controls={id} aria-expanded={open} popovertarget={id} disabled={disabled||!editor.slide}><Ruler size={16}/><span>Margins and columns</span></button>
+<button bind:this={trigger} class="text-btn page-layout-trigger" aria-label="Slide layout settings · Margins and columns" title="Slide layout · Margins and columns" aria-haspopup="dialog" aria-controls={id} aria-expanded={open} popovertarget={id} disabled={disabled||!editor.slide}><Ruler size={16}/><span>Margins and columns</span><ChevronRight size={14}/></button>
 
 {#snippet validation(section:Section)}
   {#if error?.section===section}
@@ -192,6 +192,7 @@
 </div>
 
 <style>
+  .page-layout-trigger > span{flex:1}
   .page-layout-popover{width:min(304px,calc(100vw - 24px));overflow:hidden}
   .page-layout-popover:popover-open{display:flex;flex-direction:column}
   header,footer{flex:none;background:var(--surface-overlay);display:flex;align-items:center;padding:8px 12px}

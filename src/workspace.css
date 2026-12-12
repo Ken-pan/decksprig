@@ -25,7 +25,7 @@
 .layer-row .icon-btn { opacity: 0; }
 .layer-row:is(:hover,:focus-within,.chosen) .icon-btn, .layer-row .icon-btn.layer-state { opacity: 1; }
 /* Soft elevation belongs to the workspace shell, never the document or export. */
-.stage-canvas { border-radius:var(--radius-md); box-shadow:var(--slide-shadow); }
+.stage-canvas { background:transparent; border-radius:var(--radius-md); box-shadow:var(--slide-shadow); }
 .stage-canvas>.canvas-wrap { border-radius:inherit; }
 .stage-canvas .slide-render { border-radius:calc(var(--radius-md) / var(--canvas-scale)); }
 /* Let the fitted page shadow fade across the footer seam. Editing overlays
@@ -91,20 +91,18 @@
 .stage-column { position: relative; container-type: inline-size; }
 .stage-footer {
   position: relative; display: flex; justify-content: space-between; align-items: center;
-  height: auto; min-height: 88px; padding: 16px 20px; gap: 16px;
+  height: auto; min-height: 80px; padding: 12px 16px; gap: 12px;
 }
 .canvas-utility-left, .canvas-utility-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .canvas-utility-right { margin-left: auto; }
 .canvas-insert-dock {
   position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 35;
-  display: flex; align-items: center; width: max-content; max-width: calc(100% - 24px); padding: 6px;
+  display: flex; align-items: center; width: max-content; max-width: calc(100% - 24px); padding: 6px; border-color:var(--border-default);
 }
 .canvas-insert-dock .insert-tools { display: flex; flex: none; align-items: center; gap: 4px; overflow: visible; }
 .canvas-insert-dock .insert-primary > button,
 .canvas-insert-dock .resource-tools > button,
 .canvas-insert-dock .ui-action-menu-trigger > button { width: 40px; min-height: 40px; padding: 0; gap: 0; justify-content: center; }
-.canvas-insert-dock :is(.dock-select, .text-entry, .draw-entry, .shape-entry, .line-entry, .resource-entry) > svg,
-.canvas-insert-dock .insert-secondary .icon-btn > svg { width: 18px; height: 18px; }
 .canvas-insert-dock .dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .source-caption, .task-preview-caption { gap: 12px; pointer-events: none; }
 .source-caption > span, .task-preview-caption > span { min-width: 0; }
@@ -155,7 +153,7 @@
 .rail-actions > .text-btn { flex: 1; min-width: 0; padding-inline: 8px; white-space: normal; }
 .rail-actions .ui-action-menu-trigger { flex: none; }
 .rail-actions > .ui-action-menu { flex: none; flex-direction: column; }
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
   .rail-actions { flex-direction: column; gap: 4px; }
   .rail-actions > .text-btn, .rail-actions .ui-action-menu-trigger > button { width: 44px; min-width: 44px; min-height: 44px; }
   .rail-actions > .text-btn > span { display: none; }

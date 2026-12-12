@@ -1,4 +1,5 @@
 <script lang="ts">
+  import './slide-rail.css';
   import {editor} from './core/editor.svelte';
   import type {Deck} from './core/model';
   import {slideLabel} from './core/slide-label';
@@ -69,6 +70,32 @@
   let slideSelecting=$derived(!proposalDeck&&editor.selectingSlides);
   let hiddenSlideCount=$derived(shownDeck?.slides.filter(slide=>slide.hidden).length??0);
   let activeIndex=$derived(shownDeck?.slides.findIndex(slide=>slide.id===shownActiveId)??0);
+  let draftNumber = $state<string | null>(null);
+  const jumpError = $derived(draftNumber !== null &&
+    (!/^\d+$/.test(draftNumber) || Number(draftNumber) < 1 || Number(draftNumber) > shownIds.length));
+  function focusNumber(event: MouseEvent & {currentTarget: HTMLInputElement}) {
+    if (event.button !== 0 || event.currentTarget === document.activeElement) return;
+    // WebKit otherwise places the caret after focus, clearing the initial selection.
+    event.preventDefault();
+    event.currentTarget.focus();
+  }
+  function jumpKey(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape' || draftNumber === null) {
+      draftNumber = null;
+      void focusSlide(shownActiveId);
+      return;
+    }
+    if (jumpError) return;
+    const id = shownIds[Number(draftNumber) - 1];
+    draftNumber = null;
+    if (proposalDeck) onPreviewSelect?.(id);
+    else editor.selectSlide(id);
+    void focusSlide(id);
+  }
   function slideActions(){return slideSelecting?selectedSlideActions(setSelectedSlidesHidden):[
     {label:editor.slide?.hidden?'Unhide slide':'Hide slide',icon:editor.slide?.hidden?Eye:EyeOff,shortcut:'⇧⌘H',onselect:()=>toggleSlideHidden()},
     {label:'Select slides',icon:SquareDashedMousePointer,onselect:beginSlideSelection},
@@ -95,7 +122,22 @@
     if(next){if(proposalDeck)onPreviewSelect?.(next);else editor.selectSlide(next,{range:event.shiftKey,additive:cmd,focusOnly:!event.shiftKey&&(cmd||editor.slideSelectionMode)});void focusSlide(next);}
   }
 </script>
-        <div class="rail-head"><span>Slides <small>{shownDeck?.slides.length ?? 0}</small></span>{#if hiddenSlideCount}<small class="rail-hidden-count">{hiddenSlideCount} hidden</small>{/if}</div>
+        <div class="rail-head">
+          <span>Slides</span>
+          <label class="slide-position">
+            <input type="text" inputmode="numeric" autocomplete="off" aria-label="Go to slide"
+              aria-describedby="slide-number-help" aria-invalid={jumpError} spellcheck="false"
+              value={draftNumber ?? activeIndex + 1}
+              style:--digits={String(shownIds.length).length}
+              onmousedown={focusNumber} onfocus={event => event.currentTarget.select()}
+              oninput={event => draftNumber = event.currentTarget.value.trim()}
+              onblur={() => draftNumber = null} onkeydown={jumpKey}/>
+            <small>/ {shownIds.length}</small>
+          </label>
+          <span class="sr-only" id="slide-number-help">Enter a number from 1 to {shownIds.length} and press Enter. Escape cancels.</span>
+          {#if jumpError}<small class="jump-error" role="alert">Enter 1–{shownIds.length}</small>{/if}
+          {#if hiddenSlideCount}<small class="rail-hidden-count">{hiddenSlideCount} hidden</small>{/if}
+        </div>
         {#if slideSelecting}<div class="slide-selection-status" class:narrow-rail={leftWidth<180&&viewportWidth>1100}><span role="status" aria-live="polite" aria-atomic="true">{touchMoving||draggedSlide?'Moving ':''}{selectedSlidePages.length}{touchMoving||draggedSlide?' slides':' selected'}</span><div class="slide-selection-grip" use:slideSelectionDrag={{start:()=>!proposalDeck&&editor.deck&&selectedSlidePages.length?{ids:[...editor.selectedSlides],deckId:editor.deck.id,revision:editor.deck.revision}:undefined,preview:(target,after,moving)=>{touchDrop=target;touchAfter=after;touchMoving=moving;},drop:(snapshot,target,after)=>{if(!proposalDeck&&editor.deck?.id===snapshot.deckId){editor.dropSlides(snapshot.ids,target,after,snapshot.revision);focusCurrentSlide();}}}}><Button kind="icon" aria-label="Drag selected slides to reorder" title="Drag selected slides to reorder" disabled={!selectedSlidePages.length||proposalDeck} onkeydown={slideKey}><GripVertical size={16}/></Button></div><Button kind="text" aria-label="Done selecting slides" onclick={endSlideSelection}>Done</Button></div>{/if}
         <div class="slide-list" role="listbox" aria-label="Slides" aria-multiselectable="true" aria-orientation={horizontal?'horizontal':'vertical'}
           bind:this={list} class:windowed={windowReady} style:--rail-item-size={windowReady?`${size}px`:undefined} style:--rail-item-count={windowReady?shownIds.length:undefined}
@@ -105,6 +147,28 @@
         <div class="rail-foot rail-actions" role="group" aria-label="Slide actions"><button class="text-btn full" disabled={!editor.deck||Boolean(proposalDeck)} aria-label="Add slide" title="Add slide" onclick={onAdd}><Plus /><span>{leftWidth<160?'Add':'Add slide'}</span></button><ActionMenu label={slideSelecting?'Selected slide actions':'Current slide actions'} iconOnly disabled={!editor.slide||Boolean(proposalDeck)} items={slideActions()}><Ellipsis size={16} /></ActionMenu></div>
 
 <style>
+  .slide-position {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-secondary);
+    font-size: var(--ui-meta);
+    font-weight: var(--ui-weight-normal);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .slide-position > input[type="text"] {
+    width: clamp(36px, calc(var(--digits) * 1ch + 16px), 4.5rem);
+    min-width: 0;
+    min-height: var(--control-sm);
+    padding: 4px;
+    font: inherit;
+    text-align: center;
+  }
+  .slide-position input:hover { background: var(--field-surface-hover); }
+  .rail-head .jump-error { color: var(--danger-text); }
+  .rail-head :is(.jump-error, .rail-hidden-count) { flex-basis: 100%; }
+
   .slide-list.windowed {
     display: grid;
     overflow-anchor: none;

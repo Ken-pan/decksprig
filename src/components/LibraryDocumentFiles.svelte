@@ -4,7 +4,7 @@
   import type {LibraryDocument} from '../core/document-library-view';
   import {libraryNavigationIndex} from '../core/library-navigation';
 
-  let {documents,view,card}:{documents:LibraryDocument[];view:string;card:Snippet<[LibraryDocument,number,number]>}=$props();
+  let {documents,view,card,onsearch}:{documents:LibraryDocument[];view:string;card:Snippet<[LibraryDocument,number,number]>;onsearch:()=>void}=$props();
   const hint=$props.id();
   let host:HTMLDivElement;
   let instance=$state.raw<Virtualizer<HTMLElement,HTMLDivElement>>();
@@ -70,11 +70,12 @@
   });
   function fileFor(target:EventTarget|null){return target instanceof Element?target.closest<HTMLElement>('.doc-library-file'):null;}
   function focusIn(event:FocusEvent){const item=fileFor(event.target);if(item)active=item.dataset.deckId??'';}
+  export function focusFirst(){return focusFile(0);}
   async function focusFile(index:number,actions=false){
     const id=documents[index]?.id;if(!id)return;
     const current=++navigation;active=id;
     await tick();if(current!==navigation||!host.isConnected)return;
-    instance?.scrollToIndex(Math.floor(index/columns),{align:'auto'});await tick();
+    if(windowed){instance?.scrollToIndex(Math.floor(index/columns),{align:'auto'});await tick();}
     if(current!==navigation||!host.isConnected)return;
     const item=Array.from(host.querySelectorAll<HTMLElement>('.doc-library-file')).find(e=>e.dataset.deckId===id);
     const button=item?.querySelector<HTMLButtonElement>(actions?'.ui-action-menu-trigger > button':'.doc-library-open');
@@ -86,6 +87,9 @@
     const item=fileFor(target);if(!item)return;
     if(event.shiftKey)return;
     const index=documents.findIndex(d=>d.id===item.dataset.deckId),height=instance?.scrollRect?.height??300;
+    if(event.key==='ArrowUp'&&index===0){
+      event.preventDefault();event.stopPropagation();onsearch();return;
+    }
     const next=libraryNavigationIndex(event.key,index,documents.length,view==='list'?1:columns,Math.max(1,Math.floor(height/(estimate+gap))));
     if(next===undefined)return;event.preventDefault();event.stopPropagation();
     await focusFile(next);

@@ -16,4 +16,9 @@
     return ()=>{stopped=true;controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
   });
 </script>
-<img {...attributes} src={resolved||undefined} />
+<img {...attributes} src={resolved||undefined} class:resolving={thumbnail && !!src && !resolved} />
+
+<style>
+  /* Keep the frame and accessible name while the thumbnail queue prepares a URL. */
+  img.resolving { opacity: 0; }
+</style>

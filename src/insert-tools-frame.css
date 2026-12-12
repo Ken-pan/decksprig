@@ -6,7 +6,24 @@
   .resource-tools.compact{display:none}
   .insert-placeholder{display:block;flex:none;width:40px;height:40px;position:relative}
   .insert-placeholder::after{content:'';position:absolute;inset:12px;border-radius:var(--r-control);background:var(--fill-subtle)}
-  .insert-placeholder.split{width:44px}
+  .insert-placeholder.split{width:var(--split-width,68px);height:44px}
+
+.canvas-insert-dock .insert-tools :is(.dock-select,.text-entry,.draw-entry,.shape-entry,.line-entry,.resource-entry) > svg,
+.canvas-insert-dock .insert-secondary .icon-btn > svg { width:18px; height:18px; }
+@media(min-width:761px) and (pointer:fine) {
+  .canvas-insert-dock .insert-primary :is(.drawing-options,.shape-options,.line-options) button:not([popover] *) > svg { width:14px; height:14px; }
+
+  /* Compact the chrome before spending a second row on view controls. */
+  @container (max-width: 820px) {
+    .canvas-insert-dock .insert-tools { --tool-width:36px; --split-width:60px; }
+    .canvas-insert-dock .insert-tools :is(.insert-primary,.resource-tools), .canvas-insert-dock .insert-tools { gap:2px; }
+    .canvas-insert-dock .insert-tools :is(.insert-primary,.resource-tools) > button,
+    .canvas-insert-dock .insert-secondary .ui-action-menu-trigger > button,
+    .canvas-insert-dock .insert-placeholder:not(.split) { width:var(--tool-width); }
+    .canvas-insert-dock .insert-primary :is(.shape-split,.drawing-split,.line-split) { width:var(--split-width); min-width:var(--split-width); }
+    .canvas-insert-dock .insert-primary button:is(.shape-entry,.draw-entry,.line-entry) { width:var(--tool-width); min-width:var(--tool-width); }
+  }
+}
   @media(max-width:760px),(pointer:coarse){
     .insert-placeholder{width:100%;height:44px}.insert-placeholder.split{width:56px}
     .canvas-insert-dock .toolbar-group.insert-tools{display:grid;grid-template-columns:minmax(0,1fr) max(44px,4em);gap:4px;width:min(20rem,calc(var(--ui-viewport-width) - 40px))}

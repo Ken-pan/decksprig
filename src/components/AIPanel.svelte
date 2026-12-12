@@ -126,7 +126,7 @@
   }
   async function generate() {
     if (!editor.deck || busy || acting || editor.pending || !prompt.trim() || (scope === 'selection' && !selection.length)) return;
-    if(!modelReady){error='Choose a model and configure any required credentials first.';return;}
+    if(!modelReady){onsettings();return;}
     busy = true; error = '';applied=false;status='Reading the selected context…';
     const run=new AbortController();controller=run;requestDeckId=editor.deck.id;
     const requestedDocument=editor.deck.id,requestedRevision=editor.deck.revision;
@@ -182,7 +182,6 @@
         <label class="field-label">Request<textarea bind:this={requestInput} aria-label="AI edit request" placeholder="Shorten this slide, adjust the layout, or add notes…" bind:value={prompt} readonly={busy} aria-disabled={busy} maxlength="10000" rows="5" onkeydown={(e) => { if(busy&&e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel();} if (!e.isComposing && e.keyCode !== 229 && !e.repeat && (e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); void generate(); } }}></textarea></label>
       </div>
       {#if history.length}<details class="ai-request-help" use:uiDisclosure><summary><span>Recent requests · {history.length}</span><ChevronDown size={14} aria-hidden="true"/></summary><ol class="ai-history">{#each history.slice().reverse() as turn}<li><span class="hint">{turn.status==='applied'?'Applied':turn.status==='queued'?'Action requested':turn.status==='discarded'?'Discarded':'Answered'}</span><p>{turn.summary}</p><button class="text-btn" disabled={busy} onclick={()=>useSuggestion(turn.prompt)}>Use request</button></li>{/each}</ol><Button tone="danger" disabled={busy} onclick={()=>history=[]}><Trash2 size={16}/>Clear AI history</Button><p class="hint">Saved in this browser.</p></details>{/if}
-      {#if !modelReady&&settings.model}<p class="hint">Add an API key in AI settings.</p>{/if}
       <details class="ai-request-help" use:uiDisclosure><summary><span>Examples</span><ChevronDown size={14} aria-hidden="true"/></summary>
         <div class="ai-suggestions">{#each suggestions as suggestion}<button disabled={busy} title={suggestion.prompt} onclick={() => useSuggestion(suggestion.prompt,suggestion.scope)}>{suggestion.label}<CornerDownLeft size={14} /></button>{/each}</div>
         
@@ -191,10 +190,15 @@
     </div>
     <div class="ai-request-actions">
     {#if error}<Notice tone="error" title="AI request failed" message={error}/>{/if}
+    {#if !modelReady && !busy}
+      <p class="hint">{settings.model.trim() ? 'Add an API key to run this request.' : 'Choose a model to run requests.'}</p>
+      <Button variant="primary" onclick={onsettings}><Settings2 size={16}/>{settings.model.trim() ? 'Open AI settings' : 'Choose model'}</Button>
+    {:else}
     <button class="text-btn ai-model-action" disabled={busy} onclick={onsettings} aria-label={settings.model ? `${settings.model} · AI model settings` : "Choose model in AI settings"} title={settings.model || 'Choose model'}><Settings2 size={14} /><span>{settings.model || 'Choose model'}</span></button>
     <Button variant="primary" busy={busy} onclick={generate} disabled={!modelReady || Boolean(acting) || !prompt.trim() || (scope === 'selection' && !selection.length)} aria-label={error?'Retry request':'Run request with AI'}>{error?'Retry request':'Run request'}</Button>
     {#if busy}<Button onclick={cancel}>Stop</Button>{/if}
     <p class="hint ai-progress" role="status" aria-live="polite">{acting==='apply'?'Saving changes…':applied&&(editor.dirty||!receiptIds.length)?(editor.dirty?'Changes applied. Save to finish.':'Changes applied. Continue with a follow-up request.'):status||'⌘Enter to run'}</p>
+    {/if}
     </div>
   {/if}
 </div>
@@ -209,7 +213,8 @@
   .ai-compose .field-label{margin:0;gap:4px}
   .ai-compose textarea{min-height:140px;resize:vertical;max-height:360px}
   .ai-scope-context{overflow-wrap:anywhere;margin:0;font-size:var(--ui-meta)}
-  .ai-request-help{margin-top:16px;border-top:1px solid var(--border-subtle);padding-top:8px}
+  .ai-request-help{margin-top:8px;border-top:1px solid var(--border-subtle);padding-top:8px}
+  .ai-compose + .ai-request-help{margin-top:16px}
   .ai-request-help summary{display:flex;align-items:center;gap:8px;min-height:32px;list-style:none;cursor:pointer;color:var(--text-secondary);font-size:var(--ui-label);border-radius:var(--r-sm)}.ai-request-help summary::-webkit-details-marker{display:none}.ai-request-help summary span{flex:1;min-width:0}.ai-request-help summary :global(svg){flex:none}.ai-request-help[open]>summary :global(svg){rotate:180deg}.ai-request-help summary:focus-visible{outline:2px solid var(--accent-line);outline-offset:0}.ai-request-help .hint{margin-top:8px}
   .ai-suggestions{padding:0;gap:4px;margin-block:8px 12px}
   .ai-suggestions button{padding:8px 0;border:0;border-radius:var(--r-sm);background:none;gap:8px;min-height:36px;font-size:var(--ui-text)}
