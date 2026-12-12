@@ -248,4 +248,18 @@
   .ai-preview:has(.ai-review-pages){scroll-padding-block-start:100px}
   @media(max-height:520px){.ai-panel{overflow:auto;overscroll-behavior:contain}.ai-request-body,.ai-preview{flex:none;overflow:visible}.ai-compose textarea{height:min(3lh,30dvh);min-height:2lh;max-height:45dvh}}
   @media(max-width:760px),(pointer:coarse){.ai-request-help summary,.ai-suggestions button,.ai-request-actions :global(button),.ai-review-actions :global(button),.ai-review-pages :global(button){min-height:44px}.ai-review-pages :global(button){min-width:44px}}
+  @media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+    .ai-panel:has(> .ai-request-body){container-type:inline-size}
+    .ai-request-body{padding:0 0 12px;scrollbar-gutter:stable both-edges}
+    .ai-request-body > :global(*){margin-inline:max(4px,calc(50% - 50cqi + var(--workspace-inset,16px)))}
+    .ai-request-heading{margin-bottom:0}
+    .ai-request-heading h3{min-height:56px;margin:0;font-size:var(--ui-text)}
+    .ai-request-help + .ai-request-help{border-top:0;padding-top:0}
+    .ai-request-actions{
+      border-top:var(--workspace-edge);
+      min-height:var(--workspace-footer,64px);
+      justify-content:center;
+      padding:8px var(--workspace-inset,16px);
+    }
+  }
 </style>

@@ -94,3 +94,27 @@
 .motion-disclosure>summary{flex-wrap:wrap;gap:4px 8px}
 .motion-disclosure>summary small{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:760px),(pointer:coarse){.motion-pagination .ui-button{min-width:44px;min-height:44px}}
+
+@media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+  .motion-panel{container-type:inline-size}
+  .motion-scope{
+    display:flex;
+    align-items:center;
+    min-height:56px;
+    padding:8px var(--workspace-inset,16px) 7px;
+  }
+  .motion-panel-body{
+    scrollbar-gutter:stable both-edges;
+    --motion-inset:max(4px,calc(50% - 50cqi + var(--workspace-inset,16px)));
+  }
+  .motion-controls > .panel-section:last-child{border-bottom:0}
+  .motion-controls .motion-disclosure{border-top:0;padding-top:0}
+  .motion-panel .motion-scope .seg button,
+  .motion-panel .motion-context h3{font-size:var(--ui-text)}
+  .motion-panel-footer{
+    border-top:var(--workspace-edge);
+    min-height:var(--workspace-footer,64px);
+    justify-content:center;
+    padding-inline:var(--workspace-inset,16px);
+  }
+}

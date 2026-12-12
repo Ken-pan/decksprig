@@ -201,7 +201,7 @@
   <div class="motion-panel-footer"><Button variant="secondary" class="full" disabled={!editor.slide||disabled} onclick={event=>{event.currentTarget.focus({preventScroll:true});onpreview(scope==='page'&&transition.effect==='smart'?smartContext?.previewFromId:undefined);}}><Play size={16}/>{scope==='page'&&transition.effect==='smart'&&smartContext?.from&&smartContext.to?'Preview smart animate':'Preview current slide'}</Button>{#if editor.sourceMode}<p class="hint">Preview uses the editable version. Source references stay static.</p>{/if}</div>
 </div>
 <style>
-.motion-controls{margin:0;padding:0;border:0;min-width:0}.motion-controls:disabled{opacity:1}.motion-panel :global(.panel-section){padding:12px;gap:8px}
+.motion-controls{margin:0;padding:0;border:0;min-width:0}.motion-controls:disabled{opacity:1}.motion-panel :global(.panel-section){padding:12px var(--motion-inset,12px);gap:8px}
 .motion-context h3{display:flex;align-items:center;gap:8px;min-width:0}.motion-context h3 :global(svg){flex:none;color:var(--text-secondary)}
 
 .motion-timing{display:flex;flex-direction:column;gap:8px;min-width:0}.motion-controls .field-label{margin:0;gap:4px}
