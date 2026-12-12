@@ -49,18 +49,27 @@ export function positionAlignmentPanel(popup:HTMLElement,anchor:DOMRect) {
 
 // Move sideways only by the amount needed to see the object being formatted.
 // Preserve the toolbar gap and prefer keeping the palette inside the canvas.
-export function formattingAnchor(anchor:ScreenRect,toolbar:ScreenRect,target:ScreenRect,view:ScreenRect,viewport:ViewportBounds,size:ToolbarSize) {
+export function formattingArea(anchor:ScreenRect,toolbar:ScreenRect,target:ScreenRect,view:ScreenRect,viewport:ViewportBounds,size:ToolbarSize,minWidth=size.width) {
   const bounds={left:anchor.left,right:anchor.right,top:toolbar.top,bottom:toolbar.bottom};
   const at=floatingPlacement(bounds,size,viewport,{minHeight:160});
   const panel={...at,right:at.left+size.width,bottom:at.top+Math.min(size.height,at.maxHeight)};
-  if (!intersectRect(panel,target)) return bounds;
-  const sides=[target.right+12,target.left-size.width-12].sort((a,b)=>Math.abs(a-at.left)-Math.abs(b-at.left));
-  const within=(left:number,right:number)=>sides.find(x=>x>=left+12&&x+size.width<=right-12);
-  const left=within(view.left,view.right)??within(viewport.left,viewport.left+viewport.width);
-  return left===undefined?bounds:{...bounds,left,right:left+anchor.right-anchor.left};
+  const normal={bounds,viewport};
+  if (!intersectRect(panel,target)) return normal;
+  // Each local viewport keeps 12px on both sides. Prefer full size over
+  // shrinking, and shrink only flexible panels before using the whole window.
+  function beside(left:number,right:number,minimum:number) {
+    const areas=[{left:target.right,width:right-target.right},{left,width:target.left-left}]
+      .filter(area=>area.width>=minimum+24);
+    const distance=(area:typeof areas[number])=>Math.max(0,area.left+12-at.left,panel.right-(area.left+area.width-12));
+    const area=areas.sort((a,b)=>distance(a)-distance(b))[0];
+    if(area)return {bounds,viewport:{...viewport,...area}};
+  }
+  return beside(view.left,view.right,size.width)
+    ?? (minWidth<size.width?beside(view.left,view.right,minWidth):undefined)
+    ?? beside(viewport.left,viewport.left+viewport.width,size.width) ?? normal;
 }
 
-export function positionFormattingPanel(popup:HTMLElement,anchor:DOMRect,preferredHeight:number) {
+export function positionFormattingPanel(popup:HTMLElement,anchor:DOMRect,preferredHeight:number,flexibleWidth?:number) {
   const toolbar=popup.closest('.selection-context');
   const options={preferredHeight,minHeight:160};
   if (toolbar && matchMedia('(min-width:1101px) and (pointer:fine)').matches) {
@@ -68,9 +77,11 @@ export function positionFormattingPanel(popup:HTMLElement,anchor:DOMRect,preferr
     const view=stage&&canvasOverlayBounds(stage),selection=stage&&renderedBounds(stage);
     const target=view&&selection&&intersectRect(selection,view);
     if (view&&target) {
-      const size={width:popup.offsetWidth,height:preferredHeight};
-      const bounds=formattingAnchor(anchor,toolbar.getBoundingClientRect(),target,view,visualBounds(),size);
-      return positionFloating(popup,bounds,options);
+      const size={width:flexibleWidth??popup.offsetWidth,height:preferredHeight};
+      // Allow three 66px channel fields, two gaps and the palette insets.
+      const min=flexibleWidth?Math.max(232,parseFloat(getComputedStyle(popup).fontSize)*19):size.width;
+      const {bounds,viewport}=formattingArea(anchor,toolbar.getBoundingClientRect(),target,view,visualBounds(),size,min);
+      return positionFloating(popup,bounds,options,viewport);
     }
   }
   positionFloating(popup,anchor,options);

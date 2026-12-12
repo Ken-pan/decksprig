@@ -132,7 +132,7 @@
       const raw=event.currentTarget.value,color=propertyColor(raw);
       invalid=!(mixed&&!raw.trim())&&(!color||color==='transparent'||opaque&&color.length!==7);
     }} onchange={editHex}/>
-    {:else}<div class="picker-channels">{#each channelLabels as name,i (`${format}-${i}`)}<NumberField label={name} prefix={name[0]} scrubbable={false} {mixed} value={channels[i]} presets={[]} min={0} max={format==='rgb'?255:i===0?360:100} unit={format==='rgb'?'':i===0?'°':'%'} onvaliditychange={valid=>channelValidity={...channelValidity,[name]:valid}} onchange={channelChange(i,format as Exclude<ColorFormat,'hex'>)}/>{/each}</div>{/if}
+    {:else}<div class="picker-channels">{#each channelLabels as name,i (`${format}-${i}`)}<NumberField label={name} prefix={name[0]} scrubbable={false} {mixed} value={channels[i]} presets={[]} min={0} max={format==='rgb'?255:i===0?360:100} unit={mixed||format==='rgb'?'':i===0?'°':'%'} onvaliditychange={valid=>channelValidity={...channelValidity,[name]:valid}} onchange={channelChange(i,format as Exclude<ColorFormat,'hex'>)}/>{/each}</div>{/if}
     {#if invalid}<p id={`${id}-error`} class="picker-error" role="alert">{opaque?'Enter a six-digit hex color.':'Enter a valid hex color.'}</p>{/if}
     {#if error}<p class="picker-error" role="status">{error}</p>{/if}
   </div>

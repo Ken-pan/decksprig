@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {formattingAnchor,alignmentPanelArea,alignmentScroll,AlignmentViews,sameScrollView} from '../src/alignment-viewport';
+import {formattingArea,alignmentPanelArea,alignmentScroll,AlignmentViews,sameScrollView} from '../src/alignment-viewport';
 import {floatingPlacement} from '../src/ui-viewport';
 
 const view={left:196,top:60,right:1160,bottom:820};
@@ -89,12 +89,22 @@ test('a formatting palette clears the artwork and stays attached to either toolb
   const anchor={left:659,right:695,top:112,bottom:148};
   for(const top of [107,835]){
     const toolbar={left:458,right:898,top,bottom:top+46};
-    const place=(selection:typeof target)=>floatingPlacement(formattingAnchor(anchor,toolbar,selection,view,viewport,size),size,viewport);
+    const place=(selection:typeof target,minWidth=size.width)=>{
+      const area=formattingArea(anchor,toolbar,selection,view,viewport,size,minWidth);
+      return floatingPlacement(area.bounds,size,area.viewport);
+    };
     const panel=place(target);
     assert.equal(panel.left,822);
     assert.equal(panel.top,top===107?161:390);
     assert.equal(place({...target,left:807,right:1050}).left,507);
     assert.equal(place({...target,right:540}).left,659);
     assert.equal(place({...target,left:10,right:1420}).left,659);
+    const palette=place({...target,left:view.left,right:892},240);
+    assert.equal(palette.left,904);
+    assert.equal(palette.maxWidth,244);
+    assert.equal(palette.left+palette.maxWidth,view.right-12);
+    const inset={...view,left:view.left+11,right:view.right-11};
+    const scrolled=formattingArea(anchor,toolbar,{...target,left:inset.left,right:892},inset,viewport,size,232);
+    assert.equal(scrolled.viewport.width-24,233);
   }
 });
