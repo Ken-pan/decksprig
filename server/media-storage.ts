@@ -161,12 +161,27 @@ export async function readDeckStorage(path:string,root:string,metadataOnly=false
  const raw=await readDocumentJson(path);if(metadataOnly&&isStoredDocument(raw))return storedDocumentMetadata(raw);
  return hydrateDocument(raw,id=>readMediaFile(assetPath(root,id),id));
 }
+// Map only asset reads for the library and non-streaming open. The document
+// itself may be missing, and save/recovery callers need the original errors.
+function hydrateForDelivery(raw:unknown,root:string){
+ return hydrateDocument(raw,async id=>{
+  try{return await readMediaFile(assetPath(root,id),id);}
+  catch(error){
+   const code=(error as NodeJS.ErrnoException).code;
+   if(code==='ENOENT')throw Object.assign(new Error('This document is missing media. Restore it from a backup and try again.'),{status:404});
+   if(code)throw new Error('Could not read this document’s media. Check file access and try again.');
+   throw new Error('This document contains damaged media. Restore it from a backup and try again.');
+  }
+ });
+}
+export async function readDeckForPreview(path:string,root:string):Promise<Deck>{
+ return hydrateForDelivery(await readDocumentJson(path),root);
+}
 export async function readDeckDelivery(path:string,root:string,preferFrames:boolean):Promise<{deck:Deck}|{frames:AsyncGenerator<Buffer>}>{
  const raw=await readDocumentJson(path);
- const load=(id:string)=>readMediaFile(assetPath(root,id),id);
  const frames=preferFrames&&isStoredDocument(raw)?prepareStoredDocumentFrames(raw,id=>readMediaFrame(root,id)):undefined;
  if(frames)return {frames};
- return {deck:await hydrateDocument(raw,load)};
+ return {deck:await hydrateForDelivery(raw,root)};
 }
 /** The snapshot stays local to a save under the storage lock. Hydration verifies every digest. */
 export async function readDeckForSave(path:string,root:string):Promise<{deck:Deck;snapshot?:StorageSnapshot}|undefined> {

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { validateDeck, type Deck } from '../src/core/model';
 import { ProposalSchema, applyOperations, type Proposal } from '../src/core/operations';
-import {cloneDeckHistory,fileSignature as storageSignature,historyCloneSignature,readDeckDelivery,readDeckForSave,readDeckStorage,writeDeckHistory,writeDeckStorage,withStorageLock} from './media-storage';
+import {cloneDeckHistory,fileSignature as storageSignature,historyCloneSignature,readDeckDelivery,readDeckForPreview,readDeckForSave,readDeckStorage,writeDeckHistory,writeDeckStorage,withStorageLock} from './media-storage';
 import {summarizeDeck, requirePreviewRevision, type LibrarySummary, type LibraryPreview} from '../src/core/library-summary';
 import {HISTORY_LIMIT} from '../src/core/history-summary';
 import {HistorySummaryCache} from './history-summary-cache';
@@ -86,7 +86,9 @@ async function libraryEntry(id: string, withPreview: boolean): Promise<LibraryPr
       // content with the new file signature. Retry without touching the source.
       let before = signature;
       for (let attempt = 0; attempt < 3; attempt++) {
-        const deck = withPreview?await readDeck(id):await readDeckStorage(resolve(DATA,'decks',`${safeId(id)}.json`),DATA,true), after = await fileSignature(id);
+        const path = resolve(DATA, 'decks', `${safeId(id)}.json`);
+        const deck = withPreview ? await readDeckForPreview(path, DATA) : await readDeckStorage(path, DATA, true);
+        const after = await fileSignature(id);
         if (before !== after) { before = after; continue; }
         const entry = summarizeDeck(deck);
         summaries.set(id, {signature: after, entry});
@@ -111,6 +113,9 @@ export async function readLibraryPreview(id: string, expectedRevision?: number):
   } catch (error) { forgetLibraryEntry(id); throw error; }
 }
 export async function listDecks(includePreview = true): Promise<LibraryPreview[]> {
+  return (await listDecksWithAvailability(includePreview)).entries;
+}
+export async function listDecksWithAvailability(includePreview: boolean) {
   const files = (await readdir(resolve(DATA, 'decks'))).filter(f => f.endsWith('.json'));
   const ids = new Set(files.map(f => f.slice(0, -5)));
   for (const id of summaries.keys()) if (!ids.has(id)) forgetLibraryEntry(id);
@@ -124,7 +129,9 @@ export async function listDecks(includePreview = true): Promise<LibraryPreview[]
       catch { forgetLibraryEntry(id); }
     }
   }));
-  return entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+  entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+  // Count only the files this request skipped. A summary never probes linked assets.
+  return {entries, unavailable: files.length - entries.length};
 }
 const queues = new Map<string, Promise<unknown>>();
 const staleRevision = () => Object.assign(new Error('This document was updated in another window. Your current changes are preserved. Export a copy before continuing.'), {status: 409});
