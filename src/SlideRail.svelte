@@ -199,7 +199,7 @@
             <div class="thumb-image" aria-hidden="true"><SlideThumbnail deck={shownDeck!} {slide} active={slide.id === shownActiveId} original={editor.sourceMode&&!proposalDeck} /></div>
             {#if horizontal&&slideSelecting}<span class="thumb-selection-mark" aria-hidden="true">{#if selectedSlideIds.has(slide.id)}<Check size={12}/>{/if}</span>{/if}
             {#if slide.hidden}<span class="thumb-hidden-mark" aria-hidden="true"><EyeOff size={14}/></span>{/if}</button>{/each}</div>
-        <div class="rail-foot rail-actions" role="group" aria-label="Slide actions"><button class="text-btn full" disabled={!editor.deck||Boolean(proposalDeck)} aria-label="Add slide" title="Add slide" onclick={onAdd}><Plus /><span>{leftWidth<160?'Add':'Add slide'}</span></button><ActionMenu label={slideSelecting?'Selected slide actions':'Current slide actions'} iconOnly disabled={!editor.slide||Boolean(proposalDeck)} items={slideActions()}><Ellipsis size={16} /></ActionMenu></div>
+        <div class="rail-foot rail-actions" role="group" aria-label="Slide actions"><button class="text-btn full" disabled={!editor.deck||Boolean(proposalDeck)} aria-label="Add slide" title="Add slide" onclick={event=>{event.currentTarget.focus({preventScroll:true});onAdd();}}><Plus /><span>{leftWidth<160?'Add':'Add slide'}</span></button><ActionMenu label={slideSelecting?'Selected slide actions':'Current slide actions'} iconOnly disabled={!editor.slide||Boolean(proposalDeck)} items={slideActions()}><Ellipsis size={16} /></ActionMenu></div>
 
 <style>
   .rail-head :global(.sorter-trigger) {

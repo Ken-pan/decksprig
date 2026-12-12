@@ -57,6 +57,10 @@
   let galleryScroll=0;
   const gridHelp=$props.id();
   let focusedChoice=$state('');
+  function galleryViewport(node:Element) {
+    const list=node.closest<HTMLElement>('.layout-scroll');
+    return list && getComputedStyle(list).overflowY==='auto' ? list : node.closest<HTMLElement>('.modal-body');
+  }
   // Both galleries follow the actual column count, including at enlarged UI text sizes.
   function navigateGrid(event:KeyboardEvent & {currentTarget:HTMLButtonElement}) {
     if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
@@ -64,7 +68,7 @@
     const items=Array.from(grid.querySelectorAll<HTMLButtonElement>(':scope > button'));
     const style=getComputedStyle(grid);
     const columns=style.gridTemplateColumns.split(' ').length;
-    const height=grid.closest('.modal-body')?.clientHeight??grid.clientHeight;
+    const height=galleryViewport(grid)?.clientHeight??grid.clientHeight;
     const rows=Math.floor(height/(event.currentTarget.offsetHeight+parseFloat(style.rowGap)));
     const next=libraryNavigationIndex(event.key,items.indexOf(event.currentTarget),items.length,columns,rows);
     if(next===undefined)return;
@@ -80,7 +84,7 @@
     previewHeading?.focus({preventScroll:true});
   }
   function openLayout(id:LayoutId,origin:HTMLButtonElement){
-    galleryScroll=origin.closest('.modal-body')?.scrollTop??0;
+    galleryScroll=galleryViewport(origin)?.scrollTop??0;
     chosenLayout=id;
     insertOptions={};
     failure='';
@@ -89,7 +93,7 @@
   async function restoreGallery(id:string){
     failure='';
     await tick();
-    const card=document.getElementById(id),body=card?.closest('.modal-body');
+    const card=document.getElementById(id),body=card&&galleryViewport(card);
     if(body)body.scrollTop=galleryScroll;
     card?.focus({preventScroll:true});
     card?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
@@ -253,42 +257,50 @@
       <h3 bind:this={previewHeading} tabindex="-1">{layouts.find(({layout})=>layout.id===chosenLayout)?.layout.name}</h3>
       <Button variant="primary" busy={creating} onclick={()=>insertLayout(insertPreview!.slides)}><Plus size={16}/>Add {countLabel(insertPreview.slides.length,'slide')}</Button>
     </div>
-    <div class="template-variants"><label>Density<select aria-label="Layout density" value={insertOptions.density??'presentation'} onchange={e=>insertOptions={...insertOptions,density:e.currentTarget.value as TemplateOptions['density']}}><option value="presentation">Presentation</option><option value="reading">Reading</option></select></label>{#if spec.counts.length>1&&!insertOptions.chart&&(!insertOptions.cells||['table','action-plan'].includes(chosenLayout))}<label>{['table','action-plan'].includes(chosenLayout)?'Rows per page':'Items'}<select aria-label={['table','action-plan'].includes(chosenLayout)?'Rows per page in layout':'Layout item count'} value={insertOptions.count??''} onchange={e=>insertOptions={...insertOptions,count:e.currentTarget.value?Number(e.currentTarget.value):undefined}}><option value="">Default</option>{#each spec.counts as n}<option value={n}>{n}</option>{/each}</select></label>{/if}{#if ['cover','split','freeform'].includes(chosenLayout)}<label class="variant-check"><input type="checkbox" aria-label="Text only layout" checked={insertOptions.noImage??false} onchange={e=>insertOptions={...insertOptions,noImage:e.currentTarget.checked}}/>Text only</label>{/if}{#if chosenLayout==='split'}<label class="variant-check"><input type="checkbox" aria-label="Image left in layout" checked={insertOptions.mirror??false} onchange={e=>insertOptions={...insertOptions,mirror:e.currentTarget.checked}}/>Image left</label>{/if}{#if chosenLayout==='gallery'}<label>Image fit<select aria-label="Layout image fit" value={insertOptions.imageFit??''} onchange={e=>insertOptions={...insertOptions,imageFit:e.currentTarget.value as TemplateOptions['imageFit']||undefined}}><option value="">Default</option><option value="cover">Crop</option><option value="contain">Full image</option></select></label><label>Image shape<select aria-label="Layout image shape" value={insertOptions.imageShape??'landscape'} onchange={e=>insertOptions={...insertOptions,imageShape:e.currentTarget.value as TemplateOptions['imageShape']}}><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>{/if}{#if templateBlockId(chosenLayout)&&!['architecture','gantt','kanban','swot','funnel'].includes(chosenLayout)}<label>Structure<select aria-label="Layout structure" value={insertOptions.structure??'block'} onchange={e=>applyInsertContent({structure:e.currentTarget.value as TemplateOptions['structure']})}><option value="designed">Designed page</option><option value="block">Editable block</option></select></label>{/if}<span class="hint">{spec.capacity}</span></div>
-    <div class="layout-previews" style:--preview-aspect={insertPreview.width/insertPreview.height}>
-      {#each insertPreview.slides as slide}
-        <div class="template-preview"><SlideCanvas deck={insertPreview} {slide}/></div>
-      {/each}
+    <div class="layout-edit" style:--preview-aspect={insertPreview.width/insertPreview.height}>
+      <div class="layout-options">
+        <div class="template-variants"><label>Density<select aria-label="Layout density" value={insertOptions.density??'presentation'} onchange={e=>insertOptions={...insertOptions,density:e.currentTarget.value as TemplateOptions['density']}}><option value="presentation">Presentation</option><option value="reading">Reading</option></select></label>{#if spec.counts.length>1&&!insertOptions.chart&&(!insertOptions.cells||['table','action-plan'].includes(chosenLayout))}<label>{['table','action-plan'].includes(chosenLayout)?'Rows per page':'Items'}<select aria-label={['table','action-plan'].includes(chosenLayout)?'Rows per page in layout':'Layout item count'} value={insertOptions.count??''} onchange={e=>insertOptions={...insertOptions,count:e.currentTarget.value?Number(e.currentTarget.value):undefined}}><option value="">Default</option>{#each spec.counts as n}<option value={n}>{n}</option>{/each}</select></label>{/if}{#if ['cover','split','freeform'].includes(chosenLayout)}<label class="variant-check"><input type="checkbox" aria-label="Text only layout" checked={insertOptions.noImage??false} onchange={e=>insertOptions={...insertOptions,noImage:e.currentTarget.checked}}/>Text only</label>{/if}{#if chosenLayout==='split'}<label class="variant-check"><input type="checkbox" aria-label="Image left in layout" checked={insertOptions.mirror??false} onchange={e=>insertOptions={...insertOptions,mirror:e.currentTarget.checked}}/>Image left</label>{/if}{#if chosenLayout==='gallery'}<label>Image fit<select aria-label="Layout image fit" value={insertOptions.imageFit??''} onchange={e=>insertOptions={...insertOptions,imageFit:e.currentTarget.value as TemplateOptions['imageFit']||undefined}}><option value="">Default</option><option value="cover">Crop</option><option value="contain">Full image</option></select></label><label>Image shape<select aria-label="Layout image shape" value={insertOptions.imageShape??'landscape'} onchange={e=>insertOptions={...insertOptions,imageShape:e.currentTarget.value as TemplateOptions['imageShape']}}><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>{/if}{#if templateBlockId(chosenLayout)&&!['architecture','gantt','kanban','swot','funnel'].includes(chosenLayout)}<label>Structure<select aria-label="Layout structure" value={insertOptions.structure??'block'} onchange={e=>applyInsertContent({structure:e.currentTarget.value as TemplateOptions['structure']})}><option value="designed">Designed page</option><option value="block">Editable block</option></select></label>{/if}<span class="hint">{spec.capacity}</span></div>
+        <TemplateContentEditor collection={currentCollection} layout={chosenLayout} slide={insertPreview.slides.find(s=>s.template?.prototype===chosenLayout)??insertPreview.slides[0]} options={insertOptions} onapply={applyInsertContent} onreset={()=>applyInsertContent(resetTemplateContent(insertOptions),true)}/>
+      </div>
+      <div class="layout-previews">
+        {#each insertPreview.slides as slide}
+          <div class="template-preview"><SlideCanvas deck={insertPreview} {slide}/></div>
+        {/each}
+      </div>
     </div>
-    <TemplateContentEditor collection={currentCollection} layout={chosenLayout} slide={insertPreview.slides.find(s=>s.template?.prototype===chosenLayout)??insertPreview.slides[0]} options={insertOptions} onapply={applyInsertContent} onreset={()=>applyInsertContent(resetTemplateContent(insertOptions),true)}/>
   {:else}
-    <div class="template-finder" bind:this={finder}>
-      <SearchField label="Search layouts" bind:value={layoutQuery} placeholder="Search layouts…" data-dialog-autofocus onkeydown={searchKey} />
-      <select aria-label="Filter layout task" bind:value={taskChoice}>
-        {#each TEMPLATE_TASKS as task}<option value={task.id}>{task.name}</option>{/each}
-      </select>
+    <div class="layout-browser">
+      <div class="template-finder" bind:this={finder}>
+        <SearchField label="Search layouts" bind:value={layoutQuery} placeholder="Search layouts…" data-dialog-autofocus onkeydown={searchKey} />
+        <select aria-label="Filter layout task" bind:value={taskChoice}>
+          {#each TEMPLATE_TASKS as task}<option value={task.id}>{task.name}</option>{/each}
+        </select>
+      </div>
+      <div class="layout-scope">
+        <span>{COLLECTIONS.find(c=>c.id===currentCollection)!.category} · Uses {currentSystem.name} fonts, colors and pattern.</span>
+        <span aria-live="polite">{countLabel(visibleLayouts.length,'layout')}</span>
+      </div>
+      <div class="layout-scroll">
+        <div class="layout-grid" role="group" aria-label="Slide layouts" aria-describedby={gridHelp}>
+          {#each visibleLayouts as {layout,slide} (layout.id)}
+            <button class="template-item" id={`layout-${layout.id}`} aria-label={`Add ${layout.name} slide`} aria-describedby={`layout-summary-${layout.id}`}
+              disabled={creating} tabindex={layoutTabStop===layout.id?0:-1} onfocus={()=>focusedChoice=layout.id}
+              onkeydown={navigateGrid} onclick={e=>openLayout(layout.id,e.currentTarget)}>
+              <div class="template-cover" aria-hidden="true"><SlideCanvas deck={{width:1440,height:810,fonts:deck?.fonts,onlineFonts:deck?.onlineFonts}} {slide}/></div>
+              <div class="template-collection-heading"><strong>{layout.name}</strong><span id={`layout-summary-${layout.id}`}>{layout.description}</span></div>
+            </button>
+          {/each}
+        </div>
+      </div>
+      {#if !visibleLayouts.length}
+        <EmptyState title="No layouts match" description="Try another task or search.">
+          <Button variant="secondary" onclick={e=>{
+            taskChoice='all';layoutQuery='';
+            e.currentTarget.closest('.modal-body')?.querySelector<HTMLInputElement>('.template-finder input')?.focus();
+          }}>Clear filters</Button>
+        </EmptyState>
+      {/if}
     </div>
-    <div class="layout-scope">
-      <span>{COLLECTIONS.find(c=>c.id===currentCollection)!.category} · Uses {currentSystem.name} fonts, colors and pattern.</span>
-      <span aria-live="polite">{countLabel(visibleLayouts.length,'layout')}</span>
-    </div>
-    <div class="layout-grid" role="group" aria-label="Slide layouts" aria-describedby={gridHelp}>
-      {#each visibleLayouts as {layout,slide} (layout.id)}
-        <button class="template-item" id={`layout-${layout.id}`} aria-label={`Add ${layout.name} slide`} aria-describedby={`layout-summary-${layout.id}`}
-          disabled={creating} tabindex={layoutTabStop===layout.id?0:-1} onfocus={()=>focusedChoice=layout.id}
-          onkeydown={navigateGrid} onclick={e=>openLayout(layout.id,e.currentTarget)}>
-          <div class="template-cover" aria-hidden="true"><SlideCanvas deck={{width:1440,height:810,fonts:deck?.fonts,onlineFonts:deck?.onlineFonts}} {slide}/></div>
-          <div class="template-collection-heading"><strong>{layout.name}</strong><span id={`layout-summary-${layout.id}`}>{layout.description}</span></div>
-        </button>
-      {/each}
-    </div>
-    {#if !visibleLayouts.length}
-      <EmptyState title="No layouts match" description="Try another task or search.">
-        <Button variant="secondary" onclick={e=>{
-          taskChoice='all';layoutQuery='';
-          e.currentTarget.closest('.modal-body')?.querySelector<HTMLInputElement>('.template-finder input')?.focus();
-        }}>Clear filters</Button>
-      </EmptyState>
-    {/if}
   {/if}
   {#if failure}<Notice tone="error" title="Template could not be prepared" message={failure}/>{/if}
 {/if}
@@ -398,6 +410,11 @@
   .template-detail-actions h3 span {font-size:var(--ui-label); font-weight:var(--ui-weight-normal); color:var(--text-secondary)}
   .template-detail-actions h3:focus {outline:none}
   .template-detail-title p, .template-detail-title small {font-size:inherit;color:inherit;margin:0;line-height:inherit}
+  .layout-edit {display:flex;flex-direction:column}
+  .layout-options {display:contents}
+  .layout-edit .template-variants {order:1}
+  .layout-edit .layout-previews {order:2}
+  .layout-options :global(.template-content) {order:3}
   .layout-previews {display:grid;gap:16px;margin-bottom:16px}
   .layout-previews .template-preview {
     width:min(100%,max(320px,calc((100dvh - 360px) * var(--preview-aspect))));
@@ -450,6 +467,72 @@
       scrollbar-gutter:auto;
     }
     @container template-picker (min-width:58rem) {
+      /* Keep filters in place as the list changes. The scroller reaches
+         the dialog edge, while the covers line up with the search field. */
+      .layout-browser {
+        display:flex;
+        flex-direction:column;
+        height:min(880px,calc(100dvh - 184px));
+      }
+      .template-finder {margin-bottom:12px}
+      .layout-scope {margin-bottom:8px}
+      .layout-scroll {
+        margin-inline:calc(-1 * var(--dialog-gutter));
+        margin-bottom:-12px;
+        scroll-padding-block:4px;
+        overflow:auto;
+        overscroll-behavior:contain;
+        scrollbar-gutter:stable both-edges;
+      }
+      .layout-grid {
+        width:100cqi;
+        margin-inline:auto;
+        padding-block:12px;
+        grid-template-columns:repeat(4,minmax(0,1fr));
+        gap:24px;
+      }
+      .layout-grid .template-item {gap:8px}
+      .layout-grid .template-item:focus-visible {outline-offset:-2px}
+      .layout-browser:has(.layout-grid:empty) .layout-scroll {display:none}
+      .layout-browser:has(.layout-grid:empty) :global(.empty-state) {margin-block:auto}
+
+      .layout-edit {
+        --layout-settings-width:19.5rem;
+        --layout-settings-gap:32px;
+        display:grid;
+        grid-template-columns:minmax(0,1fr) var(--layout-settings-width);
+        gap:var(--layout-settings-gap);
+        margin-top:12px;
+        /* Reserve room for a cover's fields and the confirmation below them. */
+        height:clamp(27.5rem,calc((100cqi - var(--layout-settings-width) - var(--layout-settings-gap)) / var(--preview-aspect) + 2px),calc(100dvh - 264px));
+      }
+      .layout-edit .layout-previews {
+        grid-area:1/1;
+        overflow:auto;
+        overscroll-behavior:contain;
+        align-content:start;
+        margin:0;
+      }
+      .layout-previews .template-preview {width:100%;border-radius:var(--r-item)}
+      .layout-options {
+        grid-area:1/2;
+        display:block;
+        min-width:0;
+        overflow:auto;
+        overscroll-behavior:contain;
+        padding-block:8px;
+        margin:-8px calc(-1 * var(--dialog-gutter));
+        scrollbar-gutter:stable both-edges;
+      }
+      .layout-options .template-variants,
+      .layout-options :global(.template-content) {
+        width:min(100%,var(--layout-settings-width));
+        margin-inline:auto;
+      }
+      .layout-options .template-variants {align-items:end;gap:12px 16px}
+      .layout-options :global(.template-content) {margin-block:0}
+      .layout-options :global(.template-content > summary) {margin-inline:-8px;font-weight:var(--ui-weight-semibold)}
+      .layout-options :global(:is(button,input,select,textarea,summary)) {scroll-margin-top:8px}
       .template-collections {grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
       .template-collection-heading {gap:2px}
       .template-collection-heading strong {line-height:var(--ui-line-body)}

@@ -26,7 +26,7 @@
     status=message;
     await tick();
     // In the side pane, feedback can wrap below the last visible action.
-    const pane=contentFeedback?.closest<HTMLElement>('.template-customize-body');
+    const pane=contentFeedback?.closest<HTMLElement>('.template-customize-body,.layout-options');
     if(pane&&pane.scrollHeight>pane.clientHeight&&status===message){
       contentFeedback?.scrollIntoView({block:'nearest',behavior:'instant'});
     }
