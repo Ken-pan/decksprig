@@ -1,9 +1,15 @@
+<script module lang="ts">
+  // View preference for this editor session, independent of document data.
+  let rememberedWidth:number|undefined;
+</script>
 <script lang="ts">
   import {tick, untrack} from 'svelte';
-  import {ArrowLeft, ArrowRight, Check, Copy, Eye, EyeOff, Search} from '@lucide/svelte';
+  import {ArrowLeft, ArrowRight, Check, Copy, Eye, EyeOff, Search, Minus, Plus, Undo2, Redo2} from '@lucide/svelte';
   import {editor} from '../core/editor.svelte';
+  import {notificationDuration,notificationLifetime} from '../notification-lifetime';
   import {countLabel} from '../core/ui-copy';
   import {sorterPages, sorterDestination} from '../core/slide-sorter';
+  import {defaultCellWidth,sorterAnchor,sorterColumns,sorterRows,sorterWindow,sorterRowGap,sorterColumnGap} from '../core/sorter-layout';
   import {libraryNavigationIndex} from '../core/library-navigation';
   import {selectSlideRange, type SlideSelectionIntent} from '../core/slide-selection';
   import type {SlideMove} from '../core/slide-order';
@@ -11,7 +17,7 @@
   import Dialog from './Dialog.svelte';
   import {Button, DialogFooter, EmptyState, IconButton, SearchField} from './ui';
   import PopoverPanel from './ui/PopoverPanel.svelte';
-  import SlideThumbnail from './SlideThumbnail.svelte';
+  import SlideCanvas from './SlideCanvas.svelte';
 
   let {onclose}: {onclose: () => void} = $props();
   const deckId = untrack(() => editor.deck?.id);
@@ -36,6 +42,16 @@
   let target = $state('');
   let after = $state(false);
   let announcement = $state('');
+  let resultSequence = $state(0);
+  // Keep ordinary confirmations in the footer so moving a slide never resizes
+  // the grid. Keep the editor's notification history and all warning surfaces.
+  function confirmChange(message:string, alreadyNotified=false) {
+    if(!alreadyNotified)editor.notify(message);
+    if(editor.noticeTone!=='success')return;
+    announcement=message;
+    resultSequence=editor.noticeSequence;
+    editor.notice='';
+  }
   let returnToCanvas = false;
   let movePanel = $state<PopoverPanel>();
   let position = $state('');
@@ -44,6 +60,83 @@
   const lastPosition = $derived(order.length - ids.length + 1);
   const invalid = $derived(!/^\d+$/.test(position) || Number(position)<1 || Number(position)>lastPosition);
   const destination = $derived(invalid ? undefined : sorterDestination(order,ids,Number(position)));
+
+  let scroller=$state<HTMLDivElement>();
+  let width=$state(1160), viewport=$state(600), offset=$state(0), itemHeight=$state(165);
+  let targetWidth=$state(rememberedWidth??defaultCellWidth);
+  let dragSource=$state('');
+  const layout=$derived(sorterColumns(width,targetWidth));
+  const columns=$derived(layout.count);
+  const rowCount=$derived(Math.ceil(pages.length/columns));
+  const windowed=$derived(pages.length>60);
+  const indices=$derived(sorterWindow(pages.length,columns,itemHeight,viewport,offset,
+    [order.indexOf(tabStop),dragSource?order.indexOf(dragSource):-1]));
+  // All cards share the same aspect ratio and column width. One measurement
+  // lets visible previews paint together, including after a large scroll jump.
+  let artworkWidth=$state(0);
+  const firstArt=$derived(Math.max(0,Math.floor((offset-28)/(itemHeight+sorterRowGap)))*columns);
+  const lastArt=$derived(Math.ceil((offset+viewport+28)/(itemHeight+sorterRowGap))*columns);
+  const sizeValue=$derived(layout.maximum-columns+1);
+
+  let resizeFrame=0, anchorId='';
+  // WebKit may resolve the new column count and the row height on different
+  // frames. Carry the pre-resize page until both have taken effect.
+  function reflow(){
+    if(!anchorId)anchorId=order[sorterAnchor(order.length,order.indexOf(tabStop),columns,itemHeight,viewport,offset)]??'';
+    if(!resizeFrame)resizeFrame=requestAnimationFrame(alignGrid);
+  }
+  function alignGrid(){
+    resizeFrame=0;
+    if(!scroller?.isConnected||!grid?.firstElementChild){anchorId='';return;}
+    const h=grid.firstElementChild.getBoundingClientRect().height;
+    if(h>0&&Math.abs(h-itemHeight)>.05){
+      itemHeight=h;reflow();return;
+    }
+    const index=order.indexOf(anchorId);
+    anchorId='';
+    if(index<0)return;
+    const top=Math.floor(index/columns)*(itemHeight+sorterRowGap);
+    if(top<offset-8||top+itemHeight>offset+viewport+8)scroller.scrollTop=top;
+    offset=scroller.scrollTop;
+  }
+  function measureItem(node:HTMLElement,first:boolean){
+    let observer:ResizeObserver|undefined;
+    function observe(enabled:boolean){
+      observer?.disconnect();
+      if(!enabled)return;
+      const art=node.querySelector<HTMLElement>('.sorter-art')!;
+      observer=new ResizeObserver(entries=>{
+        for(const entry of entries){
+          if(entry.target===art){
+            if(entry.contentRect.width>0)artworkWidth=entry.contentRect.width;
+          }else{
+            const h=entry.borderBoxSize?.[0]?.blockSize??node.offsetHeight;
+            if(h>0&&Math.abs(h-itemHeight)>.05){reflow();itemHeight=h;}
+          }
+        }
+      });
+      observer.observe(node);
+      observer.observe(art);
+    }
+    observe(first);
+    return {update:observe,destroy:()=>observer?.disconnect()};
+  }
+  function sizeGrid(node:HTMLDivElement){
+    const observer=new ResizeObserver(([entry])=>{
+      const w=entry.contentRect.width,h=entry.contentRect.height;
+      if(w<=0||h<=0)return;
+      reflow();
+      width=w;viewport=h;
+    });
+    observer.observe(node);
+    return {destroy(){observer.disconnect();cancelAnimationFrame(resizeFrame);}};
+  }
+  function zoom(value:number){
+    if(value<1||value>layout.maximum||value===sizeValue)return;
+    reflow();
+    const across=layout.maximum-value+1;
+    targetWidth=rememberedWidth=(width+sorterColumnGap)/across-sorterColumnGap;
+  }
 
   function prepareMove() {
     position = String(chosen[0].index + 1);
@@ -99,7 +192,8 @@
   function moved() {
     const id = ids.includes(cursor) ? cursor : ids[0];
     cursor = id;
-    announcement = 'Moved to position ' + (order.indexOf(id) + 1);
+    const first=chosen[0].index+1, last=chosen.at(-1)!.index+1;
+    confirmChange(first===last ? 'Moved to position '+first : 'Moved to positions '+first+'–'+last,true);
     void reveal(id);
   }
   function move(direction: SlideMove) {
@@ -109,8 +203,11 @@
     if (!deck || !ids.length) return;
     const hidden = !unhide;
     const count = editor.setSlidesHidden(ids, hidden);
-    if (count) editor.notify(deck.slides.every(s=>s.hidden) ? 'All slides are hidden. Unhide a slide to present.'
-      : countLabel(count, 'slide') + (hidden ? ' hidden from presentation' : ' included in presentation'));
+    if (!count) return;
+    if (deck.slides.every(s=>s.hidden)) {
+      announcement='';
+      editor.notify('All slides are hidden. Unhide a slide to present.', 'warning');
+    } else confirmChange(countLabel(count, 'slide') + (hidden ? ' hidden' : ' unhidden'));
   }
   function duplicate() {
     if (!deck || !ids.length || ids.length + deck.slides.length > 500) return;
@@ -119,7 +216,7 @@
     query = '';
     cursor = copies[0];
     selection = {ids:[...copies],anchor:cursor};
-    announcement = countLabel(copies.length,'slide') + ' duplicated';
+    confirmChange(countLabel(copies.length,'slide') + ' duplicated',true);
     void reveal(cursor);
   }
   function history(redo: boolean) {
@@ -132,13 +229,15 @@
       cursor = id;
       void reveal(id);
     }
-    editor.notify(redo ? 'Change redone' : 'Change undone');
+    confirmChange(redo ? 'Change redone' : 'Change undone');
   }
   function historyKey(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
-    if (!(event.target instanceof Element) || !event.target.closest('.sorter-dialog[open]') || event.target.closest('input, [popover]')) return;
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    const key=event.key.toLowerCase();
+    if (key!=='z' && !(key==='y' && event.ctrlKey && !event.shiftKey)) return;
+    if (!(event.target instanceof Element) || !event.target.closest('.sorter-dialog[open]') || event.target.closest('input:not([type=range]), [popover]')) return;
     event.preventDefault();
-    history(event.shiftKey);
+    history(event.shiftKey || key==='y');
   }
   function key(event: KeyboardEvent, id: string) {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
@@ -153,9 +252,13 @@
     else if (event.key === ' ') { if (!event.repeat) select(id,{toggle:true,range:event.shiftKey}); }
     else {
       if (!grid) return;
-      const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-      const next = libraryNavigationIndex(event.key,order.indexOf(id),order.length,columns,Math.floor(grid.clientHeight / Math.max(1,grid.firstElementChild?.clientHeight ?? 1)));
+      const index=order.indexOf(id);
+      const next = libraryNavigationIndex(event.key,index,order.length,columns,sorterRows(viewport,itemHeight));
       if (next === undefined) return;
+      if(scroller&&(event.key==='PageDown'||event.key==='PageUp')){
+        scroller.scrollTop+=(Math.floor(next/columns)-Math.floor(index/columns))*(itemHeight+sorterRowGap);
+        offset=scroller.scrollTop;
+      }
       if (cmd && !event.shiftKey) cursor = order[next];
       else select(order[next],{range:event.shiftKey,additive:cmd});
       void reveal(order[next]);
@@ -166,6 +269,7 @@
   function start(event: DragEvent, id: string) {
     if (filtered || !deck || !event.dataTransfer) {event.preventDefault(); return;}
     if (!selected.has(id)) select(id);
+    dragSource=id;
     drag = {ids:[...ids],deckId:deck.id,revision:deck.revision};
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('application/x-decksprig-slide','move');
@@ -177,7 +281,7 @@
     after = event.clientX > box.left + box.width / 2;
     target = id;
   }
-  function clearDrag() { drag = undefined; target = ''; }
+  function clearDrag() { dragSource=''; drag = undefined; target = ''; }
   function drop(event: DragEvent, id: string) {
     if (!drag) return;
     event.preventDefault();
@@ -230,12 +334,18 @@
         </div>
       </div>
       <span class="sr-only" id={description}>Use arrow keys to browse, Shift to extend selection, Space to toggle and Enter to edit. Clear search to move slides with Alt and the arrow keys.</span>
-      <div class="sorter-scroll">
+      <div class="sorter-scroll" bind:this={scroller} use:sizeGrid onscroll={e=>offset=e.currentTarget.scrollTop}>
         {#if pages.length}
-          <div class="sorter-grid" bind:this={grid} role="listbox" aria-label="Slide previews" aria-describedby={description} aria-multiselectable="true">
-            {#each pages as page (page.slide.id)}
+          <div class="sorter-grid" bind:this={grid}
+            style:grid-template-columns={'repeat('+columns+', minmax(0, 1fr))'}
+            style:grid-template-rows={windowed?'repeat('+rowCount+', '+itemHeight+'px)':undefined}
+            style:row-gap={sorterRowGap+'px'} style:column-gap={sorterColumnGap+'px'} role="listbox" aria-label="Slide previews" aria-describedby={description} aria-multiselectable="true">
+            {#each indices as i (pages[i].slide.id)}
+              {@const page=pages[i]}
               {@const id = page.slide.id}
-              <button type="button" class="sorter-item" role="option" aria-selected={selected.has(id)}
+              <button type="button" class="sorter-item" role="option" use:measureItem={i===0}
+                style:grid-row={windowed?Math.floor(i/columns)+1:undefined} style:grid-column={windowed?i%columns+1:undefined}
+                aria-posinset={i+1} aria-setsize={pages.length} title={page.caption||page.label} aria-selected={selected.has(id)}
                 aria-current={editor.activeId===id ? 'page' : undefined}
                 data-page={id} tabindex={id===tabStop ? 0 : -1} data-dialog-autofocus={id===tabStop ? '' : undefined}
                 onfocus={()=>{cursor=id;void reveal(id,false)}}
@@ -246,7 +356,9 @@
                 ondrop={event=>drop(event,id)} ondragend={clearDrag}
                 class:dragging={drag?.ids.includes(id)} class:before={target===id&&!after} class:after={target===id&&after}>
                 <div class="sorter-art" aria-hidden="true" style:--page-ratio={deck.width/deck.height}>
-                  <SlideThumbnail {deck} slide={page.slide} original={editor.sourceMode}/>
+                  {#if i>=firstArt&&i<lastArt&&artworkWidth}
+                    <SlideCanvas {deck} slide={page.slide} original={editor.sourceMode} thumbnail layoutWidth={artworkWidth}/>
+                  {/if}
                 </div>
                 <div class="sorter-label">
                   <span class="number"><span class="sr-only">Slide </span>{page.index+1}</span>
@@ -266,16 +378,34 @@
     </section>
   {/if}
   {#snippet footer()}
-    <DialogFooter>
+    <DialogFooter class="sorter-footer">
       {#snippet info()}
-        <span role="status" class="sorter-status">
-          <strong>{ids.length} of {countLabel(deck?.slides.length ?? 0,'slide')} selected</strong>
-          {#if hiddenCount}<span>{hiddenCount} hidden</span>{/if}
-          <span class="sr-only">{announcement}</span>
-        </span>
+        <div class="sorter-summary">
+          <div class="history" role="group" aria-label="Document history">
+            <IconButton label="Undo" title="Undo" aria-keyshortcuts="Meta+Z Control+Z" disabled={!editor.past.length} onclick={()=>history(false)}><Undo2 size={16}/></IconButton>
+            <IconButton label="Redo" title="Redo" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y" disabled={!editor.future.length} onclick={()=>history(true)}><Redo2 size={16}/></IconButton>
+          </div>
+          <span class="divider"></span>
+          <span role="status" class="sorter-status" class:confirmed={!!announcement}>
+            <strong>{ids.length} of {countLabel(deck?.slides.length ?? 0,'slide')} selected</strong>
+            {#if hiddenCount}<span class="hidden-count">{hiddenCount} hidden</span>{/if}
+            {#if announcement}
+              <span class="result" use:notificationLifetime={{id:resultSequence,duration:notificationDuration('success',announcement),dismiss:()=>announcement=''}}>
+                <Check size={16} aria-hidden="true"/>{announcement}
+              </span>
+            {/if}
+          </span>
+        </div>
       {/snippet}
       {#snippet actions()}
         <span class="sorter-tip">{filtered ? 'Clear search to reorder' : 'Drag or use Alt + arrows to reorder'}</span>
+        <div class="sorter-zoom" role="group" aria-label="Thumbnail size">
+          <IconButton label="Smaller thumbnails" title="Smaller thumbnails" aria-disabled={sizeValue===1} onclick={()=>zoom(sizeValue-1)}><Minus size={16}/></IconButton>
+          <input type="range" aria-label="Thumbnail size" title={columns===1?'1 slide per row':columns+' slides per row'}
+            min="1" max={layout.maximum} step="1" value={sizeValue} disabled={layout.maximum<2}
+            aria-valuetext={columns===1?'1 slide per row':columns+' slides per row'} oninput={e=>zoom(Number(e.currentTarget.value))}/>
+          <IconButton label="Larger thumbnails" title="Larger thumbnails" aria-disabled={sizeValue===layout.maximum} onclick={()=>zoom(sizeValue+1)}><Plus size={16}/></IconButton>
+        </div>
         <Button variant="primary" disabled={!editTarget} onclick={()=>editTarget && edit(editTarget)}>Edit slide</Button>
       {/snippet}
     </DialogFooter>
@@ -312,6 +442,8 @@
   .divider { width: 1px; height: 16px; margin-inline: var(--space-1); background: var(--border-subtle); }
   .sorter-scroll {
     container-type: size;
+    position: relative;
+    overflow-anchor: none;
     flex: 1;
     min-height: 0;
     overflow: auto;
@@ -322,8 +454,7 @@
   }
   .sorter-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem, 224px), 1fr));
-    gap: 16px 8px;
+    align-items: start;
   }
   .sorter-item {
     position: relative;
@@ -356,7 +487,8 @@
     pointer-events: none;
   }
   .sorter-art::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--border-subtle); border-radius: inherit; }
-  .sorter-label { min-width: 0; line-height: var(--ui-line-control); font-size: var(--ui-meta); pointer-events: none; }
+  .sorter-label { min-width: 0; min-height: 16px; line-height: var(--ui-line-control); font-size: var(--ui-meta); pointer-events: none; }
+  .sorter-label :global(svg) { height:16px; width:16px; flex:none; }
   .number { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
   .caption { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sorter-item.dragging { opacity: .5; }
@@ -365,6 +497,39 @@
   }
   .sorter-item.before::after { left: -6px; }
   .sorter-item.after::after { right: -6px; }
+  .sorter-zoom { display:flex; align-items:center; gap:4px; margin-inline-end:var(--space-2); }
+  .sorter-zoom input {
+    width:108px;
+    height:32px;
+    padding:0;
+    margin:0;
+    cursor:pointer;
+    border:0;
+    background:transparent;
+    accent-color:var(--text-primary);
+  }
+  .sorter-zoom input:focus-visible { outline:2px solid var(--accent-line); outline-offset:1px; border-radius:var(--r-control); }
+  @media (forced-colors:none) {
+    .sorter-zoom input {
+      appearance:none;
+      background:linear-gradient(var(--control-selected-border),var(--control-selected-border)) center / 100% 2px no-repeat;
+    }
+    .sorter-zoom input::-webkit-slider-thumb { appearance:none; width:14px; height:14px; border-radius:50%; background:var(--text-primary); }
+    .sorter-zoom input::-moz-range-thumb { width:14px; height:14px; border-radius:50%; border:0; background:var(--text-primary); }
+  }
+  .sorter-zoom :global(button[aria-disabled=true]) { color:var(--text-tertiary); cursor:default; }
+  :global(.dialog-footer.sorter-footer) { container: sorter-footer / inline-size; }
+  .sorter-summary, .history, .result { display:flex; align-items:center; }
+  .sorter-summary { gap:var(--space-2); }
+  .history { gap:var(--space-1); }
+  .result { gap:var(--space-1); color:var(--text-primary); }
+  .result :global(svg) { flex:none; }
+  @container sorter-footer (width < 68rem) {
+    .sorter-tip { display:none; }
+  }
+  @container sorter-footer (width < 54rem) {
+    .sorter-status.confirmed :is(strong,.hidden-count) { display:none; }
+  }
   .sorter-tip, .sorter-status { font-size: var(--ui-meta); color: var(--text-secondary); }
   .sorter-status { flex-wrap: wrap; }
   .sorter-tip { margin-inline-end: var(--space-2); }

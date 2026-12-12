@@ -31,6 +31,14 @@ test('sorter exact page lookup does not match other positions or slide contents'
   assert.deepEqual(sorterPages(slides,'#0'),[]);
 });
 
+test('the page number is already shown in the sorter, but an authored number is a caption', () => {
+  const number = element('text',{text:'01',pageElement:{kind:'page-number',value:'{page:02}'}});
+  const blank = {...blankSlide(),elements:[number]};
+  assert.equal(sorterPages([blank],'#1')[0].caption,'');
+  const metric = {...blank,elements:[number,element('text',{text:'42',fontSize:12})]};
+  assert.equal(sorterPages([metric],'')[0].caption,'42');
+});
+
 test('a descriptive heading outranks a numeric section marker or statistic', () => {
   const slide = {...blankSlide(),elements:[
     element('text',{text:'68%',fontSize:120,design:{text:'title'}}),

@@ -8,7 +8,7 @@ export function sorterPages(slides: readonly Slide[], query: string) {
   const number = /^#(\d+)$/.exec(term)?.[1];
   return slides.flatMap((slide, index) => {
     if (number ? index + 1 !== Number(number) : term && !slideSearchText(slide, index).toLowerCase().includes(term)) return [];
-    const lines = slide.elements.filter(e => e.type === 'text' && !e.hidden && e.text?.trim());
+    const lines = slide.elements.filter(e => e.type === 'text' && !e.hidden && e.pageElement?.kind !== 'page-number' && e.text?.trim());
     // A section number or a prominent statistic can also have the title role.
     const headings = lines.filter(e => /\p{L}/u.test(e.text));
     const heading = headings.find(e => e.design?.text === 'title') ?? headings.find(e => e.design?.text === 'heading')

@@ -794,7 +794,7 @@
 {/snippet}
 
 
-<div class="canvas-wrap" class:editable-wrap={interactive&&!original} bind:this={host} style:aspect-ratio="{deck.width} / {deck.height}" style:visibility={thumbnail && measuredWidth === undefined ? 'hidden' : undefined}>
+<div class="canvas-wrap" class:editable-wrap={interactive&&!original} bind:this={host} style:aspect-ratio="{deck.width} / {deck.height}" style:visibility={thumbnail && layoutWidth === undefined && measuredWidth === undefined ? 'hidden' : undefined}>
   {#if mobileTextEditing&&editing&&MobileTextEditor}{@const raw=slide.elements.find(e=>e.id===editing)}{#if raw}{@const text=isTextShape(raw)?shapeTextElement(raw):raw}<MobileTextEditor fontSize={text.fontSize} readInline={getTextFormatState} onformat={formatText} oncommit={()=>{finishTextEditing();void focusCanvasSelection();}} onclose={()=>{finishTextEditing(true);void focusCanvasSelection();}}>{@render elementText(text,isTextShape(raw),true)}</MobileTextEditor>{/if}{/if}
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
   <div class="slide-render" class:editable={interactive && !original} class:gesturing={gesture?.active||marquee?.active} style:--canvas-scale={scale} style:width={fmt(deck.width)} style:height={fmt(deck.height)} style:transform="scale({scale})" style:background={pageBackground(slide.background)} role={interactive?'group':undefined} aria-label={interactive?'Editable slide':undefined}
