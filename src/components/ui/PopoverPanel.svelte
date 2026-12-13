@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { onMount, tick, type Snippet } from 'svelte';
+  import {preparePopover, revealPopover, watchPopover} from './popover-layout';
+  import { tick, type Snippet } from 'svelte';
   import DialogHeader from './DialogHeader.svelte';
   import { ChevronDown } from '@lucide/svelte';
   import Button from './Button.svelte';
   import { positionFloating, visualBounds } from '../../ui-viewport';
+  import { toolbarAnchor } from './toolbar-anchor';
   import { availableFocus, restoreFocus, popoverFocus } from '../../ui-focus';
   const generatedId = $props.id();
   let {title, triggerLabel, children, headerActions, trigger, anchor, place, avoid, returnFocus, id = generatedId, open = $bindable(false), width = 420, height = 580, minHeight = 160, autoHeight = false, mobileSheet = false, viewportOnly = false, iconOnly = false, disabled = false, onopen, onkeydown, class: className = ''}: {
@@ -11,15 +13,15 @@
     open?: boolean; width?: number; height?: number; minHeight?: number; autoHeight?: boolean; mobileSheet?: boolean; viewportOnly?:boolean; iconOnly?: boolean; disabled?: boolean; onopen?: () => void; onkeydown?: (event: KeyboardEvent) => void; class?: string;
   } = $props();
   let panel = $state<HTMLDivElement>(), origin = $state<HTMLDivElement>(), heading = $state<HTMLHeadingElement>();
-  let frame = 0;
   let invoker: HTMLElement | null = null;
   const source = () => anchor ?? origin ?? document.querySelector<HTMLElement>('.canvas-insert-dock') ?? document.querySelector<HTMLElement>('.canvas-meta');
   export function show() { if (!disabled) panel?.showPopover(); }
   export function close() { panel?.hidePopover(); }
   export function toggle() { if (!disabled) panel?.togglePopover(); }
   function position() {
-    if (!panel || !open) return;
-    const bounds = source()?.getBoundingClientRect(); if (!bounds) return;
+    if (!panel?.matches(':popover-open') || !open) return;
+    const target = source(); if (!target) return;
+    const {bounds, align} = toolbarAnchor(target);
     const sheet = mobileSheet && visualBounds().width <= 600;
     panel.style.height = sheet ? `${height}px` : autoHeight ? 'auto' : `${height}px`;
     const body = panel.querySelector<HTMLElement>('.ui-popover-body'), head = panel.querySelector<HTMLElement>('.ui-popover-head');
@@ -29,17 +31,16 @@
     const topBoundary = toolbar && !toolbar.inert && toolbar.getClientRects().length ? toolbar.getBoundingClientRect().bottom + 8 : undefined;
     const dock = viewportOnly ? null : document.querySelector<HTMLElement>('.canvas-insert-dock'), dockBounds = dock?.getBoundingClientRect();
     const bottomBoundary = dock && dock.getClientRects().length && dockBounds && dockBounds.top > (topBoundary ?? 0) + minHeight + 8 ? dockBounds.top - 8 : undefined;
-    positionFloating(panel, bounds, {maxHeight: height, preferredHeight, minHeight, topBoundary, bottomBoundary: sheet ? undefined : bottomBoundary, avoid: sheet ? undefined : avoid?.()?.getBoundingClientRect(), overlay: sheet});
-  }
-  function schedulePosition(event?: Event) {
-    if (!open || event?.target instanceof Node && panel?.contains(event.target)) return;
-    cancelAnimationFrame(frame); frame = requestAnimationFrame(position);
+    positionFloating(panel, bounds, {align, maxHeight: height, preferredHeight, minHeight, topBoundary, bottomBoundary: sheet ? undefined : bottomBoundary, avoid: sheet ? undefined : avoid?.()?.getBoundingClientRect(), overlay: sheet});
   }
   function beforeToggle(event: ToggleEvent) {
     open = event.newState === 'open';
     if (!panel) return;
-    panel.inert = !open;
-    if (open) { invoker = origin?.querySelector('button') ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null); onopen?.(); const display = panel.style.display; panel.style.display = 'flex'; position(); panel.style.display = display; }
+    preparePopover(panel, open);
+    if (open) {
+      invoker = origin?.querySelector('button') ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      onopen?.();
+    }
   }
   async function toggled(event: ToggleEvent) {
     if (event.newState !== 'open') {
@@ -48,8 +49,7 @@
       if (!open && (document.activeElement === document.body || panel?.contains(document.activeElement))) restoreFocus(returnFocus());
       return;
     }
-    await tick(); if (!panel?.matches(':popover-open')) return;
-    position();
+    if (!panel || !await revealPopover(panel, position)) return;
     (innerWidth > 760 ? panel.querySelector<HTMLElement>('[data-dialog-autofocus],[data-popover-autofocus]') ?? heading : heading)?.focus({preventScroll: true});
   }
   function dismiss() {
@@ -65,12 +65,8 @@
     if (panel?.querySelector(':popover-open')) return;
     event.preventDefault(); event.stopPropagation(); dismiss();
   }
-  onMount(() => {
-    const observer = new ResizeObserver(() => schedulePosition());
-    if (panel) observer.observe(panel); const node = source(); if (node) observer.observe(node);
-    window.addEventListener('resize', schedulePosition); window.addEventListener('scroll', schedulePosition, true);
-    window.visualViewport?.addEventListener('resize', schedulePosition); window.visualViewport?.addEventListener('scroll', schedulePosition);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('resize', schedulePosition); window.removeEventListener('scroll', schedulePosition, true); window.visualViewport?.removeEventListener('resize', schedulePosition); window.visualViewport?.removeEventListener('scroll', schedulePosition); };
+  $effect(() => {
+    if (open && panel) return watchPopover(panel, source(), position, Boolean(origin && !anchor));
   });
 </script>
 

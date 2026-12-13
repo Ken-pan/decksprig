@@ -13,13 +13,14 @@ export function createThumbnailDecoder(path) {
   const module = new WebAssembly.Module(brotliDecompressSync(readFileSync(path)));
   const instance = new WebAssembly.Instance(module,wasi.getImportObject());
   wasi.initialize(instance);
-  const {memory,thumbnail_input,thumbnail_rgba,thumbnail_decode} = instance.exports;
-  return bytes => {
+  const {memory,thumbnail_input,thumbnail_rgba,thumbnail_decode,full_decode} = instance.exports;
+  return (bytes, full = false) => {
+    const edge = full ? 2048 : maxEdge;
     const invalid=()=>new Error('The packaged illustration thumbnail is invalid.');
-    if(!bytes.length||bytes.length>maxInput)throw invalid();
+    if(!bytes.length||bytes.length>(full ? 4 * maxInput : maxInput))throw invalid();
     new Uint8Array(memory.buffer,thumbnail_input(),bytes.length).set(bytes);
-    const size=thumbnail_decode(bytes.length),width=size>>>16,height=size&65535;
-    if(!width||!height||width>maxEdge||height>maxEdge)throw invalid();
+    const size=(full ? full_decode : thumbnail_decode)(bytes.length),width=size>>>16,height=size&65535;
+    if(!width||!height||width>edge||height>edge)throw invalid();
     // Own a copy before the next decode reuses the WASM output buffer.
     const data=Buffer.from(new Uint8Array(memory.buffer,thumbnail_rgba(),width*height*4));
     return {width,height,data};

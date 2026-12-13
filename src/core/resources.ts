@@ -48,11 +48,23 @@ export const DOODLES = [
 const translations: Record<string, string> = {'自然':'nature', '建筑':'architecture', '工作':'work', '团队':'team', '城市':'city', '海洋':'ocean', '山':'mountain', '植物':'plant', '科技':'technology', '人物':'people', '旅行':'travel', '食物':'food', '咖啡':'coffee', '家':'home', '首页':'home', '搜索':'search', '用户':'user', '设置':'settings', '相机':'camera', '心':'heart', '箭头':'arrow', '图表':'chart', '文件':'file', '图片':'image', '邮件':'mail', '日历':'calendar', '星星':'star', '下载':'download'};
 Object.assign(translations, {'电脑':'computer', '手机':'phone', '设计':'design', '音乐':'music', '运动':'sport', '狗':'dog', '猫':'cat', '阅读':'reading', '书':'book', '机器人':'robot', '飞机':'airplane', '火箭':'rocket', '地图':'map', '位置':'location', '购物':'shopping', '安全':'shield', '锁':'lock', '上传':'upload', '太阳':'sun', '月亮':'moon', '播放':'play', '暂停':'pause', '删除':'trash', '编辑':'edit', '添加':'plus', '关闭':'close', '左':'left', '右':'right', '上':'up', '下':'down', '房子':'home', '文件夹':'folder', '勾选':'check', '完成':'check', '时间':'clock', '咖啡杯':'coffee', '钱':'money', '宠物':'pet'});
 const graphicTranslations: Record<string,string> = {'网点':'halftone', '网格':'grid', '背景':'background', '纹理':'texture', '颗粒':'grain', '波纹':'ripple', '星芒':'starburst', '圈画':'annotation', '胶带':'tape', '涂鸦':'scribble', '下划线':'underline', '装饰':'accent'};
-export function resourceQuery(query: string) { const value = query.trim().slice(0, 120); return graphicTranslations[value] ?? translations[value] ?? value.split(/\s+/).map(word => graphicTranslations[word] ?? translations[word] ?? word).join(' '); }
+function translate(word: string) {
+  if (Object.hasOwn(graphicTranslations, word)) return graphicTranslations[word];
+  if (Object.hasOwn(translations, word)) return translations[word];
+}
+export function resourceQuery(query: string) { const value = query.trim().slice(0, 120); return translate(value) ?? value.split(/\s+/).map(word => translate(word) ?? word).join(' '); }
 const synonyms: Record<string, string[]> = {home: ['house'], search: ['magnifying', 'magnifier'], user: ['person', 'people', 'account'], image: ['photo', 'picture'], trash: ['delete', 'bin'], close: ['x', 'cross'], camera: ['photo'], computer: ['desktop', 'laptop', 'mac', 'pc'], sport: ['fitness', 'gym', 'running'], work: ['office', 'freelance'], music: ['audio', 'headphones'], heart: ['love'], money: ['dollar', 'currency'], book: ['reading']};
+export function resourceMatcher(query: string) {
+  const queries = new Set([query.toLowerCase(), resourceQuery(query).toLowerCase()]);
+  const groups = [...queries].map(q => q.split(/[\s_-]+/).filter(Boolean)
+    .map(token => Object.hasOwn(synonyms, token) ? [token, ...synonyms[token]] : [token]));
+  return (text: string) => {
+    const value = text.toLowerCase();
+    return groups.some(group => group.every(words => words.some(word => value.includes(word))));
+  };
+}
 export function resourceMatches(text: string, query: string) {
-  const value = text.toLowerCase();
-  return [query, resourceQuery(query)].some(q => q.toLowerCase().split(/[\s_-]+/).filter(Boolean).every(token => [token, ...(synonyms[token] || [])].some(word => value.includes(word))));
+  return resourceMatcher(query)(text);
 }
 
 export function attributionText(resource: ResourceAttribution) {

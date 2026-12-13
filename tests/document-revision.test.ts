@@ -172,3 +172,50 @@ test('geometry reuse cannot bypass stale, locked or later invalid operations and
   for(const actor of ['manual','ai']as const){assert.throws(()=>applyImmutableOperations(base,[move],base.revision+1,actor,measure));assert.throws(()=>applyImmutableOperations(base,[move,{op:'update_element',slideId:'first',elementId:'text',patch:{runs:[{text:'Original',fontSize:2000}]}}],base.revision,actor,measure));assert.throws(()=>applyImmutableOperations(base,[{op:'update_element',slideId:'first',elementId:'locked',patch:{x:500}}],base.revision,actor,measure));}
   assert.equal(JSON.stringify(base),before);
 });
+
+test('batch updates follow object identity after append, reorder, delete and reinsert', () => {
+  const slide = blankSlide(), slideId = slide.id;
+  slide.elements = Array.from({length: 64}, (_, i) => element('rect', {id: 'item-' + i, x: i}));
+  const deck = adoptDeckRevision(newDeck('Batch', [slide], 1920, 1080));
+  const move = (elementId: string, x: number): Operation => ({op: 'update_element', slideId, elementId, patch: {x}});
+  const extra = element('rect', {id: 'extra'});
+  const ops: Operation[] = [
+    move('item-3', 501), {op: 'add_element', slideId, element: extra}, move(extra.id, 502),
+    {op: 'reorder_elements', slideId, ids: [...slide.elements, extra].map(e => e.id).reverse()},
+    move('item-3', 503), {op: 'delete_element', slideId, elementId: 'item-4'},
+    move('item-0', 504), {op: 'add_element', slideId, element: slide.elements[4]}, move('item-4', 505),
+  ];
+  const result = applyImmutableOperations(deck, ops);
+  assert.deepEqual(result.slides[0].elements.filter(e => e.x >= 500).map(e => [e.id, e.x]),
+    [['extra', 502], ['item-3', 503], ['item-0', 504], ['item-4', 505]]);
+  assert.throws(() => applyImmutableOperations(deck, [...ops, move('missing', 0)]), /no longer exists/);
+  assert.equal(deck.slides[0].elements[3].x, 3);
+  assert.equal(deck.revision, 0);
+});
+
+test('consecutive deletes respect slide boundaries, reinsertion, locks and atomic failure', () => {
+  const source = fixture();
+  source.slides[1].elements = [element('rect', {id:'other'})];
+  const base = adoptDeckRevision(source);
+  const remove = (elementId:string, slideId='first'): Operation => ({op:'delete_element', slideId, elementId});
+  const run = [remove('text'), remove('shape')];
+  for (const actor of ['manual', 'ai'] as const) {
+    const apply = (ops:Operation[]) => applyImmutableOperations(base, ops, base.revision, actor);
+    assert.throws(() => apply([...run, remove('shape')]), /no longer exists/);
+    assert.throws(() => apply([...run, remove('locked')]), /locked/);
+    const malformed = {...remove('image'), extra:true};
+    assert.throws(() => apply([...run, malformed]));
+    const result = apply([...run, remove('other','second'), {op:'add_element',slideId:'first',element:element('rect',{id:'shape'})}, remove('shape')]);
+    assert.deepEqual(result.slides.map(s => s.elements.map(e => e.id)), [['image','locked'],[]]);
+  }
+  assert.deepEqual(base.slides.map(s => s.elements.length), [4,1]);
+});
+
+test('coordinate-only moves keep strict field, operation and geometry validation', () => {
+  const base = adoptDeckRevision(fixture());
+  const op = {op:'update_element', slideId:'first', elementId:'shape', patch:{x:12,y:34}} as const;
+  for (const invalid of [{...op, ignored:1}, {...op, patch:{x:Infinity}}, {...op, patch:{x:1,ignored:1}}, {...op,patch:[]}]) {
+    assert.throws(() => applyImmutableOperations(base,[op,invalid as Operation]));
+  }
+  assert.deepEqual(clean(applyImmutableOperations(base,[op])),clean(applyOperations(base,[op])));
+});

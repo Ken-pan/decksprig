@@ -31,8 +31,18 @@ export function elementCorners(e: SlideElement): Point[] {
 }
 export function selectionBounds(elements: SlideElement[]): Bounds | null {
   if (!elements.length) return null;
-  const points = elements.flatMap(elementCorners), x = Math.min(...points.map(p=>p.x)), y = Math.min(...points.map(p=>p.y));
-  return {x,y,w:Math.max(...points.map(p=>p.x))-x,h:Math.max(...points.map(p=>p.y))-y};
+  let x=Infinity,y=Infinity,right=-Infinity,bottom=-Infinity;
+  for (const e of elements) {
+    if (!e.rotation) {
+      const cx=e.x+e.w/2,cy=e.y+e.h/2;
+      x=Math.min(x,cx-e.w/2);y=Math.min(y,cy-e.h/2);
+      right=Math.max(right,cx+e.w/2);bottom=Math.max(bottom,cy+e.h/2);
+    } else for (const p of elementCorners(e)) {
+      x=Math.min(x,p.x);y=Math.min(y,p.y);
+      right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);
+    }
+  }
+  return {x,y,w:right-x,h:bottom-y};
 }
 export function selectionUnit(elements: SlideElement[], id: string, individual = false): string[] {
   const e = elements.find(e=>e.id===id);
@@ -52,8 +62,9 @@ export function marqueeIntersects(e:SlideElement,box:Bounds):boolean {
   return axes.every(axis=>{const a=corners.map(p=>p.x*axis.x+p.y*axis.y),b=rect.map(p=>p.x*axis.x+p.y*axis.y);return Math.max(...a)>=Math.min(...b)&&Math.max(...b)>=Math.min(...a);});
 }
 export function marqueeSelection(elements: SlideElement[], box: Bounds, base: string[] = [],containers:SlideGroup[]=[],options:MarqueeOptions={}): string[] {
+  const parents=new Map(containers.map(g=>[g.id,g.parent]));
   const groups = new Map<string,SlideElement[]>();
-  for (const e of elements) { let key=options.individual?e.id:e.group||e.id;const seen=new Set<string>();while(!options.individual&&!seen.has(key)){seen.add(key);const parent=containers.find(g=>g.id===key)?.parent;if(!parent)break;key=parent;}const unit=groups.get(key);if(unit)unit.push(e);else groups.set(key,[e]); }
+  for (const e of elements) { let key=options.individual?e.id:e.group||e.id;const seen=new Set<string>();while(!options.individual&&!seen.has(key)){seen.add(key);const parent=parents.get(key);if(!parent)break;key=parent;}const unit=groups.get(key);if(unit)unit.push(e);else groups.set(key,[e]); }
   const contains = (p:Point) => p.x>=box.x&&p.x<=box.x+box.w&&p.y>=box.y&&p.y<=box.y+box.h;
   const picked=[...groups.values()].flatMap(unit=>{
     const visible=unit.filter(e=>!e.hidden&&!e.designPattern);

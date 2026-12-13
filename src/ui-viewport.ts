@@ -1,6 +1,6 @@
 export type ViewportBounds = {left: number; top: number; width: number; height: number};
 type AnchorBounds = {left: number; right: number; top: number; bottom: number};
-type PlacementOptions = {align?: 'start' | 'end'; maxHeight?: number; preferredHeight?: number; minHeight?: number; topBoundary?: number; bottomBoundary?: number; avoid?: AnchorBounds; overlay?: boolean};
+type PlacementOptions = {align?: 'start' | 'end' | 'center'; maxHeight?: number; preferredHeight?: number; minHeight?: number; topBoundary?: number; bottomBoundary?: number; avoid?: AnchorBounds; overlay?: boolean};
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(value, Math.max(low, high)));
 
 export function floatingPlacement(anchor: AnchorBounds, size: {width: number; height: number}, viewport: ViewportBounds, options: PlacementOptions = {}) {
@@ -21,8 +21,10 @@ export function floatingPlacement(anchor: AnchorBounds, size: {width: number; he
   const overlay = available < Math.min(options.minHeight ?? 100, desired);
   const maxHeight = Math.max(1, Math.min(options.maxHeight ?? bottom - top, overlay ? bottom - top : available));
   const height = Math.min(size.height, maxHeight);
+  const x = options.align === 'end' ? anchor.right - width
+    : options.align === 'center' ? (anchor.left + anchor.right - width) / 2 : anchor.left;
   return {
-    left: clamp(options.align === 'end' ? anchor.right - width : anchor.left, left, right - width),
+    left: clamp(x, left, right - width),
     top: clamp(overlay ? top : placedBelow ? anchor.bottom + gap : anchor.top - height - gap, top, bottom - height),
     maxWidth: right - left, maxHeight,
     placement: overlay ? 'overlay' : placedBelow ? 'below' : 'above',

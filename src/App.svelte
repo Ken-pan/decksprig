@@ -226,7 +226,8 @@
     const slide = editor.deck?.slides[activeIndex + direction];
     if (slide) {editor.chooseSlide(slide.id);void focusCanvasSelection();}
   }
-  let presenting = $state(false), presentationPreview = $state(false), printMode = $state(false);
+  let presenting = $state(false), presentationPreview = $state(false);
+  let printDeck = $state.raw<Deck>();
   let presentationStartId = $state<string | undefined>();
   let presentationReturnTo = $state<HTMLElement | undefined>();
   function closePresentation() { presenting = false; presentationStartId = undefined; }
@@ -393,7 +394,7 @@
     const request=exportRequest;if(!request)return;
     exportRequest=undefined;request.controller.abort(new DOMException('Export canceled','AbortError'));
     clearTimeout(request.timer);request.finish();exportFinished=undefined;exportKind='';busy='';
-    if(printMode){printMode=false;modal='export';}
+    if(printDeck){printDeck=undefined;modal='export';}
   }
   let documentFonts:Promise<typeof import('./core/document-fonts')>|undefined;
   let initializing = $state(true), workspaceError = $state('');
@@ -535,7 +536,6 @@
   }
   let source = $derived(editor.slide?.source);
   let displayedSlide = $derived(proposalDeck?(proposalDeck.slides.find(s=>s.id===previewActiveId)??proposalDeck.slides[0]):resourcePreviewSlide ?? editor.slide);
-  let hiddenSlideCount = $derived(editor.deck?.slides.filter(s=>s.hidden).length ?? 0);
   let displayedDeck = $derived(proposalDeck ?? editor.deck);
   let hasImportReport = $derived(Boolean(editor.deck?.provenance || editor.deck?.slides.some(slide => slide.source)));
   let activeIndex = $derived(editor.deck?.slides.findIndex(s => s.id === editor.slide?.id) ?? 0);
@@ -721,7 +721,7 @@
     insertTool = type; editor.hovered = ''; editor.additiveSelection = false;
     if (focus) void tick().then(() => stage?.focus({preventScroll:true}));
   }
-  function placeElement(type: InsertTool, geometry: InsertGeometry, revision: number, slideId: string, text = '', textStyle:Partial<SlideElement>={}) {
+  function placeElement(type: InsertTool, geometry: InsertGeometry, revision: number, slideId: string, text = '', textStyle:Partial<SlideElement>={}, focus=true) {
     if (!editor.deck || editor.slide?.id !== slideId || proposalDeck || editor.sourceMode) return;
     if(type==='block'){
       if(!insertBlock||!blockPlacement||insertTool!=='block'||editor.deck.revision!==revision)return;
@@ -743,7 +743,7 @@
     cancelInsertion();
     const e = {...canvasModule!.insertedElement(type, editor.deck, geometry, text, editor.slide),...textStyle};
     editor.add(e, revision);
-    if (editor.slide.elements.some(item => item.id === e.id)) { editor.selected = [e.id]; panel = 'design'; inspectorView = 'properties'; void focusCanvasSelection(); }
+    if (editor.slide.elements.some(item => item.id === e.id)) { editor.selected = [e.id]; panel = 'design'; inspectorView = 'properties'; if (focus) void focusCanvasSelection(); }
   }
   async function imageFile(file: File) { return imageFiles([file]); }
   async function imageFiles(files: File[],shapeId?:string) {
@@ -860,7 +860,7 @@
     const s = cloneDocumentData(source); s.id = uid('slide'); delete s.title;
     editor.commit([{op: 'add_slide', slide: s, afterId: slideId}]); if(activate)editor.chooseSlide(s.id);
   }
-  async function exporting(kind: string, excludeHtmlDetails = false):Promise<WorkflowReceipt|undefined> {
+  async function exporting(kind: string, excludeHtmlDetails = false, select?: (deck: Deck) => Deck):Promise<WorkflowReceipt|undefined> {
     if (!editor.deck || busy || proposalDeck) return;
     if(kind==='google'){modal='google-export';return {message:'Complete the Google export flow.',state:'awaiting_google_export'};}
     const original=exportView==='reference';
@@ -870,7 +870,8 @@
     const controller=new AbortController(),signal=controller.signal;
     const request=exportRequest={controller,finish:finishExport,timer:setTimeout(()=>controller.abort(new DOMException('Export timed out. Try again or export a Deck backup.','TimeoutError')),120000)};
     try {
-      const d = await abortable(editor.readDocument(),signal);
+      const snapshot = await abortable(editor.readDocument(),signal);
+      const d = select ? select(snapshot) : snapshot;
       if (kind !== 'pdf') { const tool=await abortable(import('./core/document-export-download'),signal);exportMessage=await abortable(tool.downloadDocument(d,kind,original,signal,excludeHtmlDetails),signal); }
       signal.throwIfAborted();
       if (kind === 'pdf') {
@@ -879,7 +880,7 @@
         PrintDocument ??= print.default; await abortable(print.ready(),signal);signal.throwIfAborted();
         if (!original && d.slides.some(s => s.elements.some(e => e.type === 'chart'))) await abortable(import('./core/chart-render'),signal);
         signal.throwIfAborted();if(exportRequest!==request)return;
-        modal = ''; printOriginal=original; printMode = true;
+        modal = ''; printOriginal=original; printDeck = d;
         try {
           await tick(); await abortable(document.fonts.ready,signal);
           const charts = original ? 0 : delivery.slides.reduce((n, s) => n + s.elements.filter(e => !e.hidden && e.type === 'chart').length, 0);
@@ -888,7 +889,7 @@
           if (document.querySelectorAll('.print-pages [data-chart-rendered]').length < charts) throw new Error('A chart could not render for printing. Close and try again.');
           await abortable(Promise.all([...document.querySelectorAll<HTMLImageElement>('.print-pages img')].map(image => image.decode().catch(() => {}))),signal);
           signal.throwIfAborted();window.print();
-        } finally {if(exportRequest===request)printMode=false;}
+        } finally {if(exportRequest===request)printDeck=undefined;}
       }
       else { signal.throwIfAborted();if(exportRequest!==request)return;modal = ''; editor.notify(exportMessage); }
       return {message:kind==='pdf'?'Print dialog opened':'Export file prepared',state:kind==='pdf'?'awaiting_print':'download_started',fileName:`${deckFilename(d)}${kind==='html'&&excludeHtmlDetails?'-filtered':''}.${({json:'deck.json','json-legacy':'deck.json',potx:'potx',keynote:'key',pptx:'pptx',html:'html',broadser:'broadser.json',markdown:'md',pdf:'pdf'} as Record<string,string>)[kind]||kind}`};
@@ -1014,7 +1015,7 @@
     return()=>{contextRequest++;void contextBridge?.dispose();document.removeEventListener('contextmenu',launch,true);document.removeEventListener('keydown',launch,true);document.removeEventListener('pointerover',tooltip,true);document.removeEventListener('focusin',tooltip,true);};
   });
   function keyboard(event: KeyboardEvent) {
-    if(printMode){if(event.key==='Escape'){event.preventDefault();cancelExport();}return;}
+    if(printDeck){if(event.key==='Escape'){event.preventDefault();cancelExport();}return;}
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     const target = event.target as HTMLElement;
     const typing = target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
@@ -1186,8 +1187,8 @@
 
 
 
-{#if printMode && editor.deck && PrintDocument}
-  <PrintDocument deck={editor.deck} original={printOriginal} />
+{#if printDeck && PrintDocument}
+  <PrintDocument deck={printDeck} original={printOriginal} />
   <Dialog title="Preparing PDF" onclose={cancelExport} returnFocus={() => document.querySelector<HTMLButtonElement>('.document-navigation button[aria-label="Document menu"]') ?? undefined}>
     <p role="status">Preparing slides for the print dialog…</p>
     {#snippet actions()}<Button variant="secondary" onclick={cancelExport}>Cancel export</Button>{/snippet}
@@ -1235,7 +1236,7 @@
             {@render settingsContent(true)}
           </PopoverPanel>
         {#if editor.deck}
-          <button class="icon-btn export-entry" aria-label="Export" disabled={!!proposalDeck} onclick={openExport}></button>
+          <button class="icon-btn export-entry" aria-label="Export" disabled={!!proposalDeck} onclick={event=>{event.currentTarget.focus({preventScroll:true});openExport();}}></button>
           <Button variant="secondary" class="present-entry" aria-label="Present" onclick={event => startPresentation(editor.activeId,false,event.currentTarget)} title={editor.deck?.slides.every(s=>s.hidden)?'Unhide a slide before presenting':'Present'} disabled={!editor.deck || Boolean(proposalDeck) || editor.deck.slides.every(s=>s.hidden)}><Play size={16} aria-hidden="true" /><span>Present</span></Button>
         {/if}
       </div>
@@ -1402,7 +1403,7 @@
     {:else if modal === 'import'}
       <AsyncFeature feature="import-options" props={{cloudTab,cloudUrl,cloudToken,busy,documentImportBusy,onTab:(value:string)=>{cloudTab=value;error='';},onUrl:(value:string)=>cloudUrl=value,onToken:(value:string)=>cloudToken=value,onChooseFile:()=>fileInput.click(),onImport:cloudImport}} />
     {:else if modal === 'export'}
-      <AsyncFeature feature="export-options" props={{exportView,referenceComplete,hiddenCount:hiddenSlideCount,slideCount:editor.deck?.slides.length??0,hasGoogleSource:Boolean(editor.deck?.googleSource),hasKeynote:Boolean(health?.converters?.keynote),hasNativeSource:Boolean(editor.deck?.nativeSource),busy,exportKind,onAttachSource:chooseSourcePdf,onView:(value:'editable'|'reference')=>exportView=value,onExport:exporting}} />
+      <AsyncFeature feature="export-options" props={{exportView,referenceComplete,hasGoogleSource:Boolean(editor.deck?.googleSource),hasKeynote:Boolean(health?.converters?.keynote),hasNativeSource:Boolean(editor.deck?.nativeSource),busy,exportKind,onAttachSource:chooseSourcePdf,onView:(value:'editable'|'reference')=>exportView=value,onExport:exporting}} />
     {:else if modal === 'fidelity'}
       {#if editor.deck}<AsyncFeature feature="fidelity" props={{deck: editor.deck, attach: chooseSourcePdf, fonts: () => { fontLibraryTab='document'; modal='fonts'; }}} />{/if}
     {:else if modal === 'help'}

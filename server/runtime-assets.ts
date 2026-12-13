@@ -3,6 +3,7 @@ import {relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {brotliDecompress} from 'node:zlib';
+import {Worker} from 'node:worker_threads';
 import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {applyExampleVariant,demoName,exampleLimit,exampleVariantFile,legacyDemoName} from './example-variant.mjs';
@@ -14,7 +15,7 @@ const decompress = promisify(brotliDecompress);
 const exec = promisify(execFile);
 const imageRoot = packagedRoot && resolve(packagedRoot, 'runtime/packed-images');
 const maxImageBytes = 4 * 1024 * 1024;
-type PackedImageEntry = {sha256: string; bytes: number; preview?: boolean; previewWebpSha256?: string};
+type PackedImageEntry = {sha256: string; bytes: number; preview?: boolean; previewWebpSha256?: string; displaySha256?: string; displayBytes?: number; headerOffset?: number; headerBytes?: number};
 type PackedImage = PackedImageEntry & {file: string; previewPath?: string};
 let packedIndex: Promise<Record<string, PackedImageEntry>> | undefined;
 
@@ -33,6 +34,63 @@ export async function packedImage(path: string): Promise<PackedImage | undefined
   return {...entry, file, previewPath: entry.preview ? resolve(imageRoot, entry.sha256 + (entry.previewWebpSha256 ? '.preview.webp' : '.preview.png')) : undefined};
 }
 
+// A display request can read the verified lossless WebP at the end of
+// the envelope without reconstructing the source PNG or loading WASM.
+export async function displayImage(image: PackedImage) {
+  const {displayBytes, displaySha256} = image;
+  if (!displayBytes || displayBytes > maxImageBytes || !Number.isSafeInteger(displayBytes) || displayBytes < 1) {
+    throw new Error('Invalid artwork dimensions.');
+  }
+  const bytes = (await readFile(image.file)).subarray(-displayBytes);
+  if (bytes.length !== displayBytes || createHash('sha256').update(bytes).digest('hex') !== displaySha256) {
+    throw new Error('Packaged display image integrity check failed.');
+  }
+  return bytes;
+}
+
+// restoreImage limits concurrency to two. A worker is checked out for one
+// request at a time. Retire failed instances immediately and idle ones after 15s.
+const idleDecoders = new Map<Worker, NodeJS.Timeout>();
+function decodeRows({file, sha256, headerOffset, headerBytes}: PackedImage) {
+  let thread = idleDecoders.keys().next().value;
+  if (thread) {
+    clearTimeout(idleDecoders.get(thread));
+    idleDecoders.delete(thread);
+    thread.ref();
+  } else {
+    thread = new Worker(resolve(imageRoot!, 'restore-rows.mjs'), {execArgv: ['--disable-warning=ExperimentalWarning']});
+  }
+  const worker = thread;
+  return new Promise<Buffer>((resolve, reject) => {
+    const timeout = setTimeout(() => fail(new Error('Artwork decoding timed out.')), 15_000);
+    function cleanup() {
+      clearTimeout(timeout);
+      worker.off('error', fail);
+      worker.off('exit', stopped);
+      worker.off('message', received);
+    }
+    function stopped() { fail(new Error('Artwork decoder stopped.')); }
+    function fail(error: Error) {
+      cleanup();
+      void worker.terminate();
+      reject(error);
+    }
+    function received(bytes: Uint8Array) {
+      cleanup();
+      worker.unref();
+      idleDecoders.set(worker, setTimeout(() => {
+        idleDecoders.delete(worker);
+        void worker.terminate();
+      }, 15_000).unref());
+      resolve(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    }
+    worker.once('error', fail);
+    worker.once('exit', stopped);
+    worker.once('message', received);
+    worker.postMessage({file, sha256, headerOffset, headerBytes});
+  });
+}
+
 const restorations = new Map<string, Promise<Buffer>>();
 const restored = new Map<string, Buffer>();
 const waiting: Array<() => void> = [];
@@ -42,6 +100,7 @@ export async function restoreImage(image: PackedImage) {
   // Install artifacts are immutable. Include the packed file stamp so replacing
   // a file during troubleshooting won't reuse the old verified bytes.
   const info = await stat(image.file, {bigint:true});
+  if (info.size > BigInt(maxImageBytes)) throw new Error('Oversized artwork.');
   const key = `${image.file}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
   const cached = restored.get(key);
   if (cached) { restored.delete(key); restored.set(key, cached); return cached; }
@@ -51,8 +110,8 @@ export async function restoreImage(image: PackedImage) {
     if (active < 2) active++;
     else await new Promise<void>(resolve => waiting.push(resolve));
     try {
-      const {stdout} = await exec(process.execPath, ['--disable-warning=ExperimentalWarning', resolve(imageRoot!, 'decode.mjs'), image.file],
-        {encoding: 'buffer', maxBuffer: maxImageBytes, timeout: 15_000, windowsHide: true});
+      const stdout = image.displaySha256 ? await decodeRows(image) : (await exec(process.execPath, ['--disable-warning=ExperimentalWarning', resolve(imageRoot!, 'decode.mjs'), image.file],
+        {encoding: 'buffer', maxBuffer: maxImageBytes, timeout: 15_000, windowsHide: true})).stdout;
       if (stdout.length !== image.bytes || createHash('sha256').update(stdout).digest('hex') !== image.sha256) {
         throw new Error('Packaged artwork integrity check failed.');
       }

@@ -1,9 +1,14 @@
 <script lang="ts">
   import { Check, FileText, FolderOpen, Layers, ListFilter, MousePointer2,
-    Palette, PanelTop, Pin, RotateCcw, Search, SlidersHorizontal, TriangleAlert } from '@lucide/svelte';
+    Monitor, Palette, PanelTop, Pin, RotateCcw, Search, SlidersHorizontal, TriangleAlert } from '@lucide/svelte';
   import { ActionMenu, Button, ButtonGroup, Checkbox, CheckboxGroup, DialogFooter, DialogHeader,
     DialogStack, Disclosure, EmptyState, Field, IconButton, ListRow, PopoverPanel, SearchField,
     SectionHeader, SegmentedControl } from './ui';
+  import SearchWorkspace from './SearchWorkspace.svelte';
+  import type { SearchAction } from '../search-actions';
+  import TokenReference from './gallery/TokenReference.svelte';
+  import InterfacePreferences from './InterfacePreferences.svelte';
+  import { setUIMotion, type UIMotionPreference } from '../ui-motion';
   import Notice from './ui/Notice.svelte';
   import EditorTooltip from './EditorTooltip.svelte';
   import BrandLockup from './BrandLockup.svelte';
@@ -15,31 +20,40 @@
     { name: 'Forms', icon: SlidersHorizontal, hint: 'Edit the sample deck and check how labels, hints and validation work together.' },
     { name: 'Actions', icon: MousePointer2, hint: 'Compare emphasis, unavailable actions and progress. Hover over the pin for its tooltip.' },
     { name: 'Search and lists', icon: ListFilter, hint: 'Filter the sample library and select a result. Try a search with no matches.' },
+    { name: 'Commands', icon: Search, hint: 'Search the sample deck, filter by scope or move through the results with the arrow keys.' },
     { name: 'Overlays', icon: Layers, hint: 'Open a surface, navigate with the keyboard and press Escape to return.' },
     { name: 'Feedback', icon: TriangleAlert, hint: 'Compare short notices, recovery actions and an empty collection.' },
-    { name: 'Foundations', icon: Palette, hint: 'Inspect the active palette, spacing scale and elevation.' }
+    { name: 'Preferences', icon: Monitor, hint: 'Preview the same controls in the settings dialog and its compact popover. Changes stay on this page.' },
+    { name: 'Foundations', icon: Palette, hint: 'Inspect live values for this appearance and density. Copy a CSS variable to reuse it.' }
   ];
   const choices = (labels: string[]) => labels.map(label => ({label, value: label.toLowerCase()}));
   const library = ['Annual review', 'Market research', 'Product roadmap', 'Quarterly results', 'Team planning'];
-  let section = $state(sections[0]), theme = $state('light'), palette = $state('indigo'), density = $state('default');
+  const slug = (name: string) => name.toLowerCase().replaceAll(' ', '-');
+  const activeSection = () => sections.find(item => slug(item.name) === location.hash.slice(1)) ?? sections[0];
+  let uiMotion = $state<UIMotionPreference>('system'), leftOpen = $state(true), rightOpen = $state(true);
+  let section = $state(activeSection()), theme = $state('light'), palette = $state('indigo'), density = $state('editor');
   let name = $state('Quarterly results'), scope = $state('all slides'), notes = $state(true), hidden = $state(false);
   let description = $state(''), example = $state(''), pinned = $state(false), action = $state('Choose an action.');
   let query = $state(''), selected = $state(library[3]), search = $state<HTMLInputElement>();
   let dialog: HTMLDialogElement, draft = $state(''), resolved = $state(false), content: HTMLElement;
   const matches = $derived(library.filter(label => label.toLowerCase().includes(query.trim().toLowerCase())));
+  let destination = $state('No selection');
+  const sampleActions: SearchAction[] = [
+    { id: 'command:Open document library', kind: 'command', label: 'Document library', key: '⌘O' },
+    { id: 'slide:1', kind: 'slide', label: 'Slide 1', detail: 'Quarterly results' },
+    { id: 'object:1', kind: 'object', label: 'Revenue by region', detail: 'Object · Slide 1' },
+    { id: 'command:Insert chart', kind: 'command', label: 'Insert chart' },
+    { id: 'command:Undo', kind: 'command', label: 'Undo', key: '⌘Z', disabled: true },
+    { id: 'command:Settings', kind: 'command', label: 'Settings', key: '⌘,' }
+  ].map(item => ({ ...item, kind: item.kind as SearchAction['kind'], disabled: !!item.disabled, run: () => {} }));
   let descending = $state(false);
   const sorted = $derived([...matches].sort((a,b) => descending ? b.localeCompare(a) : a.localeCompare(b)));
   $effect(() => {
-    document.documentElement.dataset.theme = theme;
+    if (theme === 'system') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+    setUIMotion(uiMotion);
     document.documentElement.dataset.palette = palette;
   });
-  function measure(node: HTMLElement) {
-    const observer = new ResizeObserver(() => {
-      node.dataset.size = node.offsetWidth + 'px';
-    });
-    observer.observe(node);
-    return { destroy: () => observer.disconnect() };
-  }
   function openDialog() {
     draft = name;
     dialog.showModal();
@@ -52,6 +66,12 @@
   }
 </script>
 
+<svelte:window onhashchange={() => { section = activeSection(); content.scrollTop = 0; }}/>
+{#snippet preferences(compact: boolean)}
+  <InterfacePreferences {compact} {theme} {palette} {uiMotion} {leftOpen} {rightOpen}
+    onPalette={id => palette = id} onTheme={id => theme = id} onMotion={value => uiMotion = value}
+    setPaneVisibility={(side, visible) => { if (side === 'left') leftOpen = visible; else rightOpen = visible; }}/>
+{/snippet}
 <EditorTooltip />
 <div class="gallery">
   <aside>
@@ -59,7 +79,7 @@
     <nav aria-label="Component gallery">
       {#each sections as item}
         <button aria-current={section.name === item.name ? 'page' : undefined}
-          onclick={() => { section = item; content.scrollTop = 0; }}>
+          onclick={() => { location.hash = slug(item.name); content.scrollTop = 0; }}>
           <item.icon size={17}/>{item.name}
         </button>
       {/each}
@@ -69,7 +89,7 @@
       <select id="accent" bind:value={palette}>
         {#each palettes as option}<option value={option.id}>{option.label}</option>{/each}
       </select>
-      <SegmentedControl label="Appearance" options={choices(['Light','Dark'])} bind:value={theme} />
+      <SegmentedControl label="Gallery appearance" options={choices(['Light','Dark','System'])} bind:value={theme} />
     </div>
   </aside>
 
@@ -77,11 +97,11 @@
     <div class="sheet">
       <div class="toolbar">
         <span>Component gallery</span>
-        <SegmentedControl class="seg-compact" label="Density" options={choices(['Compact','Default','Spacious'])} bind:value={density} />
+        <SegmentedControl class="seg-compact" label="Density" options={choices(['Editor','Compact','Default','Spacious'])} bind:value={density} />
       </div>
       <h1>{section.name}</h1>
       <p class="intro">{section.hint}</p>
-      <div class="samples" data-ui-density={density}>
+      <div class="samples" data-ui-density={density === 'editor' ? undefined : density}>
         {#if section.name === 'Forms'}
           <section>
             <SectionHeader title="Document options" detail="Live preview" />
@@ -176,6 +196,13 @@
               <span>Decksprig</span><strong>{selected}</strong><span>01</span>
             </div>
           </section>
+        {:else if section.name === 'Commands'}
+          <section class="command-example">
+            <SectionHeader title="Search and commands" detail={destination}/>
+            <div class="specimen">
+              <SearchWorkspace preview actions={sampleActions} onselect={action => destination = action.label}/>
+            </div>
+          </section>
         {:else if section.name === 'Overlays'}
           <section>
             <SectionHeader title="Dialog" />
@@ -219,25 +246,17 @@
             <SectionHeader title="Empty state" />
             <div class="specimen"><EmptyState title="No documents yet" description="Create a document to start your library." icon={FolderOpen}/></div>
           </section>
+        {:else if section.name === 'Preferences'}
+          <section class="full">
+            <SectionHeader title="Interface and workspace" detail="Dialog"/>
+            <div class="specimen">{@render preferences(false)}</div>
+          </section>
+          <section class="compact">
+            <SectionHeader title="Quick settings" detail="Popover"/>
+            <div class="specimen">{@render preferences(true)}</div>
+          </section>
         {:else}
-          <section>
-            <SectionHeader title="Semantic colors" />
-            {#each ['accent','text-primary','text-secondary','danger-text','field-surface','border-subtle','surface-sunken','surface-top'] as token}
-              <div class="file"><i style:background={'var(--'+token+')'}></i><code>--{token}</code></div>
-            {/each}
-          </section>
-          <section>
-            <SectionHeader title="Spacing and size" detail={density} />
-            {#each ['ui-field-gap','ui-group-gap','dialog-section-gap','dialog-gutter','control-md'] as token}
-              <div class="measure">
-                <code>--{token}</code>
-                <div use:measure style:width={'var(--'+token+')'}></div>
-              </div>
-            {/each}
-            <div class="elevations">
-              <span>Popover</span><span>Dialog</span>
-            </div>
-          </section>
+          <TokenReference/>
         {/if}
         <dialog class="modal" aria-labelledby="rename-title" bind:this={dialog} use:modalFocus>
           <DialogHeader title="Rename document" titleId="rename-title" onclose={()=>dialog.close()}/>
@@ -280,17 +299,20 @@
   section, .specimen, .pair { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; min-width: 0; gap: var(--ui-group-gap); }
   .specimen { padding: var(--dialog-gutter); border: 1px solid var(--border-default); border-radius: var(--r-panel); gap: var(--dialog-section-gap); }
   .pair { gap: var(--ui-field-gap); }
-  .file, .measure, .elevations { display: flex; align-items: center; gap: var(--space-3); overflow-wrap: anywhere; }
+  .file { display: flex; align-items: center; gap: var(--space-3); overflow-wrap: anywhere; }
   .file :global(svg) { flex: none; color: var(--text-secondary); }
   .cover { aspect-ratio: 16/9; background: var(--accent); color: var(--text-on-accent); display: flex; flex-direction: column; justify-content: space-between; padding: 7%; font-family: var(--font-brand); }
   .cover strong { font-size: 28px; letter-spacing: -.02em; line-height: 1.15; }
   .cover span:last-child { align-self: end; }
-  i { width: 28px; height: 28px; border-radius: var(--r-control); border: 1px solid var(--border-default); }
-  code { font-size: var(--ui-label); color: var(--text-secondary); }
-  .measure code { min-width: 22ch; }
-  .measure div { position: relative; background: var(--accent); height: var(--space-3); border-radius: 2px; }
-  .measure div::after { content: attr(data-size); position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); font-size: var(--ui-label); color: var(--text-secondary); }
-  .elevations { background: var(--surface-start); padding: var(--space-6); gap: var(--space-6); margin-top: var(--space-4); }
-  .elevations span { flex: 1; text-align: center; padding: 28px 0; background: var(--surface-top); box-shadow: var(--shadow-popover); border-radius: var(--r-popover); }
-  .elevations span + span { box-shadow: var(--shadow-modal); border-radius: var(--r-dialog); }
+  .command-example { grid-column: 1 / -1; }
+  .full { grid-column: 1 / -1; max-width: 660px; }
+  .sheet { container: gallery / inline-size; }
+  @container gallery (min-width: 56rem) {
+    .samples:has(.full) { grid-template-columns: minmax(0, 1fr) 320px; }
+    .command-example { grid-column: 1 / -1; }
+  .full { grid-column: auto; }
+  }
+  .compact { width: min(100%, 320px); }
+  .preferences :global(.ui-segmented) { display: flex; flex-wrap: wrap; }
+  .preferences :global(.ui-segmented > button) { flex: 1; min-width: 0; padding-inline: var(--space-1); }
 </style>

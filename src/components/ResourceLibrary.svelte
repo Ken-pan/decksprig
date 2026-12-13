@@ -25,7 +25,7 @@
   import { resourceIcons } from './icons';
   import { Search, Eye, Image, Upload, ArrowLeft, ArrowRight, ExternalLink, RefreshCw, Check, Copy, Plus, Star, History, X, CheckSquare, SlidersHorizontal, Undo2, Palette, Download, Replace } from '@lucide/svelte';
   import { editor, api } from '../core/editor.svelte';
-  import { ICON_SETS, ILLUSTRATION_SETS, PHOTO_SOURCES, RESOURCE_CATEGORIES, GRAPHIC_CATEGORIES, MAX_RESOURCE_BATCH, isGraphicBackground, resourceBackgroundOperations, isStockPhotoSource, photoBrowseUrl, resourceMatches, resourceMetadata, resourceElement, resourceOperation, validateResourceImport, type ResourceKind, type ResourceItem, type ResourcePage, type EmbeddedResource, type PhotoProviderStatus } from '../core/resources';
+  import { ICON_SETS, ILLUSTRATION_SETS, PHOTO_SOURCES, RESOURCE_CATEGORIES, GRAPHIC_CATEGORIES, MAX_RESOURCE_BATCH, isGraphicBackground, resourceBackgroundOperations, isStockPhotoSource, photoBrowseUrl, resourceMatcher, resourceMetadata, resourceElement, resourceOperation, validateResourceImport, type ResourceKind, type ResourceItem, type ResourcePage, type EmbeddedResource, type PhotoProviderStatus } from '../core/resources';
   import PhotoConnection from './PhotoConnection.svelte';
   import { shelfEntry, shelfItem, shelfKey, readShelf, rememberResource, type ShelfEntry } from '../core/resource-shelf';
   import type { ResourceAttribution, SlideElement } from '../core/model';
@@ -178,7 +178,15 @@
   }
   function localItems() {
     const list=kind==='used'&&!favoriteView?used:(scope==='favorites'?favorites:recent).filter(e=>favoriteView||e.resource.kind===kind).map(shelfItem);
-    return list.filter((i,index)=>list.findIndex(other=>viewKey(other)===viewKey(i))===index && (isGraphic(i)?(Number.isFinite(graphicSearchScore(i,query))||resourceMatches(recipeSummary(i),query)):resourceMatches(`${i.title} ${i.provider} ${i.id}`,query)));
+    const seen = new Set<string>(), matches = resourceMatcher(query);
+    return list.filter(item => {
+      const key = viewKey(item);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return isGraphic(item)
+        ? Number.isFinite(graphicSearchScore(item, query)) || matches(recipeSummary(item))
+        : matches(`${item.title} ${item.provider} ${item.id}`);
+    });
   }
   function includeCurrentResource() {
     if (!replacing || !target?.resource || !target.src || query.trim() || scope !== 'browse' || favoriteView || category || family) return;

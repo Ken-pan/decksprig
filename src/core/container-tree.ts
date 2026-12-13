@@ -69,8 +69,8 @@ export function canGroupRoots(tree:ContainerTree,roots:string[]):boolean {
   return roots.length>=2&&roots.every(id=>!(tree.stats.get(id)??tree.elements.get(id))?.locked);
 }
 export function arrangementParent(slide:Slide,ids:string[],context=''):string|undefined {
-  const roots=selectionRoots(slide,ids,context),groups=slideGroups(slide);
-  const parents=roots.map(id=>slide.elements.find(e=>e.id===id)?.group??groups.find(g=>g.id===id)?.parent);
+  const tree=createContainerTree(slide),roots=selectionRoots(slide,ids,context,tree);
+  const parents=roots.map(id=>tree.elements.get(id)?.group??tree.groupById.get(id)?.parent);
   return parents.length&&parents.every(id=>id===parents[0])?parents[0]:undefined;
 }
 export function treeSelection(slide:Slide,id:string,individual=false,tree=createContainerTree(slide)):string[] {
@@ -86,6 +86,8 @@ export function selectionTarget(slide:Slide,id:string,scope='',individual=false,
 }
 export function groupMarquee(slide:Slide,scope:string,box:Bounds,base:string[]=[],options:MarqueeOptions={}):string[] {
   if(!scope)return marqueeSelection(slide.elements,box,base,slideGroups(slide),options);
-  const elements=descendants(slide,scope).map(e=>e.group===scope?{...e,group:undefined}:e),groups=slideGroups(slide).filter(g=>ancestorIds(slide,g.id).includes(scope)).map(g=>g.parent===scope?{...g,parent:undefined}:g);
-  return [...new Set([...base.filter(id=>slide.elements.some(e=>e.id===id)),...marqueeSelection(elements,box,[],groups,options)])];
+  const tree=createContainerTree(slide);
+  const elements=tree.descendants(scope).map(e=>e.group===scope?{...e,group:undefined}:e);
+  const groups=tree.groups.filter(g=>tree.ancestors(g.id).includes(scope)).map(g=>g.parent===scope?{...g,parent:undefined}:g);
+  return [...new Set([...base.filter(id=>tree.elements.has(id)),...marqueeSelection(elements,box,[],groups,options)])];
 }

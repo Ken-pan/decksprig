@@ -59,11 +59,14 @@ function thumbnail(path, asset, prescaled, previewWebpSha256) {
   return image;
 }
 
-parentPort.on('message', ({id, path, accent, preview, previewPath, original, previewWebpSha256}) => {
+parentPort.on('message', ({id, path, accent, preview, previewPath, original, previewWebpSha256, fullWebp}) => {
   try {
     const asset = original ? undefined : locateImage(previewPath ?? path);
     let image;
-    if (original) {
+    if (fullWebp) {
+      webpDecoder ??= createThumbnailDecoder(new URL('./packed-images/thumbnail-decoder.wasm.br', import.meta.url));
+      image = webpDecoder(original, true);
+    } else if (original) {
       const png = PNG.sync.read(Buffer.from(original.buffer, original.byteOffset, original.byteLength));
       image = preview ? illustrationThumbnail(png) : png;
     } else image = preview ? thumbnail(path, asset, Boolean(previewPath),previewWebpSha256) : decodePng(asset);

@@ -98,8 +98,9 @@ const server = createServer(async (req, res) => {
     if (path === '/api/resources/preview' && req.method === 'GET') {
       if (String(requestUrl.searchParams.get('id')).startsWith('unsplash:')) { const photo = await photoProviders.photo(requestUrl.searchParams.get('id')!); res.writeHead(302, {'Location': photo.thumbnailUrl, 'Cache-Control': 'no-store'}); res.end(); return; }
       const recipe=requestUrl.searchParams.get('recipe');
-      const data = await loadResource(requestUrl.searchParams.get('id') || '', requestUrl.searchParams.get('color') || undefined, true,recipe?JSON.parse(recipe):undefined,requestUrl.searchParams.get('detail')==='1');
-      res.writeHead(200, {'Content-Type': data.type, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox"}); res.end(data.bytes); return;
+      const webp = req.headers.accept?.split(',').some(type => type.trim().toLowerCase() === 'image/webp');
+      const data = await loadResource(requestUrl.searchParams.get('id') || '', requestUrl.searchParams.get('color') || undefined, true,recipe?JSON.parse(recipe):undefined,requestUrl.searchParams.get('detail')==='1',webp);
+      res.writeHead(200, {'Content-Type': data.type, 'Vary': 'Accept', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox"}); res.end(data.bytes); return;
     }
     if (path === '/api/resources/import' && req.method === 'POST') {
       const b = await json(req);

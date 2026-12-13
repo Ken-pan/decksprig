@@ -1,7 +1,12 @@
 import { ACCENT_PRESETS, ORIGINAL_ACCENT, normalizeAccent, recolorAccentPixels } from './accent-engine.js';
 
 const cards = [...document.querySelectorAll('.asset')];
-const sources = new Map(cards.map(card => [card.dataset.id, new URL(card.querySelector('img').getAttribute('src'), location.href).href]));
+// Preserve full-resolution URLs for the detail view, clipboard and downloads.
+const sources = new Map(cards.map(card => [card.dataset.id, card.querySelector('.download').href]));
+const thumbnails = new Map(cards.map(card => {
+  const image = card.querySelector('img');
+  return [card.dataset.id, new URL(image.dataset.thumbnail || image.src, document.baseURI).href];
+}));
 let color = ORIGINAL_ACCENT, revision = 0, currentId, exporting = false;
 try { color = normalizeAccent(localStorage.getItem('deck-studio-illustration-accent') || ORIGINAL_ACCENT); } catch {}
 const toast = message => { document.querySelector('#toast').textContent = message; };
@@ -22,7 +27,11 @@ const observer = new IntersectionObserver(entries => {
 }, {rootMargin: '120px'});
 cards.forEach(card => observer.observe(card));
 async function renderedBlob(id, accent, maxSide = 0) {
-  const response = await fetch(sources.get(id)); if (!response.ok) throw new Error('Could not read the original image. Try again.');
+  const source = sources.get(id);
+  // Keep the PNG decoder for every export. Canvas premultiplication can
+  // round translucent edges differently for otherwise identical WebP pixels.
+  const url = maxSide === 480 ? thumbnails.get(id) : maxSide ? source + '?display' : source;
+  const response = await fetch(url); if (!response.ok) throw new Error('Could not read the original image. Try again.');
   const blob = await response.blob(); if (accent === ORIGINAL_ACCENT && !maxSide) return blob;
   const bitmap = await createImageBitmap(blob), canvas = document.createElement('canvas');
   const scale = maxSide ? Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height)) : 1;
@@ -38,12 +47,22 @@ function replaceImage(image, blob) {
 async function renderCard(card) {
   const version = revision, image = card.querySelector('img');
   try {
-    if (color === ORIGINAL_ACCENT) { const previous = objectUrls.get(image); image.src = sources.get(card.dataset.id); if (previous) URL.revokeObjectURL(previous); objectUrls.delete(image); }
+    if (color === ORIGINAL_ACCENT) { const previous = objectUrls.get(image); const url = thumbnails.get(card.dataset.id); if (image.src !== url) image.src = url; if (previous) URL.revokeObjectURL(previous); objectUrls.delete(image); }
     else { const blob = await renderedBlob(card.dataset.id, color, 480); if (version === revision) replaceImage(image, blob); }
+    if (version === revision) image.hidden = false;
   } catch (error) { status.textContent = error.message; }
 }
 async function renderDetail() {
   if (!currentId) return; const id = currentId, version = revision;
+  const image = document.querySelector('#detail-image');
+  if (color === ORIGINAL_ACCENT) {
+    const url = sources.get(id) + '?display';
+    if (image.src !== url) image.src = url;
+    const previous = objectUrls.get(image);
+    if (previous) URL.revokeObjectURL(previous);
+    objectUrls.delete(image);
+    return;
+  }
   try { const blob = await renderedBlob(id, color, 960); if (id === currentId && version === revision) replaceImage(document.querySelector('#detail-image'), blob); }
   catch (error) { status.textContent = error.message; }
 }

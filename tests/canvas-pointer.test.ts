@@ -47,3 +47,19 @@ test('table sizing keeps finite readable row geometry when font measurement is u
  assert.ok(tableRowHeights(e,24,()=>null).every(h=>Number.isFinite(h)&&h>=24*e.lineHeight));
  assert.ok(Number.isFinite(fitTableElement(e,()=>null).fontSize));
 });
+
+test('indexed group regions track visible rotated leaves and retain the complete lock state', async () => {
+  const {createContainerTree,groupBox} = await import('../src/core/container-tree');
+  const s=fixture();
+  s.elements[0].rotation=33;
+  const tree=createContainerTree(s);
+  const [region]=canvasContainerRegions(s,'',['root'],tree);
+  const expected=groupBox(s,'root')!;
+  assert.deepEqual([region.x,region.y,region.w,region.h],[expected.x,expected.y,expected.w,expected.h]);
+  assert.equal(region.locked,true);
+  assert.equal(canvasHoverTarget(s,'a','root',false,tree),'child');
+  assert.deepEqual([...canvasMovableIds(s,['a'],'root','',false,tree)],['other']);
+  const next={...s,elements:s.elements.map(e=>e.id==='a'?{...e,x:e.x+42}:e)};
+  assert(Math.abs(canvasContainerRegions(next,'',['root'])[0].x-region.x-42)<.0001);
+  assert.deepEqual(canvasContainerRegions(s,'',['root'],tree),[region]);
+});

@@ -17,7 +17,7 @@
 </div>
 
 <style>
-  .ui-field { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--ui-field-gap, var(--space-2)); min-width: 0; }
+  .ui-field { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--ui-field-gap); min-width: 0; }
   .ui-field[data-density="compact"] { gap: var(--space-1); }
   .ui-field[data-density="spacious"] { gap: var(--space-3); }
   label, p { color: var(--text-secondary); font-size: var(--ui-label); line-height: var(--ui-line-body); overflow-wrap: anywhere; margin: 0; }

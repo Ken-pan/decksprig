@@ -1,7 +1,8 @@
 # Shared application components
 
-Import primitives from `src/components/ui`. Their visual contract lives in
-`components.css`, loaded after application layout and motion styles. Existing
+Import primitives from `src/components/ui`. The editor and gallery load
+the same stylesheet order through `src/ui-styles.ts`. Put shared geometry in
+`components.css` and keep component-specific presentation in the owning component. Existing
 `text-btn`, `icon-btn`, `field-label` and `seg` controls use the same contract.
 The copied Broadser source and document rendering styles remain separate.
 
@@ -28,6 +29,8 @@ Numeric inputs and their drag labels do not show tooltips.
 | DataEditorPane / DataTools | fixed view picker, scrolling fields, CSV input, paste and expanded data surface | ChartEditor and TableEditor |
 | ListRow | whole-row button with focused, selected and disabled states | version history and command search |
 | SearchField | bound input and value, one focus ring, optional count, clear action and trailing content | fonts, documents, resources and layers |
+| PreferenceGroup | section heading, optional detail and hint, stacked or inline controls based on available width | quick settings, interface and AI model settings |
+| PalettePicker | named or compact accent swatches, one radio tab stop, arrow keys and Home/End | quick and full settings, gallery |
 | SegmentedControl | labeled radio group for one choice; equal-width compact variant; shared keyboard navigation and animated selection | Settings, import, search scope, font and document libraries, motion |
 | PropertyChoice | labeled radio group for one property value; inline or icon variants; supports unset and mixed values | object inspector, slide appearance, AI scope, chart and table formatting |
 | DialogFooter | status on the left, actions on the right; common divider, spacing and surface; frame, inset and flush placement with optional stacked rows | font library, resource library, automatic layout, prototype form |
@@ -57,6 +60,19 @@ embeds the UI fonts and brand mark. It uses in-memory examples, native dialog
 composition and the same controls as the editor. It does not open a document,
 persist appearance preferences or load the editor notification service.
 
+Use `/gallery.html#preferences` to inspect the shared `InterfacePreferences`
+layout with in-memory state. The editor owns persistence and pane changes.
+`PalettePicker` consumes `ui/palettes.ts`. Add no local copies of the palette.
+
+`/gallery.html#foundations` displays CSS values read from the running UI.
+Search by name, group or pasted CSS reference. Copy returns a `var(--…)`
+reference and offers selectable text when clipboard access fails.
+To expose a role, declare it in the shared cascade and add its name to
+`src/components/gallery/tokens.ts`. Keep values in CSS. The token test
+checks declarations, duplicates and search. Rebuild with `npm run build:gallery`.
+
+The **Editor** setting leaves the specimen's density attribute unset, so the
+desktop window controls the dialog metrics. The other settings are examples.
 Import `ui/density.css` for an opt-in density container. In the gallery,
 `data-ui-density` changes the specimen only. Keep the established editor
 dialog metrics below unless a surface explicitly opts in.
@@ -79,6 +95,23 @@ Keep selection and command shortcuts in the owning list.
   {/snippet}
 </Field>
 ```
+
+## Search and commands
+
+`SearchWorkspace` owns the input, scope, counts, paging and keyboard navigation.
+The quick popover passes `onexpand` to request suggestions and forwards the current
+query on expansion. The full dialog keeps the same frame when the result count
+changes. `SearchResults` renders the list. Keep ranking in `search-actions.ts`
+and excerpt or note destinations in `search-result-copy.ts`.
+
+Use `clearOnEscape` with a SearchField `onclear` callback that also returns focus.
+Escape in a populated input clears the query. A subsequent Escape dismisses the
+parent. Leave Home and End to the text caret while editing. Navigation uses
+enabled rows only and can request another page from the last row.
+
+Open `/gallery.html#commands` for the in-memory example. The web build also
+publishes the gallery with separate script and style assets, independent of the
+editor entry point. It reads no documents and saves no preferences.
 
 ## Dialog composition
 
@@ -181,7 +214,7 @@ semantics rather than presenting them as ordinary action buttons.
 | Control / field radius | 8px |
 | Popover / floating panel radius | 12px |
 | Dialog radius | 16px desktop, 12px at small widths |
-| Dialog gutter | 24px desktop, 16px at small widths; header, body and footer align |
+| Dialog gutter | 24px desktop, 20px in short desktop windows, 16px at small widths. Header, body and footer align |
 | Popover gutter | 12px for compact resources, search, settings and canvas tools |
 | Menu spacing | 4px shell inset / 8px inner row radius; font/command popovers use 8px shell inset / 4px row radius |
 | Overlay placement | 8px from anchor, at least 12px from viewport edges |

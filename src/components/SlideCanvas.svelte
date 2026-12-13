@@ -44,7 +44,7 @@
   import {themedImagePreview} from '../core/theme-artwork';
   import {isRegionFill} from '../core/resource-purpose';
   import ResourceImage from './ResourceImage.svelte';
-  import {descendants,ancestorIds,groupBox,groupMarquee,selectionRoots,editingSelectionScope,individualSelectionScope} from '../core/container-tree';
+  import {createContainerTree,descendants,ancestorIds,groupBox,groupMarquee,selectionRoots,editingSelectionScope,individualSelectionScope} from '../core/container-tree';
   import { onMount, tick, untrack } from 'svelte';
   import {observeCanvasWidth} from '../core/canvas-width';
   import type { Deck, Slide, SlideElement } from '../core/model';
@@ -97,7 +97,7 @@
   // Saved layout-guide preferences also load them when the canvas opens.
   $effect(()=>{if(interactive&&(editor.selected.length||editor.layoutGuides))loadCanvasGuides();});
   import { mobileTextPresentation } from '../core/text-editing';
-  let {deck, slide: sourceSlide, fillTarget='', interactive = false, original = false, thumbnail = false, layoutWidth, playback = false, step = 0, replay = 0, reduced = false, paused = false, entering = false, restored = false, sharedIds = [], clientId = '', insertTool = null, insertImage = null, insertBlock = null, onplace, oninsertcancel, oninsertpreview, ontextdraft, oncellselection, onprototype, onprototypeinteraction}: {deck: Pick<Deck, 'width' | 'height'> & Partial<Pick<Deck, 'fonts' | 'onlineFonts' | 'designSystem'>>; slide: Slide; fillTarget?:string; interactive?: boolean; original?: boolean; thumbnail?: boolean; layoutWidth?: number; playback?: boolean; step?: number; replay?: number; reduced?: boolean; paused?: boolean; entering?: boolean; restored?: boolean; sharedIds?: string[]; clientId?: string; insertTool?: CanvasTool|null; insertImage?: SlideElement|null; insertBlock?: DeckBlock|null; onplace?: (type:InsertTool, geometry:InsertGeometry, revision:number, slideId:string, text?:string, style?:Partial<SlideElement>) => void; oninsertcancel?: () => void; oninsertpreview?: (size:string, adjusted:boolean) => void; ontextdraft?: (active:boolean) => void; oncellselection?: (active:boolean) => void; onprototype?: (element: SlideElement) => void; onprototypeinteraction?: (id: string, active: boolean) => void} = $props();
+  let {deck, slide: sourceSlide, fillTarget='', interactive = false, original = false, thumbnail = false, layoutWidth, playback = false, step = 0, replay = 0, reduced = false, paused = false, entering = false, restored = false, sharedIds = [], clientId = '', insertTool = null, insertImage = null, insertBlock = null, onplace, oninsertcancel, oninsertpreview, ontextdraft, oncellselection, onprototype, onprototypeinteraction}: {deck: Pick<Deck, 'width' | 'height'> & Partial<Pick<Deck, 'fonts' | 'onlineFonts' | 'designSystem'>>; slide: Slide; fillTarget?:string; interactive?: boolean; original?: boolean; thumbnail?: boolean; layoutWidth?: number; playback?: boolean; step?: number; replay?: number; reduced?: boolean; paused?: boolean; entering?: boolean; restored?: boolean; sharedIds?: string[]; clientId?: string; insertTool?: CanvasTool|null; insertImage?: SlideElement|null; insertBlock?: DeckBlock|null; onplace?: (type:InsertTool, geometry:InsertGeometry, revision:number, slideId:string, text?:string, style?:Partial<SlideElement>, focus?:boolean) => void; oninsertcancel?: () => void; oninsertpreview?: (size:string, adjusted:boolean) => void; ontextdraft?: (active:boolean) => void; oncellselection?: (active:boolean) => void; onprototype?: (element: SlideElement) => void; onprototypeinteraction?: (id: string, active: boolean) => void} = $props();
   let fontEpoch = $state(0), dataEditorId = $state('');
   const dataElement = $derived(sourceSlide.elements.find(e=>e.id===dataEditorId));
   let chartTextEditor=$state<{id:string;target:ChartTextTarget}|null>(null);
@@ -174,13 +174,20 @@
     if(stage)return canvasHand(stage,id=>editor.choose(id,editor.additiveSelection));
   });
   let editing = $derived(interactive && !original ? editor.editingId : '');
-  const sizingFrames=$derived(new Set(sourceSlide.elements.filter(e=>e.group&&sourceSlide.groups?.some(g=>g.id===e.group&&g.block)&&isBlockSizingFrame(e)).map(e=>e.id)));
+  // The preview may diverge during live text edits, rotation or resizing.
+  // Reuse the measured page index only while its geometry is current.
+  const sourceTree=$derived(createContainerTree(sourceSlide));
+  const previewTree=$derived(slide===sourceSlide?sourceTree:createContainerTree(slide));
+  const sizingFrames=$derived.by(()=>{
+    const blocks=new Set(sourceSlide.groups?.filter(g=>g.block).map(g=>g.id));
+    return new Set(blocks.size?sourceSlide.elements.filter(e=>e.group&&blocks.has(e.group)&&isBlockSizingFrame(e)).map(e=>e.id):[]);
+  });
   let individualPointer=$state(false);
   let hoveredObject='',hoverKey='',hoverTarget='';
   function previewHover(id:string){
     const key=`${id}:${editor.editingGroup}:${individualPointer}:${editor.deck?.revision}`;
     if(key===hoverKey&&editor.hovered===hoverTarget)return;
-    hoverKey=key;hoverTarget=canvasHoverTarget(slide,id,editor.editingGroup,individualPointer);editor.hovered=hoverTarget;
+    hoverKey=key;hoverTarget=canvasHoverTarget(slide,id,editor.editingGroup,individualPointer,previewTree);editor.hovered=hoverTarget;
   }
   function hoverCanvas(event:PointerEvent,id:string){
     if(!interactive||original||event.pointerType==='touch'||event.buttons||isPointerGestureActive()||gesture||editing||insertTool)return;
@@ -188,7 +195,7 @@
     previewHover(id);
   }
   function leaveCanvas(id=hoveredObject){if(hoveredObject===id){hoveredObject='';editor.hovered='';}}
-  let movableIds=$derived(interactive?canvasMovableIds(sourceSlide,editor.selected,editor.selectionScope,editor.editingGroup,individualPointer):new Set<string>());
+  let movableIds=$derived(interactive?canvasMovableIds(sourceSlide,editor.selected,editor.selectionScope,editor.editingGroup,individualPointer,sourceTree):new Set<string>());
   let liveTextSize = $state<{id: string; w: number; h: number; x?: number; y?: number; textSizing?: SlideElement['textSizing']} | null>(null);
   $effect(() => { if (liveTextSize && liveTextSize.id !== editing) liveTextSize = null; });
   $effect(() => { if (formattedText && formattedText.id !== editing) { formattedText = null; } });
@@ -215,10 +222,9 @@
   let draftBounds = $derived(draftLayout ?? textDraft?.element);
   let draftInput = $state<HTMLDivElement>();
   let lastImageClick: PlacementClick|null = null;
-  function updateDraftLayout() {
-    if (!textDraft || !draftInput) return;
-    const text = bodyEditor?.element().text??textDraft.element.text;
-    let current = text?textDraft.element:{...textDraft.element,text:'Type here…',runs:undefined,paragraphs:undefined};
+  function measureDraft(element:SlideElement) {
+    const text = element.text;
+    let current = text?element:{...element,text:'Type here…',runs:undefined,paragraphs:undefined};
     let size = browserTextSize(current, deck);
     if (!size) return;
     // The placeholder must not move the caret away from a click near the right edge.
@@ -228,7 +234,11 @@
       current = {...current, w: deck.width, textSizing: 'auto-height'};
       size = browserTextSize(current, deck) ?? size;
     }
-    draftLayout = fitTextInsertion(deck, {...textDraft.element, textSizing: current.textSizing}, size);
+    return fitTextInsertion(deck, {...element, textSizing: current.textSizing}, size);
+  }
+  function updateDraftLayout() {
+    if (!textDraft || !draftInput) return;
+    draftLayout = measureDraft(textDraft.element) ?? draftLayout;
     // A caret outside an overflow-hidden surface can make the browser scroll the artwork itself.
     keepArtworkStill();
   }
@@ -263,11 +273,26 @@
   let pendingField:HTMLTextAreaElement|undefined;
   let pendingComposition=false,finishPending=false;
   let resumePlacement:(()=>void)|undefined;
-  let initialInput:{text:string;range:TextRange;finish:boolean}|undefined;
+  let initialInput:{text:string;range:TextRange;finish:boolean;focus:boolean}|undefined;
   function focusPending(node:HTMLTextAreaElement){
     pendingField=node;
     node.focus({preventScroll:true});
-    return {destroy(){if(pendingField===node)pendingField=undefined;}};
+    // A tool command can cancel the pending import before the rich editor
+    // mounts. Preserve the plain text against its original slide and revision.
+    const owner=editor.deck, revision=owner?.revision, slideId=slide.id;
+    const handoff=(event:MouseEvent)=>{
+      if(!(event.target instanceof Element) || !event.target.closest('.canvas-insert-dock button') || event.target.closest('[popover]'))return;
+      if(!pendingText || pendingField!==node || pendingComposition || !node.value.trim())return;
+      if(!owner || editor.deck?.id!==owner.id || revision===undefined || editor.deck.revision!==revision || slide.id!==slideId)return;
+      const element={...pendingText,text:node.value};
+      const geometry=measureDraft(element);
+      if(!geometry)return;
+      textInsertionRequest++;
+      pendingText=undefined;
+      onplace?.('text',geometry,revision,slideId,node.value,{},false);
+    };
+    document.addEventListener('click',handoff,true);
+    return {destroy(){document.removeEventListener('click',handoff,true);if(pendingField===node)pendingField=undefined;}};
   }
   function pendingKey(event:KeyboardEvent){
     event.stopPropagation();
@@ -281,6 +306,7 @@
     const input=initialInput;
     initialInput=undefined;
     if(input?.text)value.resumeInput(input.text,input.range);
+    if(input && !input.focus){finishTextDraft(false,false);return;}
     value.focus();
     if(input?.finish)finishTextDraft();
   }
@@ -319,7 +345,7 @@
       const mount=()=>{
         if(!interactive||original||insertTool!=='text'||request!==textInsertionRequest||editor.deck?.id!==deckId||editor.deck?.revision!==revision||slide.id!==slideId)return;
         const field=pendingText===element&&pendingField;
-        initialInput=field?{text:field.value,range:{start:field.selectionStart,end:field.selectionEnd},finish:finishPending}:undefined;
+        initialInput=field?{text:field.value,range:{start:field.selectionStart,end:field.selectionEnd},finish:finishPending,focus:field.ownerDocument.activeElement===field}:undefined;
         pendingText=undefined;
         draftLayout=null;textDraft={element,revision,slideId,deckId};ontextdraft?.(true);
         void tick().then(updateDraftLayout);
@@ -340,15 +366,17 @@
     completeInsertion(g.type,insertionGeometry(g.type,deck,g.start,g.active?g.end:undefined,g.constrained,insertBlock ?? insertImage ?? undefined,lineState.style),g.revision,g.slideId);
     if (g.type === 'image' && editor.deck?.revision !== g.revision) lastImageClick = g.active ? null : {...click,revision:editor.deck!.revision};
   }
-  export function finishTextDraft(cancel=false) {
+  // Saving on blur must not steal focus back from the destination field
+  // or close a menu that has just received focus.
+  export function finishTextDraft(cancel=false, focus=true) {
     if(!textDraft)return;
     if(!cancel&&bodyEditor?.composing()){editor.notify('Finish composing text before saving.','warning');return;}
     if(!cancel&&bodyEditor&&!bodyEditor.current()){editor.notify('The document changed. Copy this text, then reopen it before saving.','warning');return;}
     updateDraftLayout();
     const draft=textDraft,current=bodyEditor?.element()??draft.element,text=current.text,geometry=draftLayout??draft.element;
     textDraft=null;draftLayout=null;ontextdraft?.(false);
-    if(!cancel&&text.trim())onplace?.('text',{...geometry,h:Math.min(20000,geometry.h)},draft.revision,draft.slideId,text,textDraftPatch(current));
-    else void focusCanvasSelection();
+    if(!cancel&&text.trim())onplace?.('text',{...geometry,h:Math.min(20000,geometry.h)},draft.revision,draft.slideId,text,textDraftPatch(current),focus);
+    else if(focus) void focusCanvasSelection();
   }
   function textKey(event:KeyboardEvent, draft=false) {
     if(!event.isComposing&&event.keyCode!==229&&!event.altKey&&(event.metaKey||event.ctrlKey)&&(!event.shiftKey&&['k',','].includes(event.key.toLowerCase())||event.shiftKey&&event.code==='Backslash'))return;
@@ -393,17 +421,17 @@
     holdTimer=setTimeout(()=>{cancelPointer();pendingPicker=point;},550);
   }
   let marqueeBox=$derived(marquee?{x:Math.min(marquee.start.x,marquee.end.x),y:Math.min(marquee.start.y,marquee.end.y),w:Math.abs(marquee.end.x-marquee.start.x),h:Math.abs(marquee.end.y-marquee.start.y)}:null);
-  let selectionUnits=$derived(interactive?selectionRoots(slide,editor.selected,editor.selectionScope):[]);
+  let selectionUnits=$derived(interactive?selectionRoots(slide,editor.selected,editor.selectionScope,previewTree):[]);
   let layoutSelection=$derived(interactive?selectedLayout(slide,editor.selected,editor.selectedContainer):undefined);
   let resizingLayout=$derived(selectionUnits.length===1?sourceSlide.autoLayouts?.find(l=>l.id===selectionUnits[0]):undefined);
-  let resizingGroup=$derived(!resizingLayout&&selectionUnits.length===1&&descendants(sourceSlide,selectionUnits[0]).length>0);
+  let resizingGroup=$derived(!resizingLayout&&selectionUnits.length===1&&sourceTree.descendants(selectionUnits[0]).length>0);
   let layoutAxes=$derived(resizingLayout?layoutResizeAxes(sourceSlide,resizingLayout.id):null);
   let selectionHandles=$derived(layoutAxes&&!layoutAxes.h?['w','e'] as ResizeHandle[]:boxResizeHandles);
   let wholeLayout=$derived(resizingLayout);
   let bounds=$derived(interactive&&!editing?(gesture?.mode==='rotate'&&gesture.active&&!gesture.rotation?.single?gesture.base:gesture?.mode==='scale'&&gesture.active&&gesture.members?resizeSelectionFrame(gesture.base,gesture.members,gesture.dx,gesture.dy,gesture.corner,gesture.proportional):wholeLayout?(()=>{const b=groupBox(slide,wholeLayout.id)!;return {...b,x:b.x+(gesture?.mode==='move'?gesture.dx:0),y:b.y+(gesture?.mode==='move'?gesture.dy:0)};})():editor.selectedContainer||editor.selection.length>1?previewSelectionFrame():null):null);
   let scaleFrame=$derived(interactive&&editor.slide?selectionFrame(editor.slide,editor.selected,editor.selectionScope):null);
   let scaleMembers=$derived(interactive&&editor.slide?selectionMembers(editor.slide,editor.selected,false,editor.selectionScope):[]);
-  let selectedLeaves=$derived(new Set(selectionUnits.filter(id=>slide.elements.some(e=>e.id===id))));
+  let selectedLeaves=$derived(new Set(selectionUnits.filter(id=>previewTree.elements.has(id))));
   const containersView=$derived(interactive&&!original&&(sourceSlide.groups?.length||sourceSlide.autoLayouts?.length||sourceSlide.elements.some(e=>e.group))?import('./CanvasContainers.svelte'):null);
   function startContainer(event:PointerEvent,id:string){
     const members=descendants(slide,id),individual=event.metaKey||event.ctrlKey;
@@ -411,7 +439,7 @@
     if(e)start(event,e,'move','se',individual?'':id);
     else{event.stopPropagation();beginMarquee(event);}
   }
-  function previewSelectionFrame(){const frame=editor.selectedContainer?groupBox(slide,editor.selectedContainer):selectionFrame(slide,editor.selected,editor.selectionScope);return frame&&gesture?.mode==='move'?{...frame,x:frame.x+gesture.dx,y:frame.y+gesture.dy}:frame;}
+  function previewSelectionFrame(){const frame=editor.selectedContainer?groupBox(slide,editor.selectedContainer):selectionFrame(slide,editor.selected,editor.selectionScope,previewTree);return frame&&gesture?.mode==='move'?{...frame,x:frame.x+gesture.dx,y:frame.y+gesture.dy}:frame;}
   let panFrame=0;
   let pendingDrag: {x:number;y:number;shift:boolean;alt:boolean} | undefined;
   let snapScene: SnapScene | null = null;
@@ -477,7 +505,7 @@
     if(mode==='move')holdToPick(event);
     if(!altPick&&editor.selectedContainer&&descendants(slide,editor.selectedContainer).some(e=>e.locked))return;
     if (e.locked || (!altPick&&!selectedIds.has(e.id))) return;
-    const context=editor.selectionScope,ids = mode === 'resize' || altPick ? [e.id] : selectionMembers(slide,editor.selected,false,context).map(e=>e.id);
+    const context=editor.selectionScope,ids = mode === 'resize' || altPick ? [e.id] : selectionMembers(slide,editor.selected,false,context,previewTree).map(e=>e.id);
     if(!altPick&&!ids.includes(e.id))return;
     event.preventDefault();
     freeMove=false;canvasScene=null;canvasDrop=null;
@@ -519,7 +547,7 @@
       pendingPicker=null;
       // Shift constrains a copy even when the pointer starts on an unselected object.
       if(!editor.selected.includes(gesture.id))editor.choose(gesture.targetId??gesture.id);
-      const ids=selectionMembers(slide,editor.selected,false,editor.selectionScope).map(e=>e.id);
+      const ids=selectionMembers(slide,editor.selected,false,editor.selectionScope,previewTree).map(e=>e.id);
       if(!ids.includes(gesture.id)){cancelPointer();return;}
       gesture={...gesture,context:editor.selectionScope,ids};
     }
@@ -936,7 +964,7 @@
       if (!interactive || original || mobileTextEditing || !(event.target instanceof Element)) return;
       const root = editableText();
       if (!root || root.contains(event.target) || event.target.closest('[data-text-formatting],.selection-context,.ui-context-menu')) return;
-      if (editing) finishTextEditing(); else if (textDraft) finishTextDraft();
+      if (editing) finishTextEditing(); else if (textDraft) finishTextDraft(false, false);
     };
     document.addEventListener('focusin', leave);
     return () => document.removeEventListener('focusin', leave);
@@ -1064,7 +1092,7 @@
           style="left:{fmt(draftBounds!.x)};top:{fmt(draftBounds!.y)};width:{draftBounds!.textSizing === 'auto-width' ? 'max-content' : fmt(draftBounds!.w)};min-height:{fmt(Math.min(draftBounds!.h,deck.height))};{visual(textDraft.element)};white-space:{draftBounds!.textSizing === 'auto-width' ? 'pre' : 'pre-wrap'}"
           onwheel={event=>{if(!event.ctrlKey&&!event.metaKey&&event.currentTarget.scrollHeight>event.currentTarget.clientHeight)event.stopPropagation();}}
           onkeydown={event=>textKey(event,true)}>
-          {#if RichTextEditor}<RichTextEditor element={textDraft.element} label="New text" placeholder="Type here…" current={()=>Boolean(textDraft)} onchange={bodyChanged} onready={draftReady} onblur={event=>{if(!(event.relatedTarget instanceof Element&&event.relatedTarget.closest('[data-text-formatting],.selection-context,.ui-context-menu')))finishTextDraft();}} onerror={()=>finishTextDraft(true)}/>{/if}
+          {#if RichTextEditor}<RichTextEditor element={textDraft.element} label="New text" placeholder="Type here…" current={()=>Boolean(textDraft)} onchange={bodyChanged} onready={draftReady} onblur={event=>{if(!(event.relatedTarget instanceof Element&&event.relatedTarget.closest('[data-text-formatting],.selection-context,.ui-context-menu')))finishTextDraft(false, !event.relatedTarget);}} onerror={()=>finishTextDraft(true)}/>{/if}
         </div>
         {/key}
       {/if}

@@ -69,18 +69,15 @@
 .resource-large-preview img { animation-duration: var(--ui-motion-reveal); animation-timing-function: var(--ui-ease-out); }
 .editor-tooltip { translate: 0 3px; transition: opacity var(--ui-motion-feedback) ease, translate var(--ui-motion-feedback) var(--ui-ease-out), visibility 0s var(--ui-motion-feedback); }
 .editor-tooltip.visible { translate: 0 0; transition-delay: 0s; }
+/* Only animate paint. A discrete display/overlay transition can render a
+   fixed popup inside a translated ancestor and expand its scroll bounds. */
 :is(.font-dropdown, .ui-action-menu, .ui-command-popover, .ui-popover-panel, .canvas-layer-picker) {
-  --ui-popover-offset: 4px;
-  opacity: 0; translate: 0 var(--ui-popover-offset);
-  transition: opacity var(--ui-motion-exit) ease, translate var(--ui-motion-exit) var(--ui-ease-out);
-  transition: opacity var(--ui-motion-exit) ease, translate var(--ui-motion-exit) var(--ui-ease-out), display var(--ui-motion-exit) allow-discrete, overlay var(--ui-motion-exit) allow-discrete;
+  opacity: 0;
+  transition: opacity var(--ui-motion-reveal) ease;
 }
-:is(.font-dropdown, .ui-action-menu, .ui-command-popover, .ui-popover-panel, .canvas-layer-picker):popover-open {
-  opacity: 1; translate: 0 0; transition-duration: var(--ui-motion-reveal);
-}
-.ui-action-menu[data-ui-placement='above'], .ui-command-popover[data-ui-placement='above'], .ui-popover-panel[data-ui-placement='above'] { --ui-popover-offset: -4px; }
-:is(.font-dropdown, .ui-action-menu, .ui-command-popover, .ui-popover-panel, .canvas-layer-picker):not(:popover-open) { pointer-events: none; }
-@starting-style { :is(.font-dropdown, .ui-action-menu, .ui-command-popover, .ui-popover-panel, .canvas-layer-picker):popover-open { opacity: 0; translate: 0 var(--ui-popover-offset); } }
+:is(.font-dropdown, .ui-action-menu, .ui-command-popover, .ui-popover-panel, .canvas-layer-picker):popover-open { opacity: 1; }
+[popover][data-positioning] { visibility: hidden; pointer-events: none; }
+@starting-style { :is(.font-dropdown, .ui-action-menu, .ui-command-popover, .ui-popover-panel, .canvas-layer-picker):popover-open { opacity: 0; } }
 .ui-action-menu-trigger svg:last-child { transition: rotate var(--ui-motion-reveal) var(--ui-ease-out); }
 .ui-action-menu-trigger:not(.icon-only) [aria-expanded='true'] svg:last-child { rotate: 180deg; }
 /* Selection chrome appears once, without animating the element or pointer handles. */

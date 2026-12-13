@@ -17,3 +17,5 @@ export { default as Disclosure } from './Disclosure.svelte';
 export { default as ButtonGroup } from './ButtonGroup.svelte';
 export { default as SectionHeader } from './SectionHeader.svelte';
 export { default as ListRow } from './ListRow.svelte';
+export { default as PreferenceGroup } from './PreferenceGroup.svelte';
+export { default as PalettePicker } from './PalettePicker.svelte';

@@ -1,5 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {cp, readFile, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import {brotliCompressSync, constants} from 'node:zlib';
 import {writeNotices} from './notices.mjs';
@@ -30,7 +31,15 @@ export async function stageCodec(destination, targetDir, {thumbnail = false} = {
     await writeFile(thumbnailDecoder, brotliCompressSync(reactor, {params: {[constants.BROTLI_PARAM_QUALITY]: 9}}));
   }
   await writeNotices(destination, cargoManifest, sdk, env);
+  const rows = join(destination, 'restore-rows.mjs');
+  if (thumbnail) {
+    const load = createRequire(import.meta.url);
+    await cp(join(import.meta.dirname, 'restore-rows.mjs'), rows);
+    await cp(load.resolve('pako/dist/pako_deflate.min.js'), join(destination, 'pako-deflate.cjs'));
+    await cp(load.resolve('pako/LICENSE'), join(destination, 'licenses/pako.txt'));
+  }
   return {
+    rows: ['--disable-warning=ExperimentalWarning', rows],
     encode: join(binaryRoot, 'release', process.platform === 'win32' ? 'decksprig-archive.exe' : 'decksprig-archive'),
     decode: ['--disable-warning=ExperimentalWarning', join(destination, 'decode.mjs')],
     thumbnailDecoder,

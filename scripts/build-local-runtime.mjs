@@ -45,7 +45,7 @@ export async function buildLocalRuntime(outdir) {
     for (const filename of ['icons.json', 'info.json']) {
       const bytes = await readFile(require.resolve(name + '/' + filename));
       if (filename === 'icons.json' && Object.keys(JSON.parse(bytes).icons).length !== entry.count) throw new Error(`Stale icon count for ${prefix}.`);
-      await writeFile(join(destination, filename + '.stored.br'), await pack(bytes, {params: {[constants.BROTLI_PARAM_QUALITY]: 7}}));
+      await writeFile(join(destination, filename + '.stored.br'), await pack(bytes, {params: {[constants.BROTLI_PARAM_QUALITY]: 11}}));
     }
   }
 }

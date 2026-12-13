@@ -23,6 +23,7 @@ if(process.argv.includes('--editor-only'))process.exit(0);
 await rm(out,{recursive:true,force:true});
 execFileSync(process.execPath,['scripts/build-website.mjs',out],{cwd:root,stdio:'inherit'});
 await cp(resolve(candidate,'assets'),resolve(out,'assets'),{recursive:true});
+execFileSync(process.execPath,['scripts/build-gallery.mjs','--web',out],{cwd:root,stdio:'inherit'});
 await cp(resolve(candidate,'index.html'),resolve(out,'app.html'));
 await cp(resolve(candidate,'.vite'),resolve(out,'.vite'),{recursive:true});
 await copyRuntimeFonts(resolve(root,'public'),out);
@@ -49,6 +50,12 @@ const websiteHeaders=await readFile(resolve(out,'_headers'),'utf8');
 if([...websiteHeaders.matchAll(/^\/assets\/\*\s*$/gm)].length!==1)throw new Error('Expected one website asset header block.');
 const editorHeaders=websiteHeaders.replace(/^\/assets\/\*\r?\n/m,`/assets/*\n  Content-Security-Policy: ${workerCsp}\n`);
 await writeFile(resolve(out,'_headers'),editorHeaders+`\n/app*\n  Content-Security-Policy: ${csp}\n  X-Robots-Tag: noindex\n\n/speaker*\n  Content-Security-Policy: ${csp}\n  X-Robots-Tag: noindex\n`);
+// The gallery runs local examples without a connection to the editor or external services.
+await writeFile(resolve(out,'_headers'), `
+/gallery*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'self'; frame-ancestors 'none'; form-action 'none'
+  X-Robots-Tag: noindex
+`, {flag:'a'});
 // Only this opaque sandbox hosts the generated HTML's inline player. The app
 // retains its hash-based script policy and never accepts document messages.
 await writeFile(resolve(out,'_headers'),(await readFile(resolve(out,'_headers'),'utf8'))+`\n/publication-preview.html\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; img-src 'self' data: blob: https:; connect-src 'self' data: blob: https:; frame-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'; sandbox allow-scripts\n  X-Frame-Options: SAMEORIGIN\n  X-Robots-Tag: noindex\n`);

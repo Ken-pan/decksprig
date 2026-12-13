@@ -1,7 +1,7 @@
 <script lang="ts">
+  import {preparePopover, revealPopover, watchPopover} from './ui/popover-layout';
   import DialogHeader from './ui/DialogHeader.svelte';
   import Notice from './ui/Notice.svelte';
-  import { onMount, tick } from 'svelte';
   import { innerWidth } from 'svelte/reactivity/window';
   import {positionAlignmentPanel,revealAlignment,restoreAlignment} from '../alignment-viewport';
   import {uiDisclosure} from '../ui-motion';
@@ -61,21 +61,25 @@
   export function openAt(rect:DOMRect){externalAnchor=rect;externalOrigin=document.activeElement instanceof HTMLElement?document.activeElement:undefined;popup?.showPopover();}
   function close(){popup?.hidePopover();restoreFocus(externalOrigin,trigger);externalAnchor=undefined;externalOrigin=undefined;}
   function position(){
-    if(!open||!popup||!trigger)return;
+    if(!open||!popup?.matches(':popover-open')||!trigger)return;
     const anchor=externalOrigin?.isConnected?externalOrigin.getBoundingClientRect():externalAnchor??trigger.getBoundingClientRect();
     positionAlignmentPanel(popup,anchor);
   }
   function beforeToggle(event:ToggleEvent){
     open=event.newState==='open';
-    if(!open||!popup)return;
-    const display=popup.style.display;
-    popup.style.display='flex';
-    popup.querySelector('.selection-format-body')?.scrollTo(0,0);
-    position();
-    popup.style.display=display;
+    if(popup) preparePopover(popup,open);
   }
-  async function toggled(event:ToggleEvent){open=event.newState==='open';if(open){error='';await tick();if(!popup?.matches(':popover-open'))return;position();(matchMedia('(pointer:coarse)').matches?popup:popup.querySelector<HTMLElement>('select,[role="radio"][tabindex="0"]')??popup)?.focus({preventScroll:true});}}
-  onMount(()=>{let frame=0;const schedule=(event?:Event)=>{if(event?.target instanceof Node&&popup?.contains(event.target))return;cancelAnimationFrame(frame);frame=requestAnimationFrame(position);};const observer=new ResizeObserver(()=>schedule());if(popup)observer.observe(popup);window.addEventListener('resize',schedule);window.addEventListener('scroll',schedule,true);window.visualViewport?.addEventListener('resize',schedule);window.visualViewport?.addEventListener('scroll',schedule);return()=>{observer.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule,true);window.visualViewport?.removeEventListener('resize',schedule);window.visualViewport?.removeEventListener('scroll',schedule);};});
+  async function toggled(event:ToggleEvent){
+    open=event.newState==='open';
+    if(!open || !popup) return;
+    error='';
+    if(!await revealPopover(popup,position)) return;
+    popup.querySelector('.selection-format-body')?.scrollTo(0,0);
+    (matchMedia('(pointer:coarse)').matches ? popup : popup.querySelector<HTMLElement>('select,[role="radio"][tabindex="0"]') ?? popup).focus({preventScroll:true});
+  }
+  $effect(() => {
+    if (open && popup) return watchPopover(popup, externalOrigin ?? trigger, position, !externalAnchor);
+  });
   async function apply(direction:AlignmentDirection|'x'|'y',event:MouseEvent){
     if(!editor.deck||!editor.slide)return;
     error='';

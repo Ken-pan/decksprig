@@ -11,6 +11,7 @@ export function isOwnedDocumentData(value: object): boolean { return frozenData.
 /** Only the exact, validated and recursively frozen root qualifies as a revision. */
 export function isOwnedDeckRevision(value: Deck): boolean { return revisions.has(value); }
 const slideList = z.array(z.unknown()).check(z.minLength(1)).check(z.maxLength(500));
+const fieldNames = new WeakMap<z.ZodMiniObject, string[]>();
 const elementList = z.array(z.unknown()).check(z.maxLength(3000));
 
 // Only fields identical to an owned, deeply frozen revision may skip parsing.
@@ -22,7 +23,9 @@ function changedFields<T extends object>(schema: z.ZodMiniObject, previous: T, n
   for (const key of Object.keys(next)) {
     if (!Object.hasOwn(fields, key)) throw new Error(`Unrecognized document field: ${key}`);
   }
-  for (const key of Object.keys(fields)) {
+  let keys = fieldNames.get(schema);
+  if (!keys) fieldNames.set(schema, keys = Object.keys(fields));
+  for (const key of keys) {
     if (key === list || after[key] === before[key]) continue;
     const value = z.parse(fields[key],after[key]);
     if (value !== undefined || Object.hasOwn(next, key)) result[key] = value;
@@ -35,9 +38,13 @@ function validateSlideRevision(before: Slide | undefined, next: Slide): Slide {
   const result = changedFields(SlideSchema, before, next, 'elements');
   if (next.elements !== before.elements) {
     elementList.parse(next.elements);
-    const byId = new Map(before.elements.map(element=>[element.id,element]));
-    result.elements = next.elements.map(element => {
-      const previous=byId.get(element?.id);
+    let byId: Map<string, Slide['elements'][number]> | undefined;
+    result.elements = next.elements.map((element,index) => {
+      const at = before.elements[index];
+      if (at && at === element) return element;
+      // Most edits preserve order. Index only if a splice or reorder moved a slot.
+      const previous = at && at.id === element?.id ? at
+        : (byId ??= new Map(before.elements.map(e=>[e.id,e]))).get(element?.id);
       if(previous&&previous===element)return element;
       // ElementSchema owns individual fields; assertDeckInvariants below still
       // checks relationships and content. Only owned identical branches can skip parsing.

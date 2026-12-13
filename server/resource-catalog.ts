@@ -2,7 +2,9 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import iconCounts from './icon-counts.json';
 import { getIconData } from '@iconify/utils';
-import { ICON_SETS, DOODLES, resourceMatches, type ResourceCatalog } from '../src/core/resources';
+import { ICON_SETS, DOODLES, type ResourceCatalog } from '../src/core/resources';
+import {searchIcons} from '../src/core/icon-search';
+export {iconStyle} from '../src/core/icon-search';
 import { blueBlackLibrary } from './blue-black';
 import {graphicLibrary} from './deck-graphics';
 import {assetPath,packagedRoot,readAssetText} from './runtime-assets';
@@ -50,27 +52,11 @@ export function iconLibrary(prefix: string): Promise<IconLibrary> {
   return request;
 }
 export async function localIcon(prefix: string, name: string) { const library = await iconLibrary(prefix); return getIconData(library.data, name); }
-export function iconStyle(prefix: string, name: string) {
-  if (/duotone/.test(name)) return 'duotone';
-  if (/fill(ed)?$|solid$/.test(name) || (prefix === 'material-symbols' && !name.includes('outline'))) return 'solid';
-  return 'outline';
-}
 export async function findIcons(prefix: string, query: string, style: string) {
   const sets = prefix === 'all' ? ICON_SETS : ICON_SETS.filter(s => s.id === prefix);
   if (!sets.length) throw new Error('Unsupported icon collection.');
-  const groups = await Promise.all(sets.map(async set => {
-    const library = await iconLibrary(set.id);
-    const names = [...library.names, ...Object.keys(library.data.aliases || {})];
-    return names.filter(name => resourceMatches(name, query) && (!style || style === 'all' || iconStyle(set.id, name) === style)).map(name => `${set.id}:${name}`);
-  }));
-  const results = groups.flat();
-  const normalized = query.toLowerCase().replaceAll(' ', '-');
-  results.sort((a, b) => {
-    const an = a.split(':')[1], bn = b.split(':')[1];
-    const rank = (name: string) => name === normalized ? 0 : name.startsWith(normalized) ? 1 : 2;
-    return rank(an) - rank(bn) || an.length - bn.length || a.localeCompare(b);
-  });
-  return results;
+  const libraries = await Promise.all(sets.map(async ({id}) => ({prefix: id, data: (await iconLibrary(id)).data})));
+  return searchIcons(libraries, query, style);
 }
 export type IllustrationRecord = {id: string; file: string; title: string; sourceUrl: string; sha256: string};
 let illustrations: Promise<IllustrationRecord[]> | undefined;

@@ -12,6 +12,11 @@ export function runtimePublicAsset(path) {
   const parts = path.split(/[\\/]/);
   if (parts.some(part => part === '.DS_Store' || part === 'qa')) return false;
   if (parts[0] === 'website') return false;
+  // Keep the approved masters and their provenance. Historical design
+  // candidates are local working files, never referenced by the editor.
+  if (parts[0] === 'brand' && parts[1] === 'references' && parts.length > 2) {
+    return parts[2].startsWith('approved-logo-') || parts[2] === 'header-outline-vector.svg';
+  }
   // Editable exports consume full FNTDATA, not the font-builder's TTF sources.
   if (parts[0] === 'fonts' && parts[1] === 'pptx' && /\.ttf(?:\.(?:br|gz))?$/.test(parts.at(-1))) return false;
   if (parts[0] === 'resources' && workingCollections.has(parts[1])) return false;
@@ -46,6 +51,21 @@ export async function copyRuntimeFonts(source, destination) {
     filter: path => runtimePublicAsset(relative(source, path).split(sep).join('/'))});
   await writeRuntimeFontManifest(source, destination);
 }
+// Let the preload scanner start the first rows. Native lazy loading otherwise
+// fetches several screens of unseen art before the gallery observer can run.
+export function galleryThumbnails(html) {
+  let count = 0;
+  // Only the modal opts into the display rendition. Download and clipboard
+  // links continue to request the exact PNG, including its provenance.
+  html = html.replace('im.src=selected.file;', "im.src=selected.file+'?display';");
+  return html.replace(/<img src="(png\/[\w-]+\.png)"([^>]*)>/g, (_, file, attrs) => {
+    const url = file + '?thumbnail';
+    const image = `<img src="${url}"${attrs}>`;
+    if (++count <= 12) return image;
+    return `<img hidden data-thumbnail="${url}"${attrs}><noscript>${image}</noscript>`;
+  });
+}
+
 export function runtimePublicAssets() {
   let config;
   return {
@@ -60,6 +80,13 @@ export function runtimePublicAssets() {
       const target = await realpath(destination);
       await cp(source, target, {recursive: true, filter: path => runtimePublicAsset(relative(source, path).split(sep).join('/'))});
       await writeRuntimeFontManifest(source, target);
+      const gallery = resolve(target, 'resources/blue-black-v1/index.html');
+      if (process.env.DECK_STUDIO_COMPACT_BUILD === '1') {
+        const html = await readFile(gallery, 'utf8').catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        if (html) await writeFile(gallery, galleryThumbnails(html));
+      }
     },
   };
 }
