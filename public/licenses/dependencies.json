@@ -1174,17 +1174,6 @@
   },
   {
     "name": "boolbase",
-    "version": "1.0.0",
-    "license": "ISC",
-    "dev": true,
-    "optional": false,
-    "repository": "https://github.com/fb55/boolbase",
-    "noticeFiles": [
-      "public/licenses/upstream/boolbase.txt"
-    ]
-  },
-  {
-    "name": "boolbase",
     "version": "2.0.0",
     "license": "ISC",
     "dev": false,
@@ -1267,17 +1256,6 @@
     "dev": false,
     "optional": false,
     "repository": "git+https://github.com/colorjs/color-name.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "commander",
-    "version": "11.1.0",
-    "license": "MIT",
-    "dev": true,
-    "optional": false,
-    "repository": "https://github.com/tj/commander.js.git",
     "noticeFiles": [
       "LICENSE"
     ]
@@ -1416,33 +1394,11 @@
   },
   {
     "name": "css-select",
-    "version": "6.0.0",
-    "license": "BSD-2-Clause",
-    "dev": true,
-    "optional": false,
-    "repository": "git://github.com/fb55/css-select.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "css-select",
     "version": "7.0.0",
     "license": "BSD-2-Clause",
     "dev": false,
     "optional": false,
     "repository": "git://github.com/fb55/css-select.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "css-tree",
-    "version": "2.2.1",
-    "license": "MIT",
-    "dev": true,
-    "optional": false,
-    "repository": "csstree/csstree",
     "noticeFiles": [
       "LICENSE"
     ]
@@ -1460,33 +1416,11 @@
   },
   {
     "name": "css-what",
-    "version": "7.0.0",
-    "license": "BSD-2-Clause",
-    "dev": true,
-    "optional": false,
-    "repository": "https://github.com/fb55/css-what",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "css-what",
-    "version": "8.0.0",
+    "version": "8.1.0",
     "license": "BSD-2-Clause",
     "dev": false,
     "optional": false,
     "repository": "https://github.com/fb55/css-what",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "csso",
-    "version": "5.0.5",
-    "license": "MIT",
-    "dev": true,
-    "optional": false,
-    "repository": "css/csso",
     "noticeFiles": [
       "LICENSE"
     ]
@@ -1548,33 +1482,11 @@
   },
   {
     "name": "dom-serializer",
-    "version": "2.0.0",
-    "license": "MIT",
-    "dev": true,
-    "optional": false,
-    "repository": "git://github.com/cheeriojs/dom-serializer.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "dom-serializer",
     "version": "3.1.1",
     "license": "MIT",
     "dev": false,
     "optional": false,
     "repository": "git://github.com/cheeriojs/dom-serializer.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "domelementtype",
-    "version": "2.3.0",
-    "license": "BSD-2-Clause",
-    "dev": true,
-    "optional": false,
-    "repository": "git://github.com/fb55/domelementtype.git",
     "noticeFiles": [
       "LICENSE"
     ]
@@ -1592,33 +1504,11 @@
   },
   {
     "name": "domhandler",
-    "version": "5.0.3",
-    "license": "BSD-2-Clause",
-    "dev": true,
-    "optional": false,
-    "repository": "git://github.com/fb55/domhandler.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "domhandler",
     "version": "6.0.1",
     "license": "BSD-2-Clause",
     "dev": false,
     "optional": false,
     "repository": "git://github.com/fb55/domhandler.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "domutils",
-    "version": "3.2.2",
-    "license": "BSD-2-Clause",
-    "dev": true,
-    "optional": false,
-    "repository": "git://github.com/fb55/domutils.git",
     "noticeFiles": [
       "LICENSE"
     ]
@@ -1675,17 +1565,6 @@
     "dev": false,
     "optional": false,
     "repository": "pillarjs/encodeurl",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "entities",
-    "version": "4.5.0",
-    "license": "BSD-2-Clause",
-    "dev": true,
-    "optional": false,
-    "repository": "git://github.com/fb55/entities.git",
     "noticeFiles": [
       "LICENSE"
     ]
@@ -2430,17 +2309,6 @@
   },
   {
     "name": "mdn-data",
-    "version": "2.0.28",
-    "license": "CC0-1.0",
-    "dev": true,
-    "optional": false,
-    "repository": "https://github.com/mdn/data.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "mdn-data",
     "version": "2.27.1",
     "license": "CC0-1.0",
     "dev": false,
@@ -2534,17 +2402,6 @@
     "dev": false,
     "optional": false,
     "repository": "jshttp/negotiator",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "nth-check",
-    "version": "2.1.1",
-    "license": "BSD-2-Clause",
-    "dev": true,
-    "optional": false,
-    "repository": "https://github.com/fb55/nth-check",
     "noticeFiles": [
       "LICENSE"
     ]
@@ -3023,17 +2880,6 @@
     ]
   },
   {
-    "name": "sax",
-    "version": "1.6.1",
-    "license": "BlueOak-1.0.0",
-    "dev": true,
-    "optional": false,
-    "repository": "git+ssh://git@github.com/isaacs/sax-js.git",
-    "noticeFiles": [
-      "LICENSE.md"
-    ]
-  },
-  {
     "name": "send",
     "version": "1.2.1",
     "license": "MIT",
@@ -3238,17 +3084,6 @@
     "dev": true,
     "optional": false,
     "repository": "git+https://github.com/sveltejs/language-tools.git",
-    "noticeFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "svgo",
-    "version": "4.1.0",
-    "license": "MIT",
-    "dev": true,
-    "optional": false,
-    "repository": "git://github.com/svg/svgo.git",
     "noticeFiles": [
       "LICENSE"
     ]
