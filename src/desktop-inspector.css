@@ -13,7 +13,11 @@
     border-bottom:0;
   }
   .inspector-properties .panel-section h3,
-  .inspector-content .inspector-layers .layers-disclosure > span {font-weight:var(--ui-weight-semibold)}
+  .inspector-content .inspector-layers .layers-disclosure > span {font-weight:var(--ui-weight-medium)}
+  /* Keep the identity of the current selection just above the section titles. */
+  .inspector-properties .slide-properties .section-label h3,
+  .inspector-properties .object-heading .object-heading-copy > :is(.object-name,strong),
+  .inspector-properties .container-identity .container-name input[type="text"] {font-weight:550}
   /* Keep slide and object titles centred opposite the slide counter. */
   .inspector-properties .panel-section.slide-properties {padding-top:12px}
   .inspector-properties .slide-properties > .section-label {min-height:calc(var(--workspace-heading) - 24px)}
@@ -102,7 +106,7 @@
   .inspector-properties .number-property .number-field .field-prefix:has(.icon-label) {
     gap:8px;max-width:65%
   }
-  .inspector-properties .object-properties :is(.alignment-buttons,.inspector-actions,.decoration-buttons,.emphasis) button:not(:disabled):not([aria-pressed=true]) {
+  .inspector-properties .object-properties :is(.alignment-buttons,.inspector-actions) button:enabled:not([aria-pressed]) {
     color:var(--text-primary)
   }
   /* Match the label rail of PropertyRow and the value type of the font picker. */
@@ -119,17 +123,27 @@
   /* Give independent text styles and exclusive alignment choices the same
      inset and surface so their selected tiles match in both appearances. */
   .inspector-properties .object-properties :is(.decoration-buttons,.emphasis) {
-    padding:2px;gap:0;background:var(--field-surface);border-radius:var(--r-control)
+    padding:2px;gap:0;background:var(--field-surface)
   }
   .inspector-properties .object-properties :is(.decoration-buttons,.emphasis) button {
     height:auto;min-height:var(--property-choice-height,32px)
   }
-  .inspector-content .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis) button {
-    border-radius:calc(var(--r-control) - 2px)
+  /* Concentric corners around the 2px inset. Single flip buttons have
+     the same outside contour as the grouped controls beside them. */
+  .inspector-content .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis),
+  .inspector-properties .inspector-actions button[aria-pressed] {border-radius:calc(var(--r-item) + 2px)}
+  .inspector-content .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis) > button {
+    border-radius:var(--r-item)
   }
   @media (forced-colors:none) {
+    .inspector-properties :is(.decoration-buttons,.emphasis,.inspector-actions) > button[aria-pressed=false]:enabled {
+      color:var(--text-secondary)
+    }
+    .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis,.inspector-actions) > button:is([aria-checked=true],[aria-pressed=true]):enabled > svg {
+      color:var(--control-selected-text)
+    }
     /* Disabled choices retain the value with a quieter fill than live ones. */
-    :root .editor-app .inspector-properties .property-choice[aria-disabled=true] button[aria-checked=true]:disabled {
+    :root .editor-app .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis,.inspector-actions) > button:is([aria-checked=true],[aria-pressed=true]):disabled {
       background:color-mix(in srgb,var(--field-surface),var(--text-primary) 7%);
       color:var(--text-secondary)
     }
