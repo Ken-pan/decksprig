@@ -1,4 +1,5 @@
 import { element, blankSlide, newDeck, type Deck } from '../core/model';
+import { countLabel } from '../core/ui-copy';
 import type {PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, Util} from 'pdfjs-dist';
 
 type PdfTask = Pick<PDFDocumentLoadingTask, 'promise' | 'destroy'>;
@@ -19,6 +20,31 @@ async function loadPdf(data: ArrayBuffer | Uint8Array) {
 export async function importPdf(data: ArrayBuffer | Uint8Array, name: string, progress:Progress = () => {}): Promise<Deck> {
   const {task, transform} = await loadPdf(data);
   return readPdfPages(task, name, progress, transform);
+}
+
+export async function importSourcePdf(data: ArrayBuffer, name: string, progress: Progress) {
+  try { return await importPdf(data, name, progress); }
+  catch (error) {
+    const name = (error as Error).name;
+    if (name === 'InvalidPDFException' || name === 'MissingPDFException') {
+      throw new Error('Could not read that PDF. Choose Attach source PDF and select a fresh PDF exported from the original presentation.', {cause: error});
+    }
+    throw error;
+  }
+}
+
+export function applyPdfSource(deck: Deck, pdf: Deck, fileName: string) {
+  if (pdf.slides.length !== deck.slides.length) {
+    throw new Error(`The PDF has ${countLabel(pdf.slides.length, 'page')}; this document has ${countLabel(deck.slides.length, 'slide')}. Use a PDF of the same presentation.`);
+  }
+  if (Math.abs(pdf.width / pdf.height - deck.width / deck.height) > .01) {
+    throw new Error('The PDF has a different aspect ratio. Export slides from the original app without print margins.');
+  }
+  deck.slides.forEach((slide, i) => {
+    slide.source = {...(slide.source ?? {provider: 'PDF', warnings: [], fidelity: 'source-render'}),
+      render: pdf.slides[i].source!.render, label: fileName, fidelity: 'source-render'};
+  });
+  return deck;
 }
 
 export async function importPdfReferences(data: ArrayBuffer | Uint8Array, progress: Progress, signal?: AbortSignal): Promise<string[]> {

@@ -1,0 +1,33 @@
+/* Opt in on a container. Keep the editor's default dialog gutters and the
+   document canvas independent from form density. */
+[data-ui-density] {
+  --ui-field-gap: var(--space-2);
+  --ui-group-gap: var(--space-3);
+  --dialog-section-gap: var(--space-5);
+  --dialog-gutter: var(--space-4);
+  --dialog-field-gap: var(--ui-group-gap);
+}
+[data-ui-density="compact"] {
+  --control-md: var(--control-sm);
+  --ui-field-gap: var(--space-1);
+  --ui-group-gap: var(--space-2);
+  --dialog-section-gap: var(--space-4);
+  --dialog-gutter: var(--space-3);
+}
+[data-ui-density="spacious"] {
+  --control-md: var(--control-lg);
+  --ui-field-gap: var(--space-3);
+  --ui-group-gap: var(--space-4);
+  --dialog-section-gap: var(--space-6);
+  --dialog-gutter: var(--space-6);
+}
+:root [data-ui-density] :is(.ui-field > input,.ui-field > select,.ui-property-check,.ui-list-row,.ui-search-field,.ui-disclosure > summary) {
+  min-height: var(--control-md);
+  padding-block: var(--space-1);
+}
+:root [data-ui-density] .ui-field > :is(input,select) { height: var(--control-md); line-height: var(--ui-line-control); padding-block: 0; }
+:root [data-ui-density] .ui-search-field input { min-height: 0; padding-block: 0; }
+[data-ui-density="compact"] .ui-button[data-size="md"] { padding-block: 0; }
+[data-ui-density] .ui-segmented button { height: auto; min-height: calc(var(--control-md) - var(--space-2)); }
+[data-ui-density] .ui-disclosure > summary { margin-inline: 0; }
+[data-ui-density] .modal-body { --dialog-end: max(0px, var(--dialog-gutter) - var(--dialog-track, 0px)); }

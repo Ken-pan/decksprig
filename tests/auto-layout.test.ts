@@ -126,10 +126,22 @@ test('comparison, staggered process and editorial evidence preserve their conten
   const stages=process.elements.filter(e=>['Define','Explore','Validate'].includes(e.text));
   assert.equal(stages.length,3);assert.ok(stages[0].y<stages[1].y&&stages[1].y<stages[2].y);
   const analysis = analyzeLayout(deck, evidence);
-  const flow=evidence.autoLayouts!.find(l=>l.name==='Project showcase introduction')!;
-  assert.equal(flow.order.length,2,'The showcase title and explanation share an editable native flow.');
+  const flow=evidence.autoLayouts!.find(l=>l.name==='Project showcase title')!;
+  assert.equal(flow.order.length,1,'The showcase title has its own editable native flow.');
+  assert.equal(evidence.autoLayouts!.find(l=>l.name==='Project showcase detail')!.order.length,3);
   assert.equal(analysis.text, 0, 'Saved native flows are protected from flattening by page layout suggestions.');
-  assert.equal(evidence.elements.filter(e=>e.name==='Updated sample interface').length,1,'The full native sample interface remains one grouped evidence object.');
+  const handoff=evidence.elements.find(e=>e.name==='Scheduled review sample interface')!;
+  assert(handoff.group,'The native handoff remains one grouped evidence object.');
+  for(const [label,value] of [['OWNER','Maya'],['REVIEW DATE','Oct 20'],['SOURCE','Pilot task record']]){
+    const field=evidence.elements.find(e=>e.text===label)!,entry=evidence.elements.find(e=>e.text===value)!;
+    assert.equal(entry.group,handoff.group);
+    assert.equal(entry.x,field.x);
+    assert(entry.y>field.y&&entry.y+entry.h<=handoff.y+handoff.h);
+  }
+  const status=evidence.elements.find(e=>e.text==='SCHEDULED')!,badge=evidence.elements.find(e=>e.name==='Review status background')!;
+  assert.equal(status.group,badge.group);
+  assert(status.x>=badge.x&&status.x+status.w<=badge.x+badge.w);
+  assert(status.y>=badge.y&&status.y+status.h<=badge.y+badge.h);
   const c = createLayoutCandidate(deck, evidence.id, analysis.recommended);
   assert.equal(c.issues.length, 0);
   const source = evidence.elements.find(e => e.text.startsWith('Illustrative product state'))!;

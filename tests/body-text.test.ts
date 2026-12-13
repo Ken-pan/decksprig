@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {EditorState} from 'prosemirror-state';
 import {history,undo,redo,closeHistory} from 'prosemirror-history';
 import {element,blankSlide,newDeck,validateDeck} from '../src/core/model';
-import {bodyTextSchema,bodyDocument,bodyElement,bodySelection,selectBodyText,bodyFormat,bodyTextContent,bodyCaretContext} from '../src/core/body-text-model';
+import {formatParagraphs,bodyTextSchema,bodyDocument,bodyElement,bodySelection,selectBodyText,bodyFormat,bodyTextContent,bodyCaretContext} from '../src/core/body-text-model';
 import {bodyTextClipboard,readBodyTextClipboard,pasteBodyText,externalBodyClipboard} from '../src/core/body-text-clipboard';
 import {readHtmlClipboard} from '../src/core/html-clipboard';
 import {bodyTextPatch} from '../src/core/body-text-patch';
@@ -102,4 +102,22 @@ test('an untouched empty paragraph retains its explicit run when a different par
  ]});
  const x=editor(e);x.apply(selectBodyText(x.state,{start:4,end:4}));x.apply(x.state.tr.insertText('中'));
  assert.deepEqual(bodyElement(x.state.doc,e).paragraphs![0],e.paragraphs![0]);
+});
+
+test('list and indent shortcuts preserve caret formatting, stop before the next paragraph and undo locally',()=>{
+  const paragraphsIn=['Alpha','Beta'].map(text=>({runs:[{text}],align:'left' as const,spaceBefore:0,spaceAfter:0,indent:0,firstLineIndent:0}));
+  const x=editor(element('text',{text:'Alpha\nBeta',paragraphs:paragraphsIn}));
+  x.apply(selectBodyText(x.state,{start:0,end:6}));
+  x.apply(closeHistory(formatParagraphs(x.state,x.source,'numbers')));
+  const paragraphs=()=>bodyElement(x.state.doc,x.source).paragraphs!;
+  assert.deepEqual(paragraphs().map(p=>p.bullet),['1.',undefined]);
+  x.apply(selectBodyText(x.state,{start:2,end:2}));
+  x.apply(bodyFormat(x.state,{italic:true}));
+  x.apply(closeHistory(formatParagraphs(x.state,x.source,'indent')));
+  assert.equal(paragraphs()[0].indent,24);
+  assert.equal(bodyCaretContext(x.state,x.source).italic,true);
+  assert(undo(x.state,x.apply));assert.equal(paragraphs()[0].indent,0);
+  x.apply(formatParagraphs(x.state,x.source,'numbers'));
+  assert.equal(paragraphs()?.[0]?.bullet,undefined);
+  assert.equal(bodyTextContent(x.state.doc),x.source.text);
 });

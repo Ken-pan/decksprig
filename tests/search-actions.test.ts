@@ -1,3 +1,4 @@
+import { searchResultCopy, searchSelection } from '../src/search-result-copy';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { documentSearchActions, blockSearchActions, findSearchActions, selectionSearchActions, workspaceSearchActions, workspaceCommandBlocked, type SearchAction } from '../src/search-actions';
@@ -168,4 +169,66 @@ test('editor-only commands require an open document and respect history, source 
   assert.equal(workspaceCommandBlocked('Undo',editing,false),false);
   assert.equal(workspaceCommandBlocked('Redo',editing,false),true);
   assert.equal(workspaceCommandBlocked('Redo',{...editing,future:[deck]},false),false);
+});
+
+test('visible search hits identify notes, names and body text beyond the heading cutoff', () => {
+  const deck=templateDeck('portfolio'), slide=deck.slides[0];
+  deck.slides=[slide];
+  const text=slide.elements.find(e=>e.type==='text' && !e.hidden)!;
+  slide.elements=[text];
+  slide.hidden=true;
+  slide.notes='Discussion '.repeat(18)+'Operational readiness';
+  text.name='Layout '.repeat(21)+'Launch panel';
+  text.text='Intro '.repeat(28)+'Regional forecast';
+  text.locked=true;
+  const before=JSON.stringify(deck), actions=documentSearchActions(deck,()=>{});
+  const [page,object]=actions;
+  const notes=searchResultCopy(page,'readiness');
+  assert.match(notes.title.before,/Slide 1 · Speaker notes · Hidden from presentation/);
+  assert.equal(notes.detail.match,'readiness');
+  assert.equal(searchResultCopy(page,'forecast').detail.match,'forecast');
+  const name=searchResultCopy(object,'Launch 1',true);
+  assert.equal(name.title.match,'Launch');
+  assert.match(name.detail.before,/Object name · Slide 1 · Locked/);
+  const body=searchResultCopy(object,'forecast',true);
+  assert.equal(body.title.match,'forecast');
+  assert(body.title.before.startsWith('…') && body.title.before.length<52);
+  assert.equal(JSON.stringify(deck),before);
+});
+
+test('search excerpts preserve user spelling and do not import unrelated hidden text', () => {
+  const source=action('unicode','Ｓｔｕｄｉｏ  ﬃ  e\u0301quipe');
+  assert.equal(searchResultCopy(source,'studio').title.match,'Ｓｔｕｄｉｏ');
+  assert.equal(searchResultCopy(source,'ffi').title.match,'ﬃ');
+  assert.equal(searchResultCopy(source,'équipe').title.match,'e\u0301quipe');
+  const deck=templateDeck('portfolio'),slide=deck.slides[0];
+  const text=slide.elements.find(e=>e.type==='text' && !e.hidden)!;
+  slide.elements=[{...text,text:'Heading',fontSize:60},{...text,id:'second',text:'Visible phrase',fontSize:12},{...text,id:'secret',hidden:true,text:'Other content'}];
+  const result=searchResultCopy(documentSearchActions(deck,()=>{})[0],'phrase');
+  assert.equal(result.detail.match,'phrase');
+  assert(!result.detail.after.includes('Other content'));
+  const hidden=searchResultCopy(documentSearchActions(deck,()=>{})[0],'Other content');
+  assert(!JSON.stringify(hidden).includes('Other content'));
+});
+
+test('translated command aliases keep the actual action name', () => {
+  const [entry]=findSearchActions(blockSearchActions(()=>{}),'架构');
+  const copy=searchResultCopy(entry,'架构');
+  assert.equal(copy.title.before,'Insert architecture');
+  assert.equal(copy.detail.match,'架构');
+  assert.equal(searchResultCopy(entry,'').detail.match,'');
+});
+
+test('only a speaker note excerpt reveals its original range in the textarea', () => {
+  const deck=templateDeck('portfolio'),slide=deck.slides[0];
+  slide.notes='Summit kickoff.\r\n   Ｓｕｍｍｉｔ kickoff.\r\n Ｓｕｍｍｉｔ\n   findings — closing.';
+  const destinations:string[]=[];
+  const [page]=documentSearchActions(deck,(id,_,range)=>{
+    assert.equal(id,slide.id);
+    destinations.push(range?slide.notes.replace(/\r\n?/g,'\n').slice(range.start,range.end):'slide');
+  });
+  searchSelection(page,'summit findings').run();
+  searchSelection(page,'Slide 1').run();
+  searchSelection(page,'').run();
+  assert.deepEqual(destinations,['Ｓｕｍｍｉｔ\n   findings','slide','slide']);
 });

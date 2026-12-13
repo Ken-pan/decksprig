@@ -9,19 +9,15 @@
 .doc-library-toolbar {
   display:flex; align-items:center; flex-wrap:wrap; gap:12px;
   background:var(--dialog-surface);
-  margin:-10px calc(-1 * var(--dialog-gutter));
-  padding:10px var(--dialog-gutter);
+  margin:calc(-1 * var(--space-3)) calc(-1 * var(--dialog-end)) calc(-1 * var(--space-3)) calc(-1 * var(--dialog-gutter));
+  padding:var(--space-3) var(--dialog-gutter);
+  padding-inline-end:var(--dialog-end);
 }
 .doc-library-toolbar.is-sticky { position:sticky; z-index:2; top:calc(-1 * var(--dialog-gutter)); }
-.doc-library-search { display: flex; align-items: center; gap: 8px; flex: 1; min-width: min(100%, 20rem); padding: 0 12px; border: 1px solid var(--field-border); border-radius: var(--r-field); background: var(--field-surface); color: var(--text-secondary); }
-.doc-library-search > svg { flex: none; }
-:root .document-library .doc-library-search input[type='search'] { flex: 1; min-width: 0; min-height: max(36px, calc(1lh + 12px)); padding: 6px 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
-.doc-library-count { font-size: var(--ui-meta); font-variant-numeric: tabular-nums; }
-.doc-library-search:has(input:focus-visible) { outline: 2px solid var(--accent-line); outline-offset: 2px; }
-.doc-library-search input:focus-visible { outline: none; }
-.doc-library-search input::-webkit-search-cancel-button { display: none; }
+.doc-library-toolbar .doc-library-search { flex: 1; min-width: min(100%, 20rem); min-height: var(--control-md); }
+.doc-library-count { font-size: var(--ui-meta); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .doc-library-toolbar > .ui-action-menu-trigger > button { gap: 8px; }
-.doc-library-files { --library-columns: 3; --library-gap: 8px; display: grid; grid-template-columns: repeat(var(--library-columns), minmax(0, 1fr)); gap: var(--library-gap); margin: -8px; }
+.doc-library-files { --library-columns: 3; --library-gap: 8px; display: grid; grid-template-columns: repeat(var(--library-columns), minmax(0, 1fr)); gap: var(--library-gap); margin: -8px; margin-inline-end: calc(-1 * var(--dialog-bleed)); }
 .doc-library-files[data-windowed] { display: block; position: relative; overflow-anchor: none; }
 .doc-library-row { position: absolute; top: 0; left: 0; width: 100%; display: grid; grid-template-columns: repeat(var(--library-columns), minmax(0, 1fr)); gap: var(--library-gap); }
 /* The menu shares the metadata row. No absolute offsets depend on the
@@ -105,3 +101,25 @@
 @media (forced-colors: active) { .doc-library-cover { border-color: CanvasText; } .doc-library-search:focus-within { outline-color: Highlight; } }
 
 .doc-library-open:focus-visible { outline-offset: -2px; }
+
+/* Keep preview sizes useful as the desktop grows. The virtual row layout
+   reads the same column count from the library's content container. */
+@media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+  :root .modal.document-library-dialog,
+  :root .modal.library-quick-look {
+    width:clamp(1120px,82vw,2020px);
+    height:min(91dvh,1480px,calc(var(--ui-viewport-height) - 48px));
+  }
+  .document-library :is(.doc-library-search,.doc-library-actions,.doc-library-toolbar) svg.lucide {
+    width:clamp(16px,.8125rem,20px);height:clamp(16px,.8125rem,20px);flex:none
+  }
+  @container library (min-width:1240px) and (min-width:55rem) {
+    .doc-library-files[data-view='grid'] {--library-columns:4}
+  }
+  @container library (min-width:1500px) and (min-width:78rem) {
+    .doc-library-files[data-view='grid'] {--library-columns:5}
+  }
+  @container library (min-width:1840px) and (min-width:96rem) {
+    .doc-library-files[data-view='grid'] {--library-columns:6}
+  }
+}

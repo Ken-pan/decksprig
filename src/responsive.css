@@ -232,14 +232,12 @@
 .modal.document-library-dialog{width:1080px;height:min(850px,calc(var(--ui-viewport-height) - 48px))}
 .modal.font-library-dialog{width:720px;height:min(740px,calc(var(--ui-viewport-height) - 48px))}
 .modal.resource-modal{width:1180px;height:min(820px,calc(var(--ui-viewport-height) - 32px))}
-.resource-modal .modal-body{padding:0 24px;flex:1;overflow:hidden;display:flex;flex-direction:column}
 @media(max-width:760px){
   .modal.font-library-dialog{width:calc(100vw - 24px);height:min(740px,calc(var(--ui-viewport-height) - 24px))}
 }
 @media(max-width:600px){
   .modal.document-library-dialog{height:calc(var(--ui-viewport-height) - 24px)}
   .modal.resource-modal{height:calc(var(--ui-viewport-height) - 16px)}
-  .resource-modal .modal-body{padding:0 16px}
 }
 
 /* Leave room for a group path without shifting or resizing the page on entry. */

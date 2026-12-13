@@ -71,3 +71,11 @@ test('interrupted desktop reads get an ordinary media diagnosis without replayin
   const offline:typeof fetch=async()=>{throw new Error('Network offline');};
   assert.match(await explainLibraryOpenFailure('test',new TypeError('Failed to fetch'),offline),/connection/);
 });
+
+test('document matches preserve authored graphemes and distinguish project suffixes',async()=>{
+  const {labelParts}=await import('../src/core/search-text');
+  const title='Ｆｕｌｌｗｉｄｔｈ　研究 · Oﬃce Cafe\u0301';
+  assert.equal(libraryDocuments([{...documents[0],title}],'fullwidth  研究','title')[0].title,title);
+  assert.equal(labelParts(title,'office café')?.match,'Oﬃce Cafe\u0301');
+  assert.equal(labelParts('Product experience and research · Final · 03','',true)?.after,' · Final · 03');
+});

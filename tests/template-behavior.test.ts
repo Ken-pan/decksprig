@@ -6,6 +6,7 @@ import {validateDeck} from '../src/core/model';
 import {resolveDeckTextSizing,type TextSizeMeasure} from '../src/core/text-layout';
 import {applyOperations} from '../src/core/operations';
 import {clickOrders,autoEntranceOrders} from '../src/core/motion';
+import {resolveObjectMotion} from '../src/core/motion-sequence';
 import {matchSmartLayers} from '../src/core/smart-motion';
 import {createNextMotionState} from '../src/core/motion-authoring';
 import {manualLayoutSizing} from '../src/core/object-layout';
@@ -20,11 +21,11 @@ test('every authored page carries native flows, page guides and intentional play
   }}
 });
 test('editing and narrowing a template flow rewraps content without rewriting artwork or other pages',()=>{
-  const deck=resolveDeckTextSizing(authoredTemplateDeck('portfolio'),measure),before=JSON.stringify(deck),s=deck.slides[at('portfolio','evidence')],flow=s.autoLayouts!.find(l=>l.name==='Project showcase introduction')!;
-  const description=s.elements.find(e=>e.id===flow.order[1])!,headline=s.elements.find(e=>e.id===flow.order[0])!;
-  const next=applyOperations(deck,[{op:'set_group_layout',slideId:s.id,layout:{...flow,w:320}},{op:'update_element',slideId:s.id,elementId:headline.id,patch:{text:'The finished\nwork.'}}],deck.revision,'manual',measure);
+  const deck=resolveDeckTextSizing(authoredTemplateDeck('portfolio'),measure),before=JSON.stringify(deck),s=deck.slides[at('portfolio','evidence')],flow=s.autoLayouts!.find(l=>l.name==='Project showcase detail')!;
+  const description=s.elements.find(e=>e.id===flow.order[2])!,headline=s.elements.find(e=>e.id===flow.order[1])!;
+  const next=applyOperations(deck,[{op:'set_group_layout',slideId:s.id,layout:{...flow,w:196}},{op:'update_element',slideId:s.id,elementId:headline.id,patch:{text:'The completed review, confirmed and ready for delivery.'}}],deck.revision,'manual',measure);
   const changed=next.slides[at('portfolio','evidence')],body=changed.elements.find(e=>e.id===description.id)!,title=changed.elements.find(e=>e.id===headline.id)!;
-  assert.equal(next.revision,deck.revision+1);assert.ok(title.h>headline.h);assert.ok(body.y>description.y);assert.ok(body.y>=title.y+title.h+12-.01);assert.equal(body.w,320);
+  assert.equal(next.revision,deck.revision+1);assert.ok(title.h>headline.h);assert.ok(body.y>description.y);assert.ok(body.y>=title.y+title.h+12-.01);assert.equal(body.w,196);
   assert.ok(body.y+body.h<deck.height);
   assert.deepEqual(changed.elements.filter(e=>e.type==='image'),s.elements.filter(e=>e.type==='image'));assert.deepEqual(next.slides.filter(v=>v.id!==s.id),deck.slides.filter(v=>v.id!==s.id));assert.equal(JSON.stringify(deck),before);validateDeck(next);
 });
@@ -53,17 +54,17 @@ test('page grids actually anchor authored reading regions',()=>{
   const quote=authoredTemplateDeck('proposal'),page=quote.slides[at('proposal','quote')];assert.equal(page.autoLayouts!.find(l=>l.name==='Research rationale')!.x,columnBounds(quote,page)[4].x);
 });
 test('long copy fits complete text and short copy restores the preferred hierarchy',()=>{
-  const d=resolveDeckTextSizing(authoredTemplateDeck('report'),measure),s=d.slides[0],flow=s.autoLayouts!.find(l=>l.name==='Report introduction')!,title=s.elements.find(e=>e.id===flow.order[0])!,body=s.elements.find(e=>e.id===flow.order[1])!;
+  const d=resolveDeckTextSizing(authoredTemplateDeck('report'),measure),s=d.slides[0],flow=s.autoLayouts!.find(l=>l.name==='Report introduction')!,title=s.elements.find(e=>e.id===flow.order[0])!,body=s.elements.find(e=>e.name==='Report period')!;
   const copy='Quarterly performance\nand priorities.',description='A review of this quarter’s progress, the supporting evidence, and priorities for the next period.';
   const next=applyOperations(d,[{op:'update_element',slideId:s.id,elementId:title.id,patch:{text:copy}},{op:'update_element',slideId:s.id,elementId:body.id,patch:{text:description}}],d.revision,'manual',measure);
-  const texts=next.slides[0].elements.filter(e=>flow.order.includes(e.id));assert.deepEqual(texts.slice(0,2).map(e=>e.text),[copy,description]);assert.ok(texts.at(-1)!.y+texts.at(-1)!.h<=flow.y+flow.textFitHeight!+.1);assert.ok(texts[0].fontSize<title.layoutItem!.basisFontSize!);
+  const texts=next.slides[0].elements.filter(e=>e.id===title.id||e.id===body.id);assert.deepEqual(texts.map(e=>e.text),[copy,description]);assert.ok(texts[0].y+texts[0].h<=flow.y+flow.textFitHeight!+.1);assert.ok(texts[0].fontSize<title.layoutItem!.basisFontSize!);
   const restored=applyOperations(next,[{op:'update_element',slideId:s.id,elementId:title.id,patch:{text:'Report.'}},{op:'update_element',slideId:s.id,elementId:body.id,patch:{text:'Q4 2026'}}],next.revision,'manual',measure);
   assert.equal(restored.slides[0].elements.find(e=>e.id===title.id)!.fontSize,title.layoutItem!.basisFontSize);
   assert.deepEqual(next.slides[0].elements.filter(e=>e.type==='image'),s.elements.filter(e=>e.type==='image'));
   assert.equal(manualLayoutSizing(title,{fontSize:80}).layoutItem!.basisFontSize,80);
 });
 test('excessive copy remains complete at the readable limit rather than being clipped',()=>{
-  const d=authoredTemplateDeck('portfolio'),s=d.slides[at('portfolio','evidence')],title=s.elements.find(e=>e.name==='The work,')!,copy='A substantial explanation of the evidence. '.repeat(50);
+  const d=authoredTemplateDeck('portfolio'),s=d.slides[at('portfolio','evidence')],title=s.elements.find(e=>e.id===s.autoLayouts!.find(l=>l.name==='Project showcase title')!.order[0])!,copy='A substantial explanation of the evidence. '.repeat(50);
   const next=applyOperations(d,[{op:'update_element',slideId:s.id,elementId:title.id,patch:{text:copy}}],d.revision,'manual',measure),changed=next.slides[at('portfolio','evidence')].elements.find(e=>e.id===title.id)!;
   assert.equal(changed.text,copy);assert.equal(changed.fontSize,36);assert.ok(changed.h>s.autoLayouts!.find(l=>l.order.includes(title.id))!.textFitHeight!);assert.equal(changed.maxLines,undefined);
 });
@@ -87,4 +88,24 @@ test('editorial media reveals and dense evidence fades follow the authored hiera
 
 test('curated starters only use smart transitions with an actual moving shared object',()=>{
  for(const c of COLLECTIONS){const d=templateDeck(c.id);assert.equal(d.slides.length,24);for(let i=0;i<d.slides.length;i++)if(d.slides[i].transition?.effect==='smart'){assert.ok(i>0);const plan=matchSmartLayers(d.slides[i-1],d.slides[i]);assert.equal(plan.issues.length,0);assert.ok(plan.pairs.some(p=>p.basis==='key'&&p.changed.length));}}
+});
+
+
+test('authored click builds use explicit cues so reduced motion preserves each reveal boundary',()=>{
+ for(const c of COLLECTIONS){
+  const entries=templateDeck(c.id).slides.flatMap(s=>resolveObjectMotion(s).entries).filter(e=>e.trigger==='click');
+  assert(entries.length>0,c.id);
+  assert(entries.every(e=>!e.legacy&&e.phase==='in'&&e.cue>0),c.id);
+ }
+});
+
+test('the annotated evidence detail belongs only to the third reveal',()=>{
+ for(const [collection,number] of [['portfolio',10],['review',10],['pitch',8]] as const){
+  const s=templateDeck(collection).slides[number];
+  const detail=s.elements.find(e=>e.name==='Separate enlarged evidence detail')!;
+  const explanation=s.elements.find(e=>e.text==='Linked evidence')!;
+  const plan=resolveObjectMotion(s);
+  assert.equal(plan.entries.find(e=>e.id===detail.id)?.cue,3);
+  assert.equal(plan.entries.find(e=>e.id===explanation.id)?.cue,3);
+ }
 });

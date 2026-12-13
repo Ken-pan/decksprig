@@ -65,6 +65,7 @@ export class Editor {
   noticeSequence = $state(0);
   noticeHistory = $state<Array<{id:number; message:string; tone:NoticeTone; time:number}>>([]);
   saveFailed = $state(false);
+  saveConflict = $state(false);
   private backupFailed = false;
   notify(message: string, tone: NoticeTone = 'success') {
     this.noticeTone = tone; this.notice = message; this.noticeSequence++;
@@ -185,6 +186,7 @@ export class Editor {
     try{const modes=JSON.parse(localStorage.getItem('deck-studio-view-modes')||'{}');this.sourceMode=position?.sourceMode??(typeof modes?.[this.deck!.id]==='boolean'?modes[this.deck!.id]:Boolean(this.slide?.source?.render));}catch{this.sourceMode=position?.sourceMode??Boolean(this.slide?.source?.render);}
     this.pastContext=[];this.futureContext=[];this.futureBeforeContext=[];this.additiveSelection=false;this.layerPickerId='';this.lastMerge='';this.lastMergeTime=0;
     this.saveFailed = false;
+    this.saveConflict = false;
     if (draftError) this.notify(draftError, 'warning');
     if (draft.restore) { this.notify('Recovered unsaved changes from this browser'); this.scheduleSave(); }
     this.rememberPosition();
@@ -232,13 +234,19 @@ export class Editor {
     this.chooseSlide(id,true);
   }
   selectAllSlides(){if(!this.deck)return;this.selectedSlides=this.deck.slides.map(slide=>slide.id);this.slideAnchor=this.slideAnchor||this.activeId;}
-  duplicateSlides(ids:readonly string[]=this.selectedSlides):string[] {
+  duplicateSlides(ids:readonly string[]=this.selectedSlides,drop?:{target:string;after:boolean;revision:number}):string[] {
     if(!this.deck)return [];
     try{
       const order=selectedSlideOrder(this.deck.slides.map(slide=>slide.id),ids);if(!order.length)return [];
       if(this.deck.slides.length+order.length>500)throw new Error('A document can contain up to 500 slides.');
       const originals=new Map(this.deck.slides.map(slide=>[slide.id,slide])),copies=order.map(id=>({...clone(originals.get(id)!),id:uid('slide')}));
-      let afterId=order.at(-1)!;const ops:Operation[]=copies.map(slide=>{const op:Operation={op:'add_slide',slide,afterId};afterId=slide.id;return op;});
+      const index=drop?this.deck.slides.findIndex(s=>s.id===drop.target):-1;
+      if(drop&&(index<0||drop.revision!==this.deck.revision))return [];
+      const anchor=drop?this.deck.slides[index+(drop.after?0:-1)]?.id:order.at(-1);
+      let afterId=anchor;
+      const ops:Operation[]=copies.map(slide=>{const op:Operation={op:'add_slide',slide,afterId};afterId=slide.id;return op;});
+      // add_slide without an anchor appends. Put a leading drop first in the same transaction.
+      if(!anchor)ops.push({op:'reorder_slides',ids:[...copies,...this.deck.slides].map(s=>s.id)});
       const revision=this.deck.revision,sourceMode=this.preferredSourceMode;this.commit(ops);if(this.deck.revision===revision)return [];
       this.chooseSlide(copies[0].id,true);this.selectedSlides=copies.map(slide=>slide.id);this.slideAnchor=copies[0].id;this.sourceMode=sourceMode;
       this.notify(`${copies.length===1?'Slide':`${copies.length} slides`} duplicated · Undo available`);return this.selectedSlides;
@@ -382,36 +390,73 @@ export class Editor {
     this.commit(ops, '', 'manual', revision);
     if(this.slide?.elements.some(v=>v.id===e.id)){this.selected = [e.id];this.selectedGroup='';}
   }
-  private copyMembers() {
+  private copyMembers(selection=this.selected) {
     if(!this.slide)return[];
-    const selected=new Set(this.selected);
+    const selected=new Set(selection);
     const tree=this.containerTree!;
-    for(const id of selectionRoots(this.slide,this.selected,this.selectionScope))if(tree.groupById.has(id))for(const e of tree.descendants(id))selected.add(e.id);
+    for(const id of selectionRoots(this.slide,selection,this.selectionScope))if(tree.groupById.has(id))for(const e of tree.descendants(id))selected.add(e.id);
     return this.slide.elements.filter(e=>selected.has(e.id));
   }
-  private duplicateObjects(source:SlideElement[],layouts:GroupLayout[],containers:SlideGroup[],offset:number|{x:number;y:number}=24,preserveParent=false,extra:Operation[]=[],detach=false) {
+  private duplicateObjects(source:SlideElement[],layouts:GroupLayout[],containers:SlideGroup[],offset:number|{x:number;y:number}=24,placement:'paste'|'duplicate'|'canvas'='paste',extra:Operation[]=[],detach=false) {
     if(!this.slide||!source.length)return;
-    const complete=containers,targetParent=this.editingGroup||undefined;
+    const complete=containers,targetParent=this.editingGroup||undefined,preserveParent=placement!=='paste';
     const ids=new Map([...source.map(e=>[e.id,uid()] as const),...complete.map(g=>[g.id,uid('group')] as const)]);
     const delta=typeof offset==='number'?{x:offset,y:offset}:offset;
-    const es=source.map(e=>{const parent=preserveParent?e.group:targetParent,v={...(detach?detachClipboardStyles(e):e),id:ids.get(e.id)!,x:e.x+delta.x,y:e.y+delta.y,locked:false,group:e.group?ids.get(e.group)??parent:parent};if(!v.group)delete v.group;if(!preserveParent&&(!e.group||!ids.has(e.group)))delete v.layoutItem;return v;});
-    const ops:Operation[]=[...extra,...complete.map(g=>({op:'set_group' as const,slideId:this.slide!.id,group:{...g,id:ids.get(g.id)!,parent:g.parent?ids.get(g.parent)??(preserveParent?g.parent:targetParent):preserveParent?undefined:targetParent,...(!preserveParent&&(!g.parent||!ids.has(g.parent))?{layoutItem:undefined}:{})}}))];
+    // Free placement must not reflow the original auto layout. Preserve nested
+    // relationships inside the copy, including hidden children and layout frames.
+    const parentOf=(id?:string)=>{
+      if(id&&ids.has(id))return ids.get(id);
+      if(placement==='canvas'&&id&&this.containerTree?.layouts.has(id))return undefined;
+      return preserveParent?id:targetParent;
+    };
+    const es=source.map(e=>{
+      const v={...(detach?detachClipboardStyles(e):e),id:ids.get(e.id)!,x:e.x+delta.x,y:e.y+delta.y,locked:false,group:parentOf(e.group)};
+      if(!v.group)delete v.group;
+      if((!preserveParent||!v.group)&&(!e.group||!ids.has(e.group)))delete v.layoutItem;
+      return v;
+    });
+    const ops:Operation[]=[...extra];
+    for(const g of complete){
+      const parent=parentOf(g.parent);
+      const group={...g,id:ids.get(g.id)!,parent};
+      if((!preserveParent||!parent)&&(!g.parent||!ids.has(g.parent)))delete group.layoutItem;
+      ops.push({op:'set_group',slideId:this.slide.id,group});
+    }
     ops.push(...es.map(element=>({op:'add_element' as const,slideId:this.slide!.id,element})));
     for(const l of layouts)if(ids.has(l.id)&&l.order.every(id=>ids.has(id)))ops.push({op:'set_group_layout',slideId:this.slide.id,layout:{...l,id:ids.get(l.id)!,x:l.x+delta.x,y:l.y+delta.y,order:l.order.map(id=>ids.get(id)!)}});
     const revision=this.deck!.revision;this.commit(ops);if(this.deck!.revision===revision)return;
     const root=complete.find(g=>!g.parent||!ids.has(g.parent));
     const visible=es.filter(e=>!e.hidden);this.selected=(visible.length?visible:es).map(e=>e.id);this.selectedGroup=root?ids.get(root.id)!:'';
+    if(placement==='canvas'&&this.editingGroup&&this.containerTree?.layouts.has(this.editingGroup))this.editingGroupId='';
     if(preserveParent&&complete.some(g=>g.id===this.editingGroup))this.editingGroupId=root?.parent??'';
     return es.map(e=>e.id);
   }
-  private copiedContent() {
-    const members=this.copyMembers(),copied=new Set(members.map(e=>e.id)),tree=this.containerTree;
-    const roots=new Set(this.slide?selectionRoots(this.slide,this.selected,this.selectionScope):[]);
+  private copiedContent(selection=this.selected) {
+    const members=this.copyMembers(selection),copied=new Set(members.map(e=>e.id)),tree=this.containerTree;
+    const roots=new Set(this.slide?selectionRoots(this.slide,selection,this.selectionScope):[]);
     const groups=tree?tree.groups.filter(g=>(roots.has(g.id)||tree.ancestors(g.id).some(id=>roots.has(id)))&&tree.descendants(g.id).every(e=>copied.has(e.id))):[];
     const groupIds=new Set(groups.map(g=>g.id)),layouts=(this.slide?.autoLayouts??[]).filter(l=>groupIds.has(l.id));
     return {members,groups,layouts};
   }
-  duplicateSelection() { const c=this.copiedContent();this.duplicateObjects(c.members,c.layouts,c.groups,24,true); }
+  // Repeat only an uninterrupted series. A selection or revision change resets the offset.
+  private lastDragCopy?:{selection:string[];revision:number;dx:number;dy:number};
+  duplicateAt(ids:string[],dx:number,dy:number) {
+    if(!this.slide||!ids.length||Math.abs(dx)+Math.abs(dy)<.001)return;
+    const c=this.copiedContent(ids);
+    if(c.members.some(e=>e.locked))return;
+    if(this.duplicateObjects(c.members,c.layouts,c.groups,{x:dx,y:dy},'canvas')){
+      this.lastDragCopy={selection:this.selected,revision:this.deck!.revision,dx,dy};
+    }
+  }
+  duplicateSelection() {
+    const last=this.lastDragCopy;
+    if(last&&last.selection===this.selected&&last.revision===this.deck?.revision){
+      this.duplicateAt(this.selected,last.dx,last.dy);
+      return;
+    }
+    const c=this.copiedContent();
+    this.duplicateObjects(c.members,c.layouts,c.groups,24,'duplicate');
+  }
   copy(slideId?:string,announce=true) {
     if(!this.deck||!this.slide)return;
     const slide=slideId?this.deck.slides.find(s=>s.id===slideId):this.slide;if(!slide)return;
@@ -461,7 +506,7 @@ export class Editor {
     const step=Math.max(originalHere?0:-1,...alive.map(p=>p.step))+1;
     const members=prepared?.content.members??this.clipboard;
     const offset=pasteOffset(members,this.clipboardLayouts,this.deck,step,placement);
-    const ids=this.duplicateObjects(members,this.clipboardLayouts,this.clipboardGroups,offset,false,prepared?.operations,c?.deckId!==this.deck.id);
+    const ids=this.duplicateObjects(members,this.clipboardLayouts,this.clipboardGroups,offset,'paste',prepared?.operations,c?.deckId!==this.deck.id);
     if(ids?.length){if(!placement.inPlace&&!placement.point)this.pastedCopies.push({deckId:this.deck.id,slideId:this.slide.id,ids,step});this.notify('Objects pasted · Undo is available');}
   }
   reorderSelection(direction:StackDirection) { if(!this.slide)return;const ids=reorderedSelection(this.slide,this.selected,direction,this.selectionScope);if(ids.some((id,i)=>id!==this.slide!.elements[i].id))this.commit([{op:'reorder_elements',slideId:this.slide.id,ids}]); }
@@ -546,9 +591,9 @@ export class Editor {
           // Never replace edits made while measurement or transport was pending.
           if (this.deck.id === d.id && this.deck.revision === d.revision) this.deck = d;
           this.savedRevision = d.revision;
-          this.saveState = this.deck.revision > d.revision ? 'Saving…' : savedDocumentLabel; this.error = ''; this.saveFailed = false;
+          this.saveState = this.deck.revision > d.revision ? 'Saving…' : savedDocumentLabel; this.error = ''; this.saveFailed = false; this.saveConflict = false;
           await this.backup();
-        } catch (e: any) { this.error = e.message; this.saveFailed = true; this.saveState = 'Not saved'; break; }
+        } catch (e: any) { this.error = e.message; this.saveFailed = true; this.saveConflict = e.status === 409; this.saveState = 'Not saved'; break; }
       }
     } finally { this.saving = false; }
   }

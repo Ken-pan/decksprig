@@ -46,7 +46,8 @@ export function bindNativeSlide(slide:Slide, deck:Pick<Deck,'width'|'height'> & 
       // A paired heading font is a style choice, not a local override.
       binding.overrides=binding.overrides.filter(key=>key!=='fontFamily');
     }
-    binding.fill=colorRole(e.fill,system);binding.stroke=colorRole(e.stroke,system);
+    binding.fill=colorRole(e.fill,system)??(e.type==='rect'?colorRole(e.fill,system,true):undefined);
+    binding.stroke=colorRole(e.stroke,system);
     return Object.values(binding).some(Boolean)?{...cloneDocumentData(e),design:binding}:cloneDocumentData(e);
   })};
 }

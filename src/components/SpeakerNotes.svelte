@@ -3,7 +3,34 @@
   import {X} from '@lucide/svelte';
   import {editor} from '../core/editor.svelte';
   import {IconButton} from './ui';
-  let {close}:{close:()=>void}=$props();
+  import type {NoteRange} from '../search-actions';
+  let {close,match,consumed}:{close:()=>void;match?:NoteRange;consumed:()=>void}=$props();
+  $effect(()=>{
+    if (match) {
+      revealNoteRange(field, match);
+      consumed();
+    }
+  });
+  function revealNoteRange(field:HTMLTextAreaElement, range:NoteRange) {
+    field.focus({preventScroll:true});
+    field.setSelectionRange(range.start,range.end);
+    // Selection alone doesn't scroll a textarea in Chromium. Measure wrapped
+    // lines in a hidden copy without touching the value or undo stack.
+    if (field.scrollHeight<=field.clientHeight) return;
+    const probe=field.cloneNode(false) as HTMLTextAreaElement;
+    probe.removeAttribute('id');
+    probe.style.cssText=`position:fixed;inset:0 auto auto 0;visibility:hidden;overflow:hidden;height:0;min-height:0;width:${field.clientWidth}px`;
+    probe.value=field.value.slice(0,range.start)+'\u200b';
+    field.after(probe);
+    const lineBottom=probe.scrollHeight;
+    probe.remove();
+    // The panel starts at zero height during its opening transition. Keep the
+    // first matched line on screen, leaving room for a second line below.
+    const lineHeight=parseFloat(getComputedStyle(field).lineHeight);
+    const preceding=Math.max(0,Math.floor(field.clientHeight/lineHeight/2)-1);
+    field.scrollTop=lineBottom-(preceding+1)*lineHeight;
+  }
+
   let field:HTMLTextAreaElement;
   function launcher(){
     return field.closest('.stage-column')?.querySelector<HTMLButtonElement>('[aria-label="Notes"]');
@@ -38,6 +65,10 @@
   .notes-heading label{margin:0;color:var(--text-secondary);font-weight:var(--ui-weight-medium)}
   :global(.notes-panel) textarea{min-height:0;min-width:0;scroll-padding-block:4px}
   :global(.notes-panel) textarea:focus-visible{outline-offset:3px;border-radius:var(--r-sm)}
+  @media(min-width:1101px) and (min-height:720px) and (pointer:fine) {
+    :global(.stage-column > .notes-panel){height:clamp(150px,9.5rem,min(28dvh,320px))}
+    :global(.notes-panel) textarea:focus-visible{outline-offset:5px}
+  }
   @media(min-width:761px) and (hover:hover) and (pointer:fine) {
     :global(.notes-panel){padding:12px 20px 16px;gap:8px}
     @media(max-height:620px),(max-width:1100px) and (max-height:740px) {

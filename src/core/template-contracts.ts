@@ -1,6 +1,6 @@
 import type {BlockOptions} from './deck-block-schema';
 import type {Chart} from './chart-schema';
-export type TemplateOptions={structure?:'designed'|'block';density?:'presentation'|'reading';count?:number;mirror?:boolean;noImage?:boolean;coverVisual?:'illustration'|'photo';imageFit?:'contain'|'cover';imageShape?:'landscape'|'portrait';heading?:string;body?:string;items?:[string,string][];dates?:string[];itemOffset?:number;cells?:string[][];chart?:Chart;chartTheme?:'theme'|'local';source?:string;block?:Partial<BlockOptions>};
+export type TemplateOptions={structure?:'designed'|'block';featuredStory?:true;density?:'presentation'|'reading';count?:number;mirror?:boolean;noImage?:boolean;coverVisual?:'illustration'|'photo';imageFit?:'contain'|'cover';imageShape?:'landscape'|'portrait';heading?:string;body?:string;items?:[string,string][];dates?:string[];itemOffset?:number;cells?:string[][];chart?:Chart;chartTheme?:'theme'|'local';source?:string;block?:Partial<BlockOptions>};
 export type TemplateContract={task:string;required:string[];optional:string[];counts:number[];variants:string[];fallback:string;capacity:string};
 export const DEFAULT_DASHBOARD_ITEMS:[string,string][]=[
  ['Completion','68%\nTarget 70% · +26 pp · Below target'],
@@ -55,6 +55,7 @@ export function templateContract(id:string):TemplateContract{return TEMPLATE_CON
 export const CORE_PROTOTYPES=Object.keys(TEMPLATE_CONTRACTS).filter(id=>!['team','solution'].includes(id));
 
 export const editableTemplateItems=(id:string)=>['architecture','gantt','kanban','swot','funnel','roadmap','workstreams','hierarchy','summary','content','agenda','insights','team','process','solution','timeline','annotation','gallery','appendix','case-study','decision','dashboard','risks'].includes(id);
+export const templateImageOptions=(collection:string,layout:string)=>layout==='gallery'||collection==='portfolio'&&layout==='evidence'||collection==='proposal'&&layout==='annotation';
 export const editableTemplateBody=(id:string)=>!['facts','audience','metrics','q-and-a'].includes(id);
 
 export function defaultTemplateCount(id:string):number{return ({architecture:5,gantt:4,kanban:3,swot:4,funnel:4,timeline:4,dashboard:4,gallery:3,table:4,'category-chart':8,composition:4,trend:1,matrix:6,hierarchy:7,'case-study':4} as Record<string,number>)[id]??3;}

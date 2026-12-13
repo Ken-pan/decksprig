@@ -1,10 +1,11 @@
 <script lang="ts">
+  import DialogHeader from './ui/DialogHeader.svelte';
   import NumberField from './ui/NumberField.svelte';
   import Notice from './ui/Notice.svelte';
   import {Button} from './ui';
   import {popoverFocus,restoreFocus} from '../ui-focus';
   import {onMount,tick} from 'svelte';
-  import {ChevronRight,Ruler,X,Link,Unlink} from '@lucide/svelte';
+  import {ChevronRight,Ruler,Link,Unlink} from '@lucide/svelte';
   import {editor} from '../core/editor.svelte';
   import {pageLayout,pageLayoutOperations} from '../core/page-layout';
   import type {PageLayout} from '../core/model';
@@ -84,10 +85,7 @@
     commit({...layout,margins:{top:value,right:value,bottom:value,left:value}},'margins');
   }
 
-  function savePreferences(){
-    try{localStorage.setItem('deck-studio-layout-view',JSON.stringify({guides:editor.layoutGuides,snapping:editor.snapping,increment:editor.snapToIncrement}));}
-    catch{/* view preferences are optional */}
-  }
+  import {restoreLayoutView,savePreferences} from '../layout-view';
 
   function key(event:KeyboardEvent){
     if(event.key==='Escape'&&!event.defaultPrevented&&!event.isComposing&&event.keyCode!==229){
@@ -99,12 +97,7 @@
 
   $effect(()=>{const slideId=editor.slide?.id;if(open){error=null;if(!slideId)close();}});
   onMount(()=>{
-    try{
-      const stored=JSON.parse(localStorage.getItem('deck-studio-layout-view')??'{}');
-      if(typeof stored.guides==='boolean')editor.layoutGuides=stored.guides;
-      if(typeof stored.snapping==='boolean')editor.snapping=stored.snapping;
-      if(typeof stored.increment==='boolean')editor.snapToIncrement=stored.increment;
-    }catch{/* defaults */}
+    restoreLayoutView();
     const observer=new ResizeObserver(position);
     if(popup)observer.observe(popup);
     window.addEventListener('resize',position);
@@ -135,10 +128,7 @@
 <div bind:this={popup} {id} use:popoverFocus={{close:()=>popup?.hidePopover(),origin:()=>trigger}} popover="auto" inert={!open}
   class="page-layout-popover canvas-controls-popover" role="dialog" tabindex="-1" aria-label="Slide layout settings"
   ontoggle={toggled} onbeforetoggle={event=>open=event.newState==='open'} onkeydown={key}>
-  <header>
-    <strong>Slide layout</strong>
-    <Button kind="icon" aria-label="Close layout settings" onclick={close}><X size={16}/></Button>
-  </header>
+  <DialogHeader compact title="Slide layout" closeLabel="Close layout settings" onclose={close} />
   {#if layout}
     <div class="layout-settings-body" bind:this={body}>
       <section class="layout-section" aria-labelledby={id+'-margins'}>
@@ -195,9 +185,7 @@
   .page-layout-trigger > span{flex:1}
   .page-layout-popover{width:min(304px,calc(100vw - 24px));overflow:hidden}
   .page-layout-popover:popover-open{display:flex;flex-direction:column}
-  header,footer{flex:none;background:var(--surface-overlay);display:flex;align-items:center;padding:8px 12px}
-  header{justify-content:space-between;border-bottom:1px solid var(--border-subtle)}
-  header strong{font-size:var(--ui-body);font-weight:var(--ui-weight-semibold)}
+  footer{flex:none;background:var(--surface-overlay);display:flex;align-items:center;padding:8px 12px}
   footer{border-top:1px solid var(--border-subtle);justify-content:flex-end}
   .layout-settings-body{min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:12px;--property-control-height:36px;padding:12px;display:flex;flex-direction:column;gap:16px}
   .layout-section{display:grid;gap:8px;min-width:0}
@@ -215,5 +203,5 @@
     .layout-settings-body{--property-control-height:44px}
     .page-layout-trigger,.margin-presets :global(button),footer :global(button){min-height:44px}
   }
-  @media(forced-colors:active){header,footer{border-color:CanvasText}}
+  @media(forced-colors:active){footer{border-color:CanvasText}}
 </style>

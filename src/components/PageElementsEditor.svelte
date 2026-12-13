@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { Button, Checkbox, CheckboxGroup, DialogFooter, Disclosure, Field, SegmentedControl } from './ui';
   import {Trash2} from '@lucide/svelte';
   import NumberField from './ui/NumberField.svelte';
   import {onMount,tick} from 'svelte';
   import {restoreFocus} from '../ui-focus';
-  import {uiDisclosure} from '../ui-motion';
   import Notice from './ui/Notice.svelte';
   import {editor} from '../core/editor.svelte';
   import {cloneDocumentData} from '../core/document-data';
@@ -13,7 +13,6 @@
   import {slideLabel} from '../core/slide-label';
   import Dialog from './Dialog.svelte';
   import SlideCanvas from './SlideCanvas.svelte';
-  import {Button, DialogFooter, SegmentedControl} from './ui';
   let {onclose}: {onclose: () => void} = $props();
   const capturedId = editor.deck!.id;
   let settings = $state<PageElements>(cloneDocumentData(pageElementsSettings(editor.deck!, editor.slide!)));
@@ -91,26 +90,25 @@
 <Dialog title="Slide details" wide onclose={onclose}>
   <div class="page-elements-workspace">
     <div class="page-elements-form" bind:this={form} hidden={compact&&previewOpen} onfocusin={event=>{editOrigin=event.target as HTMLElement;}}>
-      <label class="check-label"><input type="checkbox" bind:checked={settings.pageNumbers} />Page numbers</label>
-      <label class="field-label">Slide label<input aria-label="Slide label" bind:value={settings.header} maxlength="300" placeholder="Project or section" /></label>
+      <Checkbox label="Page numbers" bind:checked={settings.pageNumbers}/>
+      <Field label="Slide label">{#snippet children(control)}<input {...control} aria-label="Slide label" bind:value={settings.header} maxlength="300" placeholder="Project or section" />{/snippet}</Field>
       <div class="page-elements-scope">
         <div class="field-label"><span>Apply to</span><SegmentedControl class="seg-compact" label="Slide details scope" options={[{value:'all',label:'All slides'},{value:'slide',label:'This slide'}]} value={scope} onchange={value => scope = value} /></div>
         {#if scope==='all'}<p class="hint">Includes new slides.</p>{/if}
       </div>
-      <details use:uiDisclosure>
-        <summary>More details</summary>
+      <Disclosure label="More details" divided>
         <div class="extra-settings">
-          <div class="visibility-settings">
-            <label class="check-label"><input type="checkbox" bind:checked={settings.hideOnCover} />Hide on cover</label>
-            <label class="check-label"><input type="checkbox" bind:checked={settings.hideOnBreaks} />Hide on section slides</label>
-            
-          </div>
+          <CheckboxGroup label="Page number visibility">
+            <Checkbox label="Hide on cover" bind:checked={settings.hideOnCover}/>
+            <Checkbox label="Hide on section slides" bind:checked={settings.hideOnBreaks}/>
+
+          </CheckboxGroup>
           {#if settings.pageNumbers}<div class="number-fields">
-            <label class="field-label">Format<select aria-label="Page number format" bind:value={settings.numberFormat}><option value="padded">01, 02, 03</option><option value="number">1, 2, 3</option><option value="total">1 / Total</option></select></label>
+            <Field label="Format">{#snippet children(control)}<select {...control} aria-label="Page number format" bind:value={settings.numberFormat}><option value="padded">01, 02, 03</option><option value="number">1, 2, 3</option><option value="total">1 / Total</option></select>{/snippet}</Field>
             {#key numberReset}<NumberField label="First page number" prefix="Start at" preset="page" min={0} max={10000} value={settings.startAt} onvaliditychange={valid=>numberValid=valid} onchange={value=>settings.startAt=value}/>{/key}
           </div>{/if}
-          <label class="field-label">Footer note<input aria-label="Footer note" bind:value={settings.footer} maxlength="300" placeholder="Confidential · Optional" /></label>
-          <label class="field-label">Date<input aria-label="Date text" bind:value={settings.date} maxlength="100" placeholder="Optional" /></label>
+          <Field label="Footer note">{#snippet children(control)}<input {...control} aria-label="Footer note" bind:value={settings.footer} maxlength="300" placeholder="Confidential · Optional" />{/snippet}</Field>
+          <Field label="Date">{#snippet children(control)}<input {...control} aria-label="Date text" bind:value={settings.date} maxlength="100" placeholder="Optional" />{/snippet}</Field>
           <div class="logo-settings">
             <span class="field-label">Logo</span>
             {#if settings.logo}<div class="chosen-logo"><img src={settings.logo.src} alt="Selected logo" /><span>{settings.logo.name}</span><Button tone="danger" aria-label="Remove logo" onclick={() => settings.logo = undefined}><Trash2 size={16}/>Remove</Button></div>{/if}
@@ -120,11 +118,11 @@
           <p class="hint">Use <code>{'{section}'}</code> for the section or <code>{'{title}'}</code> for the document title. Numbers follow slide order, including hidden slides and covers.</p>
           <Button variant="secondary" onclick={resetDetails}>Reset details</Button>
         </div>
-      </details>
+      </Disclosure>
     </div>
     <div class="page-elements-preview" hidden={compact&&!previewOpen} role="region" aria-label="Slide details preview" tabindex="-1" style:--preview-ratio={editor.deck!.width/editor.deck!.height} bind:this={previewPane}>
       <div class="preview-caption"><span>{slideLabel(editor.deck!.slides.findIndex(s => s.id === editor.activeId))}</span><span>{hidePageElements(editor.slide!, editor.deck!.slides.findIndex(s => s.id === editor.activeId), settings) ? 'Details hidden on this slide' : 'Preview'}</span></div>
-      <div class="preview-page"><SlideCanvas deck={editor.deck!} slide={preview.slide} interactive={false} /></div>
+      <div class="preview-page ui-preview-frame"><SlideCanvas deck={editor.deck!} slide={preview.slide} interactive={false} /></div>
     </div>
     <div class="page-elements-feedback">
       {#if fontsLoading}<p class="hint" role="status">Loading document fonts…</p>{/if}
@@ -151,23 +149,18 @@
   .page-elements-feedback:empty{display:none}
   .page-elements-preview:focus-visible{outline:2px solid var(--accent-line);outline-offset:4px;border-radius:var(--r-item)}
   .page-elements-form input:not([type=checkbox]),.page-elements-form select{width:100%;min-width:0}
-  .visibility-settings{display:flex;flex-direction:column;gap:4px}
   .number-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.7fr);gap:12px}
   .logo-settings{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
   .chosen-logo{display:flex;align-items:center;gap:8px;width:100%;min-width:0}.chosen-logo img{width:48px;height:28px;object-fit:contain}.chosen-logo span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--ui-label)}
   .logo-settings .logo-file{display:none}
-  .check-label{display:flex;align-items:center;gap:8px;min-height:32px;font-size:var(--ui-text)}
-  .check-label input[type=checkbox]{width:18px;height:18px;min-width:18px;flex:none;padding:0}
   .preview-caption{display:flex;justify-content:space-between;gap:8px;color:var(--text-secondary);font-size:var(--ui-label)}
-  .preview-page{overflow:hidden;border:1px solid var(--border-default);border-radius:var(--r-item);background:var(--surface-sunken)}
+  .preview-page{background:var(--surface-sunken)}
   p{margin:0}
-  details summary{cursor:pointer;font-size:var(--ui-text);min-height:32px;align-content:center}
-  .extra-settings{padding-top:16px}code{font-size:inherit;overflow-wrap:anywhere}
+  code{font-size:inherit;overflow-wrap:anywhere}
   @media(max-width:760px){
     .page-elements-workspace{grid-template-columns:minmax(0,1fr);gap:24px}
-    .check-label,details summary{min-height:44px}
     .number-fields select{min-height:44px}
     .preview-page{align-self:center;width:min(100%,calc(max(100px,100dvh - 15rem) * var(--preview-ratio)))}
   }
-  @media(forced-colors:active){.preview-page{border-color:CanvasText}.page-elements-preview:focus-visible{outline-color:Highlight}}
+  @media(forced-colors:active){.page-elements-preview:focus-visible{outline-color:Highlight}}
 </style>

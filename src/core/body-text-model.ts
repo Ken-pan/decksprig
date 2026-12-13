@@ -107,3 +107,30 @@ export function bodyFormat(state:EditorState,patch:TextFormatPatch,range=bodySel
 export function bodyTextContent(doc:RichNode){return textOf(doc);}
 export function bodyInsertSlice(tr:Transaction,content:RichNode){return tr.replaceSelection(new Slice(content.content,1,1));}
 export {Fragment};
+
+export type ParagraphCommand='numbers'|'bullets'|'indent'|'outdent'|'left'|'center'|'right'|'justify';
+/** Change only covered paragraphs. Keep paragraph spacing, end runs and pending typing marks. */
+export function formatParagraphs(state:EditorState,base:SlideElement,command:ParagraphCommand){
+  const {from,to}=state.selection,tr=state.tr;
+  const rows:{node:RichNode;pos:number;format:ParagraphFormat}[]=[];
+  state.doc.nodesBetween(from,to,(node,pos)=>{
+    if(node.type.name!=='paragraph')return;
+    if(from!==to&&to<=pos+1)return false;
+    rows.push({node,pos,format:node.attrs.format??{align:base.align,spaceBefore:0,spaceAfter:0,indent:0,firstLineIndent:0}});
+    return false;
+  });
+  const numbered=command==='numbers',list=numbered||command==='bullets';
+  const remove=list&&rows.every(({format})=>numbered?/^\d+[.)]$/.test(format.bullet??''):format.bullet==='•');
+  rows.forEach(({node,pos,format},index)=>{
+    const next={...format};
+    if(list){
+      if(remove)delete next.bullet;
+      else next.bullet=numbered?(index+1)+'.':'•';
+    }else if(command==='indent'||command==='outdent'){
+      next.indent=Math.min(2000,Math.max(0,next.indent+(command==='indent'?24:-24)));
+    }else next.align=command;
+    tr.setNodeMarkup(pos,undefined,{...node.attrs,format:next});
+  });
+  if(state.storedMarks&&state.selection.empty)tr.setStoredMarks(state.storedMarks);
+  return tr;
+}

@@ -1,3 +1,4 @@
+import {labelKey,offsets} from './search-text';
 import {layerChildren} from './layer-move';
 import type {ContainerTree} from './container-tree';
 import type {SlideElement,SlideGroup} from './model';
@@ -23,7 +24,7 @@ export function renameLayerOperations(slideId:string,id:string,name:string,tree:
   return ops;
 }
 
-export const layerSearchKey=(value:string)=>value.trim().normalize('NFC').toLocaleLowerCase();
+export const layerSearchKey=labelKey;
 
 /** Browsing follows the actual stack. A search returns direct matches only.
  * A parent name is context for a match, never an implicit range endpoint. */
@@ -66,7 +67,7 @@ export function layerCaption(row:LayerRow,query:string){
     const content=layer.text.trim().normalize('NFC').replace(/\s+/g,' ');
     const label=layer.name.trim().normalize('NFC').replace(/\s+/g,' ');
     if(content&&(!content.startsWith(label)||term&&!layerSearchKey(label).includes(term))){
-      const start=term?layerSearchKey(content).indexOf(term):-1;
+      const start=term?(offsets(content,term)?.start??-1):-1;
       if(start>=0||!row.context){
         const from=start>16?start:0;
         return (from?'…':'')+content.slice(from,from+200)+(content.length>from+200?'…':'');

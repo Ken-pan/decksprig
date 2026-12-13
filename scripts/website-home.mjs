@@ -41,7 +41,7 @@ function templateCard(template, copy, zh) {
   return `
     <li class="template-card" id="template-${template.file}">
       <figure class="template-media">
-        <img src="${image(1)}" width="1104" height="621" loading="lazy" decoding="async" alt="${template.name} · ${use}">
+        <img src="/assets/showcase/${template.file}-cover.webp" width="640" height="361" loading="lazy" decoding="async" alt="${template.name} · ${use}">
         <button class="template-cover" type="button" aria-haspopup="dialog" aria-label="${copy.preview} · ${template.name}" hidden>
           <span class="preview-affordance"><svg class="ic" aria-hidden="true"><use href="#expand"/></svg>${copy.preview}</span>
         </button>

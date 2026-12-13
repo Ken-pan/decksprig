@@ -1,4 +1,9 @@
 <script lang="ts">
+  import PopoverPanel from './ui/PopoverPanel.svelte';
+  import ImagePositionControls from './ImagePositionControls.svelte';
+  import ResourceImage from './ResourceImage.svelte';
+  import {shapeImageOperation} from '../core/shape-image';
+  import DialogHeader from './ui/DialogHeader.svelte';
   import {numericFieldValidity} from './ui/numeric-validity.svelte';
   const numericFields=numericFieldValidity();
   import LineSelectionTools from './LineSelectionTools.svelte';
@@ -12,7 +17,7 @@
   import {isRegionFill} from '../core/resource-purpose';
   import Notice from './ui/Notice.svelte';
   import {onMount,tick} from 'svelte';
-  import {SlidersHorizontal,Replace,Crop,Square,Minus,Paintbrush,Table2,Play,Settings2,ChevronDown,Check,X} from '@lucide/svelte';
+  import {SlidersHorizontal,Replace,Crop,Square,Minus,Paintbrush,Table2,Play,Settings2,ChevronDown,Check} from '@lucide/svelte';
   import {Button,DialogFooter} from './ui';
   import AsyncFeature from './AsyncFeature.svelte';
   let chartOpen = $state(false), tableOpen = $state(false), dataTab=$state<'data'|'style'>('data');
@@ -34,7 +39,7 @@
   const drawing=$derived(single&&e?drawingStyle(e):null);
   const properties=$derived(inspectorCapabilities(editable));
   const shape=$derived(single&&properties.shapes);
-  const sharedFill=$derived(!single&&!editor.selectedContainer&&properties.shapeType&&editable.every(v=>!v.resource&&!v.sourceRegion&&!v.designPattern));
+  const sharedFill=$derived(!single&&!editor.selectedContainer&&properties.shapeType&&properties.fill&&editable.every(v=>!v.resource&&!v.sourceRegion&&!v.designPattern));
   const radiusAllowed=$derived(single&&properties.radius);
   const colorLabel=$derived(e?.type==='table'?'Text color':e?.type==='chart'?'Series color':'Fill color');
   const system=$derived(deckDesignSystem(editor.deck??{}));
@@ -119,7 +124,16 @@
       <button class="icon-btn" aria-label="Prototype settings" title="Prototype settings" aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='prototype'} onclick={ev=>open('prototype',ev)}><Settings2 size={16}/></button>
     {/if}
   {/if}
-  {#if sharedFill||single&&((shape&&e.type!=='line')||e.type==='table'||e.type==='chart')}
+  {#if shape&&e.src}
+    <PopoverPanel title="Image fill" width={308} height={410} autoHeight>
+      {#snippet trigger()}<span class="fill-swatch"><ResourceImage src={e.src} alt="" draggable="false"/></span>{/snippet}
+      <div class="fill-tools">
+        <ResourceImage src={e.src} alt="Original image" draggable="false"/>
+        <ImagePositionControls value={e} onchange={(patch,merge)=>editor.patch(patch,merge)}/>
+        <Button onclick={()=>{if(editor.slide)editor.commit([shapeImageOperation(editor.slide,e.id)]);}}><Minus size={16}/>Remove image fill</Button>
+      </div>
+    </PopoverPanel>
+  {:else if sharedFill||single&&((shape&&e.type!=='line')||e.type==='table'||e.type==='chart')}
     {#key `${editor.deck?.id}:${editor.activeId}:${editor.selected.join(',')}:${editor.selectedContainer}`}<ColorField toolbar label={colorLabel} value={e.fill} samples={sharedFill?editable.map(item=>item.fill):undefined} mixed={editable.some(item=>item.fill!==e.fill)} roles={colorRoles} roleValue={fillRole} onrole={styleTargets.length?chooseFillRole:undefined} allowClear={e.type!=='table'&&e.type!=='chart'} clearLabel="Remove fill" onchange={fill=>editor.patch({fill},'color')}/>{/key}
   {/if}
   {#if shape}<button class="text-btn" aria-label={e.type==='line'?'Line style':'Stroke style'} title={e.type==='line'?'Line color and width':'Stroke color and width'} aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='border'} onclick={ev=>open('border',ev)}><span class="selection-color-glyph" aria-hidden="true">{#if e.type==='line'}<Minus size={16}/>{:else}<Square size={16}/>{/if}<span class="selection-color-mark" class:clear={e.type!=='line'&&(e.stroke==='transparent'||!e.strokeWidth)} style:background={e.type==='line'?(e.stroke==='transparent'?e.fill:e.stroke):e.stroke!=='transparent'&&e.strokeWidth?e.stroke:undefined}></span></span><span class="selection-secondary-label">{e.type==='line'?`${e.strokeWidth||2} px`:'Stroke'}</span></button>{/if}
@@ -127,7 +141,7 @@
   <button class="text-btn quick-opacity" aria-label="Object appearance" aria-describedby={`${id}-appearance`} title="Opacity and appearance" aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='appearance'} onclick={ev=>open('appearance',ev)}><Paintbrush size={16}/><span>{opacity==='Mixed'?'—':opacity}</span></button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div bind:this={popup} id={id} use:popoverFocus={{close:()=>popup?.hidePopover(), origin:()=>origin}} popover="auto" class="element-format-popover selection-tools-popover ui-property-surface canvas-controls-popover" class:wide={menu==='prototype'} role="dialog" tabindex="-1" aria-label={title} onbeforetoggle={ev=>opened=ev.newState==='open'} onkeydown={key}>
-    <header><strong>{title}</strong><button class="icon-btn" aria-label="Close object formatting" onclick={close}><X size={16}/></button></header>
+    <DialogHeader compact title={title} closeLabel="Close object formatting" onclose={close} />
     <form class="selection-format-body" onsubmit={save}>
       {#if menu==='border'}
         <DocumentColorChoices value={pendingRole} disabled={!styleTargets.length} onchoose={chooseColor}/>
@@ -153,6 +167,9 @@
 {/if}
 {/if}
 <style>
+  .fill-swatch :global(img){display:block;width:22px;height:22px;object-fit:cover;border-radius:var(--r-sm)}
+  .fill-tools{display:grid;gap:12px;padding:12px;min-width:0}
+  .fill-tools > :global(img){width:100%;max-height:160px;object-fit:contain;border-radius:var(--r-control);background:var(--field-surface)}
   .element-quick-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;flex:0 1 auto;min-width:0}.quick-opacity{gap:4px;font-variant-numeric:tabular-nums}.element-format-popover.wide{width:min(360px,calc(100vw - 24px))}
   
   .opacity-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(4.5em,1fr));gap:4px}.opacity-presets>button{padding-inline:4px}summary{cursor:pointer;padding-block:8px}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ActionMenu, EmptyState, IconButton, SearchField } from './ui';
   import {rememberPanelScroll} from '../panel-scroll.svelte';
   import {tick,untrack,onDestroy} from 'svelte';
   import {editor} from '../core/editor.svelte';
@@ -7,9 +8,9 @@
   import {layoutIcons} from './icons/layout-icons';
   import {countLabel} from '../core/ui-copy';
   import {isPointerGestureActive} from '../pointer-cursor';
+  import SearchLabel from './ui/SearchLabel.svelte';
   import {LayerDrag} from '../layer-drag.svelte';
   import {tabStops} from '../ui-focus';
-  import {ActionMenu, EmptyState, IconButton} from './ui';
   let {disabled=false,active=true}:{disabled?:boolean;active?:boolean}=$props();
   let root=$state<HTMLElement>(),body=$state<HTMLElement>(),list=$state<HTMLElement>();
   let query=$state(''),helpOpen=$state(false);
@@ -207,11 +208,10 @@
   {#if active}
     <div class="layer-browser-body" bind:this={body}>
       <div class="layer-browser-header" class:moving={Boolean(drag.view)}>
-        <div class="layer-search-field">
-          <Search size={16} aria-hidden="true"/>
-          <input class="layer-search" type="search" aria-label="Search layers" placeholder="Search layers" aria-describedby="layer-search-help" disabled={Boolean(drag.view)} value={query} oninput={event=>setQuery(event.currentTarget.value)} onkeydown={searchKey}/>
-          {#if query}<button class="layer-search-clear" aria-label="Clear layer search" onclick={clearSearch}><X size={14}/></button>{/if}
-        </div>
+        <SearchField class="layer-search-field" inputClass="layer-search" label="Search layers"
+          placeholder="Search layers" aria-describedby="layer-search-help" disabled={Boolean(drag.view)}
+          value={query} oninput={event=>setQuery(event.currentTarget.value)} onkeydown={searchKey}
+          onclear={clearSearch} clearLabel="Clear layer search" />
         <span class="sr-only" id="layer-search-help">Down and Up browse layers. Enter selects the first result. Right shows a result in its group.</span>
         {#if primary}
           <IconButton size="sm" label="Reveal selected layer" title="Reveal selected layer" disabled={Boolean(drag.view)} onclick={()=>primary&&reveal(primary)}><LocateFixed size={16}/></IconButton>
@@ -287,7 +287,10 @@
                 {:else if layer}{@const Icon=elementIcon(layer)}<Icon size={16}/>
                 {:else if row.layout}{@const LayoutIcon=layoutIcons[tree!.layouts.get(row.id)!.direction]}<LayoutIcon size={16}/>
                 {:else}<Group size={16}/>{/if}
-                <span class="layer-label"><span>{name}</span>{#if caption}<small>{caption}</small>{/if}</span>
+                <span class="layer-label">
+                  <span>{#if filtering}<SearchLabel value={name} {query}/>{:else}{name}{/if}</span>
+                  {#if caption}<small>{#if filtering}<SearchLabel value={caption} {query}/>{:else}{caption}{/if}</small>{/if}
+                </span>
                 {#if group}<small class="group-size">{row.count}</small>{/if}
                 {#if hidden||locked}<span class="sr-only">{hidden?' Hidden':''}{locked?' Locked':''}</span>{/if}
               </button>
@@ -326,18 +329,13 @@
     aria-hidden="true"><GripVertical size={16}/><span>{drag.message}</span></div>
 {/if}
 <style>
+  .layer-browser-header :global(.layer-search-field) {flex:1; min-height:var(--control-md); padding-inline:var(--space-2); outline-offset:-2px}
+
   .layer-browser{min-width:0;padding:0 4px 12px;gap:8px}
   .layer-browser-body{display:flex;flex:1;flex-direction:column;gap:8px;min-height:0;min-width:0}
   .layer-browser-header{position:relative;margin-inline:8px;display:flex;gap:4px;align-items:center;flex:none}
   .layer-browser-header.moving{visibility:hidden}
   .layer-root.slide-drop{position:absolute;inset:0;visibility:visible;justify-content:center;background:var(--field-surface);color:var(--text-primary)}
-  .layer-search-field{display:flex;align-items:center;flex:1;min-width:0;gap:8px;border:1px solid var(--field-border);border-radius:var(--r-control);padding:0 8px;background:var(--field-surface)}
-  .layer-search-field:focus-within{outline:2px solid var(--accent-line);outline-offset:-2px}
-  .layer-search-field :global(svg){flex:none;color:var(--text-secondary)}
-  .layer-search{margin:0;min-width:0;width:100%;flex:1;border:0;background:transparent;padding:8px 0}
-  .layer-search:focus-visible{outline:0}
-  .layer-search::-webkit-search-cancel-button{appearance:none}
-  .layer-search-clear{display:grid;place-items:center;width:28px;min-height:28px;padding:0;flex:none;border-radius:var(--r-sm);margin-right:-4px}
   .layer-list-context{margin-inline:8px;flex:none}
   .layer-root{display:flex;align-items:center;gap:8px;min-width:0;min-height:24px;padding:0 4px;border-radius:var(--r-control);color:var(--text-secondary);font-size:var(--ui-meta);line-height:var(--ui-line-body);flex-wrap:wrap}
   .result-hint{margin-left:auto}
@@ -403,7 +401,7 @@
     .layer-item{--indent:min(calc(var(--layer-depth)*12px),42px)}
     .layer-group:not(:has(.layer-fold)) .layer-title :global(svg){display:none}
     .layer-item:not(.layer-group) .layer-title{padding-left:16px}
-    .layer-search-field>:global(svg){display:none}
+    .layer-browser-header :global(.layer-search-field > svg){display:none}
   }
   @container layer-area (max-height:194px){
     .layer-list-context.layer-results{position:absolute;overflow:hidden;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap}

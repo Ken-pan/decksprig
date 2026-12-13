@@ -1,3 +1,4 @@
+import {nativeImageFrame} from './image-framing';
 import {nativeColorXml} from './pptx-color';
 import {preserveTableTextFlags} from './pptx-table-text';
 import {isTextShape, shapeTextElement} from './shape-text';
@@ -94,8 +95,23 @@ export async function preservePptxFidelity(data: Uint8Array, deck: Deck, authore
     const path = `ppt/slides/slide${i+1}.xml`, file=zip.file(path); if(!file)continue;
     let source = await file.async('string');
     const elements=new Map(deck.slides[i].elements.map(e=>[e.id,e]));
+    const fills=new Map<string,string>();
     source=source.replace(/<p:(sp|pic)>[\s\S]*?<\/p:\1>/g, (shape: string) => {
       const id=shape.match(/<p:cNvPr[^>]* name="([^"]+)"/)?.[1], e=id ? elements.get(id):undefined; if(!e)return shape;
+      if(e.src&&e.imageSize&&['rect','ellipse','diamond'].includes(e.type)){
+        if(shape.startsWith('<p:pic>')){
+          const blip=shape.match(/<p:blipFill>([\s\S]*?)<\/p:blipFill>/)?.[1].split(/<a:(?:srcRect|stretch|tile)\b/)[0];
+          if(!blip)throw new Error('Cannot embed the image fill for '+e.name);
+          const c=nativeImageFrame({...e,fit:'cover'},e.imageSize).crop!;
+          const rect=['left','top','right','bottom'].map(k=>k[0]+'="'+Math.round(c[k as keyof typeof c]*100000)+'"').join(' ');
+          fills.set(e.id,`<a:blipFill>${blip}<a:srcRect ${rect}/><a:stretch><a:fillRect/></a:stretch></a:blipFill>`);
+          return '';
+        }
+        const fill=fills.get(e.id);
+        if(!fill)throw new Error('Missing image fill for '+e.name);
+        shape=shape.replace(/(<\/a:prstGeom>)(?:<a:noFill\s*\/>|<a:solidFill>[\s\S]*?<\/a:solidFill>)?/,(_,geometry)=>geometry+fill);
+        fills.delete(e.id);
+      }
       if(e.type==='text'||e.type!=='line'&&isTextShape(e)&&Boolean(e.text)){
         const body=textBodyXml(isTextShape(e)?shapeTextElement(e):e);
         shape=/<p:txBody>/.test(shape)?shape.replace(/<p:txBody>[\s\S]*?<\/p:txBody>/,body):shape.replace('</p:sp>',body+'</p:sp>');

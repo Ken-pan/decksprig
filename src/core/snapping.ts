@@ -46,7 +46,7 @@ function referenceGaps(refs: Reference[], axis: Axis): ReferenceGap[] {
 }
 
 /** Capture stable reference geometry once per gesture, including transformed visible bounds. */
-export function createSnapScene(page: PageSize, slide: Slide, ids: string[], excludeIds = ids, context=''): SnapScene | null {
+export function createSnapScene(page: PageSize, slide: Slide, ids: string[], excludeIds = ids, context='', copying=false): SnapScene | null {
   if(!slide.elements.some(e=>ids.includes(e.id)&&!e.hidden&&!e.locked))return null;
   const tree=createContainerTree(slide),moving = selectionFrame(slide,ids,context,tree);
   if (!moving) return null;
@@ -58,6 +58,7 @@ export function createSnapScene(page: PageSize, slide: Slide, ids: string[], exc
     if (members) members.push(e); else buckets.set(key, [e]);
   }
   const references:Reference[] = [...buckets.entries()].map(([key,es]) => ({ids: es.map(e => e.id), box: tree.layouts.get(key)??selectionBounds(es)!,...(!tree.groupById.has(key)&&es.length===1?{element:es[0]}:{})}));
+  if(copying)references.push({ids,box:moving});
   const targets: Record<Axis, Target[]> = {x: [], y: []};
   const add = (axis: Axis, value: number, box: Bounds, kind: SnapKind, label: string, key: string, ids: string[] = [], center = false) => targets[axis].push({value, box, kind, label, key, ids, center});
   const full = {x: 0, y: 0, w: page.width, h: page.height}, content = contentBounds(page, slide);
@@ -102,15 +103,18 @@ function alignmentChoices(scene: SnapScene, box: Bounds, axis: Axis, radius: num
   }
   return choices;
 }
+// A distance line must touch both facing edges, even for very unequal objects.
+function sharedMidpoint(boxes: Bounds[], cross: Axis) {
+  const starts=boxes.map(box=>ends(box,cross)[0]), stops=boxes.map(box=>ends(box,cross)[1]);
+  return (Math.max(...starts)+Math.min(...stops))/2;
+}
+
 function spacingChoices(scene: SnapScene, box: Bounds, axis: Axis, radius: number, scale: number): Choice[] {
   const cross=other(axis),[start,end]=ends(box,axis),length=size(box,axis),choices:Choice[]=[];
   const local=scene.references.filter(r=>!contains(r.box,box)&&!contains(box,r.box)&&sharedLane(r.box,box,axis));
   const before=local.filter(r=>ends(r.box,axis)[1]<=start+radius).sort((a,b)=>ends(b.box,axis)[1]-ends(a.box,axis)[1])[0];
   const after=local.filter(r=>ends(r.box,axis)[0]>=end-radius).sort((a,b)=>ends(a.box,axis)[0]-ends(b.box,axis)[0])[0];
-  const baseline=(boxes:Bounds[])=>{
-    const lo=Math.min(...boxes.map(b=>ends(b,cross)[0])),hi=Math.max(...boxes.map(b=>ends(b,cross)[1])),available=cross==='x'?scene.page.width:scene.page.height;
-    return hi+12/scale<=available-14/scale?hi+12/scale:Math.max(14/scale,lo-12/scale);
-  };
+  const baseline=(boxes:Bounds[])=>sharedMidpoint(boxes,cross);
   const add=(desired:number,distance:number,refs:Reference[],token:string,segments:SnapSegment[],value:number,matched=false,proximity=0)=>{
     if(distance<1||Math.abs(desired-start)>radius)return;
     const placed={...box,[axis]:desired};
@@ -165,7 +169,7 @@ function incrementChoice(value: number, axis: Axis, box: Bounds, label: string, 
 }
 
 /** Measure the nearest unobstructed neighbour on each side, rather than arbitrary pairs. */
-function incrementGapChoices(scene: SnapScene, box: Bounds, axis: Axis, scale: number, previous?: SnapGuide): Choice[] {
+function incrementGapChoices(scene: SnapScene, box: Bounds, axis: Axis, previous?: SnapGuide): Choice[] {
   const cross = other(axis), [start, end] = ends(box, axis), [crossStart, crossEnd] = ends(box, cross);
   const refs = scene.references.filter(r => {
     const [a, b] = ends(r.box, cross);
@@ -181,9 +185,7 @@ function incrementGapChoices(scene: SnapScene, box: Bounds, axis: Axis, scale: n
     return [...new Set([Math.round(gap / SNAP_INCREMENT) * SNAP_INCREMENT, ...(held !== undefined ? [held] : [])])].filter(distance=>distance>=SNAP_INCREMENT).map(distance=>{
     const delta = (distance - gap) * (i === 0 ? 1 : -1);
     const segment = i === 0 ? {from: edge, to: start + delta} : {from: end + delta, to: edge};
-    const crossMax = Math.max(crossEnd, ends(ref.box, cross)[1]), crossMin = Math.min(crossStart, ends(ref.box, cross)[0]);
-    const available = cross === 'x' ? scene.page.width : scene.page.height;
-    const baseline = crossMax + 12 / scale <= available - 14 / scale ? crossMax + 12 / scale : Math.max(14 / scale, crossMin - 12 / scale);
+    const baseline = sharedMidpoint([box,ref.box],cross);
     return {delta, rank: 4, proximity: gap, guide: {axis, value: baseline, from: segment.from, to: segment.to,
       kind: 'gap' as const, label: `Gap ${distance} px`, ids: ref.ids, token: `${prefix}${distance}`, segments: [segment]}};
     });
@@ -201,7 +203,7 @@ export function snapMove(scene: SnapScene, dx: number, dy: number, options: Opti
     const previous=options.previous?.find(g=>g.axis===axis);
     const incrementing=options.grid!==false&&Math.abs(axis==='x'?dx:dy)>.001;
     const gridAttach=Math.min(2,(touch?3:2)/scale),gridRelease=Math.min(3,(touch?4:3)/scale);
-    const gap=incrementing&&options.spacing!==false?choose(incrementGapChoices(scene,box,axis,scale,previous),previous,gridAttach,gridRelease):undefined;
+    const gap=incrementing&&options.spacing!==false?choose(incrementGapChoices(scene,box,axis,previous),previous,gridAttach,gridRelease):undefined;
     let picked=choose(choices,previous,attach,release);
     // Keep intentional small gaps reachable, especially when zoomed out on touch.
     // A close edge match still wins; a distant edge must not collapse a 4 px gap.
@@ -217,7 +219,7 @@ export function snapMove(scene: SnapScene, dx: number, dy: number, options: Opti
   }
   // Both axes can move in one frame. Draw measurements from the final geometry.
   const refresh=(guide:SnapGuide,final:Bounds)=>{
-    const choices=guide.kind==='spacing'?spacingChoices(scene,final,guide.axis,.001,scale):guide.kind==='gap'?incrementGapChoices(scene,final,guide.axis,scale,guide):alignmentChoices(scene,final,guide.axis,.001);
+    const choices=guide.kind==='spacing'?spacingChoices(scene,final,guide.axis,.001,scale):guide.kind==='gap'?incrementGapChoices(scene,final,guide.axis,guide):alignmentChoices(scene,final,guide.axis,.001);
     return choices.find(c=>c.guide.token===guide.token&&Math.abs(c.delta)<.001)?.guide;
   };
   const project=()=>{

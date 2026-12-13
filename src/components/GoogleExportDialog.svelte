@@ -4,10 +4,8 @@
  import type {Deck} from '../core/model';
  import {keynoteState} from '../core/keynote-source';
  import Dialog from './Dialog.svelte';
- import {Button,DialogFooter} from './ui';
+ import {Button,DialogStack,Field,Disclosure} from './ui';
  import {restoreFocus} from '../ui-focus';
- import {uiDisclosure} from '../ui-motion';
- import {ChevronDown} from '@lucide/svelte';
  let {readDocument,onclose,oncomplete,onconnection}:{readDocument:()=>Promise<Deck>;onclose:()=>void;oncomplete?:(result:{url:string})=>void;onconnection?:(connected:boolean)=>void}=$props();
  let token=$state(''),busy=$state(false),error=$state(''),url=$state(''),configured=$state(false),connected=$state(false),connecting=$state(false),checking=$state(true),disconnecting=$state(false);
  let dialog=$state<HTMLDialogElement>(),copyLink=$state<HTMLAnchorElement>(),tokenSummary=$state<HTMLElement>();
@@ -65,27 +63,29 @@
  }
 </script>
 <Dialog class="ui-control-surface ui-property-surface" title="Export to Google Slides" {onclose} bind:element={dialog}>
- {#if url}<Notice tone="success" title="Google Slides copy ready" message="Open the editable copy in Google Slides."/>
- {:else}<p class="dialog-intro">Export a copy with text and slide visibility changes.</p>
- <p class="hint">For layout or style changes, export PowerPoint instead.</p>
- {#if checking&&!checkFailed}<Notice tone="progress" message="Checking Google connection…"/>
- {:else if connected}<p role="status">Google is connected for this session.</p><Button variant="quiet" busy={disconnecting} onclick={disconnect} disabled={working&&!disconnecting}>Disconnect Google</Button><Button variant="quiet" busy={connecting} onclick={connect} disabled={working&&!connecting}>Choose source in Google</Button>
- {:else}<p class="hint">Choose the original presentation when connecting. Only selected files are accessible.</p>{#if !configured && !error}<p class="hint">Google sign-in is unavailable. Use an access token below.</p>{/if}{/if}
- {#if !connected}<details class="settings-disclosure ui-control-disclosure" use:uiDisclosure><summary bind:this={tokenSummary}><span>Use an access token</span><ChevronDown size={14}/></summary><div class="settings-disclosure-body"><label class="field-label">OAuth access token<input class="ui-property-input" type="password" aria-label="OAuth access token for Google export" bind:value={token} autocomplete="off" disabled={working}/></label><p class="hint">Needs presentation and Drive copy access. Used for this export only.</p></div></details>{/if}
- {#if busy||connecting||disconnecting}<Notice tone="progress" indicator={false} message={busy?'Creating an editable copy…':connecting?'Complete Google sign-in in the opened window.':'Disconnecting Google…'}/>{/if}{/if}
- {#if checkFailed}<Notice tone={checking?'progress':'error'} indicator={!checking}
-   title={checking?undefined:'Connection status unavailable'} message={checking?'Checking Google connection…':error}>
-   {#snippet actions()}<Button variant="secondary" busy={checking} disabled={working&&!checking} onclick={checkConnection}>Check connection</Button>{/snippet}
- </Notice>
- {:else if error}<Notice tone="error" title={failedAction==='export'?'Copy could not be exported':'Google connection could not update'} message={error}/>{/if}
- {#snippet footer()}<DialogFooter>
-  {#snippet actions()}
-   <Button variant="secondary" onclick={onclose}>{url?'Done':'Cancel'}</Button>
-   {#if url}<a class="text-btn primary" href={url} bind:this={copyLink} target="_blank" rel="noopener noreferrer">Open exported copy</a>
-   {:else if connected||token.trim()}<Button variant="primary" data-google-primary busy={busy} disabled={working&&!busy} onclick={exporting}>Export copy</Button>
-   {:else}<Button variant="primary" data-google-primary busy={connecting} disabled={working&&!connecting||!configured} onclick={connect}>Connect Google</Button>{/if}
-  {/snippet}
- </DialogFooter>{/snippet}
+ <DialogStack>
+   {#if url}<Notice tone="success" title="Google Slides copy ready" message="Open the editable copy in Google Slides."/>
+   {:else}<DialogStack spacing="related"><p class="dialog-intro">Export a copy with text and slide visibility changes.</p>
+   <p class="hint">For layout or style changes, export PowerPoint instead.</p></DialogStack>
+   {#if checking&&!checkFailed}<Notice tone="progress" message="Checking Google connection…"/>
+   {:else if connected}<p role="status">Google is connected for this session.</p><div class="dialog-inline-actions"><Button variant="quiet" busy={disconnecting} onclick={disconnect} disabled={working&&!disconnecting}>Disconnect Google</Button><Button variant="quiet" busy={connecting} onclick={connect} disabled={working&&!connecting}>Choose source in Google</Button></div>
+   {:else}<p class="hint">Choose the original presentation when connecting. Only selected files are accessible.</p>{#if !configured && !error}<p class="hint">Google sign-in is unavailable. Use an access token below.</p>{/if}{/if}
+   {#if !connected}<Disclosure divided label="Use an access token" bind:summary={tokenSummary}>
+     <Field label="OAuth access token" hint="Needs presentation and Drive copy access. Used for this export only.">{#snippet children(control)}<input {...control} class="ui-property-input" type="password" aria-label="OAuth access token for Google export" bind:value={token} autocomplete="off" disabled={working}/>{/snippet}</Field>
+   </Disclosure>{/if}
+   {#if busy||connecting||disconnecting}<Notice tone="progress" indicator={false} message={busy?'Creating an editable copy…':connecting?'Complete Google sign-in in the opened window.':'Disconnecting Google…'}/>{/if}{/if}
+   {#if checkFailed}<Notice tone={checking?'progress':'error'} indicator={!checking}
+     title={checking?undefined:'Connection status unavailable'} message={checking?'Checking Google connection…':error}>
+     {#snippet actions()}<Button variant="secondary" busy={checking} disabled={working&&!checking} onclick={checkConnection}>Check connection</Button>{/snippet}
+   </Notice>
+   {:else if error}<Notice tone="error" title={failedAction==='export'?'Copy could not be exported':'Google connection could not update'} message={error}/>{/if}
+ </DialogStack>
+ {#snippet actions()}
+  <Button variant="secondary" onclick={onclose}>{url?'Done':'Cancel'}</Button>
+  {#if url}<a class="text-btn primary" href={url} bind:this={copyLink} target="_blank" rel="noopener noreferrer">Open exported copy</a>
+  {:else if connected||token.trim()}<Button variant="primary" data-google-primary busy={busy} disabled={working&&!busy} onclick={exporting}>Export copy</Button>
+  {:else}<Button variant="primary" data-google-primary busy={connecting} disabled={working&&!connecting||!configured} onclick={connect}>Connect Google</Button>{/if}
+ {/snippet}
 </Dialog>
 
 <style>a.text-btn{text-decoration:none}</style>

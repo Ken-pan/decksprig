@@ -16,35 +16,36 @@
   import { canvasTouch } from './canvas-touch';
   import type {TextFormatState,TextFormatPatch,TextRange} from './core/text-range-format';
   import type { DeckBlock, BlockId } from './core/deck-blocks';
-  import { insertedElement, placementHistoryMatch, type CanvasTool, type InsertTool, type PrimitiveInsertTool, type InsertGeometry } from './core/insertion';
+  import { type CanvasTool, type InsertTool, type PrimitiveInsertTool, type InsertGeometry } from './core/insertion';
   import {availableFocus,restoreFocus} from './ui-focus';
   import { focusCanvasSelection, focusSlideSelection, containerAction, objectAction } from './editor-focus';
   import {editorCommands} from './core/clipboard-queue';
   import {stamp} from './clipboard-context';
-  import {clipboardScope,copySelection,pasteEvent,pasteFromClipboard} from './editor-clipboard';
+  import {clipboardScope,copySelection,pasteEvent} from './editor-clipboard';
   import { holdPointerCursor } from './pointer-cursor';
   import { onMount, tick, setContext, untrack } from 'svelte';
   import {loadDocumentLibraryActions, loadFeature} from './features';
   import { installVisualViewport } from './ui-viewport';
   import AsyncFeature from './components/LazyFeature.svelte';
   import SlideVisibilityNotice from './components/SlideVisibilityNotice.svelte';
-  import { releaseLibraryPreviews, type LibraryDocument } from './core/document-library-view';
+  import { releaseLibraryPreviews, type LibraryDocument } from './core/library-summary';
   import { initializeWorkspace,workspaceEntryId,workspaceDocumentURL } from './core/workspace-startup';
   import { flip } from 'svelte/animate';
   import { uiPresence, uiCollapse, uiChange, uiIndicator, uiCurrentSlide, uiFocus, reframeUI, reducedUI, setUIMotion, installUIMotion, type UIMotionPreference } from './ui-motion';
   import { ResourcesIcon } from './components/icons/workspace-icons';
   import {elementLabel} from './components/element-labels';
   import {Unlock} from '@lucide/svelte';
-  import { ArrowLeft, ArrowRight, ChevronDown, Plus, MousePointer2, Play, Download, Type, Image, Square, Shapes, Circle, Minus, Table2, ChartColumn, Settings2, PanelRight, Sparkles, FileText, Search, Trash2, Maximize2, Minimize2, Scan, X, Check, AlertCircle, MoveUp, MoveDown, Layers, BookOpen, Monitor, Sun, Moon, Link2, Info, Ellipsis, AppWindow, SquareDashedMousePointer, Eye, EyeOff } from '@lucide/svelte';
+  import { ArrowLeft, ArrowRight, ChevronDown, Plus, MousePointer2, Play, Download, Type, Image, Square, Shapes, Circle, Minus, Table2, ChartColumn, Settings2, PanelRight, Sparkles, FileText, Search, Trash2, Maximize2, Minimize2, Scan, X, AlertCircle, MoveUp, MoveDown, Layers, BookOpen, Monitor, Sun, Moon, Link2, Info, Ellipsis, AppWindow, SquareDashedMousePointer, Eye, EyeOff } from '@lucide/svelte';
   let navigation=$state.raw<typeof import('./editor-navigation')>();
-  let SlideCanvas=$state<typeof import('./components/SlideCanvas.svelte')['default']>();
-  let InsertionStatus=$state<typeof import('./components/SlideCanvas.svelte')['InsertionStatus']>();
+  let canvasModule=$state.raw<typeof import('./components/SlideCanvas.svelte')>();
+  const SlideCanvas=$derived(canvasModule?.default);
+  const InsertionStatus=$derived(canvasModule?.InsertionStatus);
   let loadingCanvas = false, loadingRail = false;
   const editorViewFailed = () => editor.notify('The workspace could not load. Refresh the app to retry.', 'error');
   function loadEditorViews() {
     if (!loadingCanvas && !SlideCanvas) {
       loadingCanvas = true;
-      void import('./components/SlideCanvas.svelte').then(module => { SlideCanvas = module.default; InsertionStatus = module.InsertionStatus; }).catch(editorViewFailed).finally(() => { loadingCanvas = false; });
+      void import('./components/SlideCanvas.svelte').then(module => { canvasModule=module; }).catch(editorViewFailed).finally(() => { loadingCanvas = false; });
     }
     if (!loadingRail && !navigation) {
       loadingRail = true;
@@ -56,7 +57,7 @@
   import BrandLockup from './components/BrandLockup.svelte';
   import { BRAND, syncBrowserBrand, installBrowserBrand } from './branding';
   import Button from './components/ui/Button.svelte';
-  import DialogFooter from './components/ui/DialogFooter.svelte';
+  import DialogStack from './components/ui/DialogStack.svelte';
   import SegmentedControl from './components/ui/SegmentedControl.svelte';
   import ActionMenu from './components/ui/ActionMenu.svelte';
   import PopoverPanel from './components/LazyPopoverPanel.svelte';
@@ -71,13 +72,13 @@
   import type {Proposal} from './core/operations';
   import {canEditText} from './core/shapes';
   import { uid, blankSlide, newDeck, type Deck, type SlideElement, type Slide } from './core/model';
-  import { applyOperations, moveElements, ProposalSchema } from './core/operations';
+  import { applyOperations, ProposalSchema } from './core/operations';
   import { download, deckFilename } from './core/download';
   import { cloneDocumentData } from './core/document-data';
   import type { ResourceItem } from './core/resources';
   import type { ResourceReplacementPreview, ResourceLibraryView, ResourceQuickView } from './components/resource-library-view';
   import {GraphicRecipeSchema,type GraphicRecipe} from './core/graphic-recipe';
-  import type {SearchAction, SearchScope} from './search-actions';
+  import type {NoteRange, SearchAction, SearchScope} from './search-actions';
   let searchProviders = $state<typeof import('./search-actions')>();
   let searchProviderRequest: Promise<void> | undefined;
   function prepareSearchActions() {
@@ -229,12 +230,12 @@
   let presentationStartId = $state<string | undefined>();
   let presentationReturnTo = $state<HTMLElement | undefined>();
   function closePresentation() { presenting = false; presentationStartId = undefined; }
-  function startPresentation(id = editor.activeId, preview = false) {
+  function startPresentation(id = editor.activeId, preview = false, trigger?:HTMLElement) {
     if (!editor.deck || proposalDeck) return false;
     const requested = Math.max(0, editor.deck.slides.findIndex(slide => slide.id === id));
     const index = preview ? requested : presentationStartIndex(editor.deck.slides, requested);
     if(index===null){editor.notify('Unhide a slide before presenting.', 'warning');return false;}
-    presentationReturnTo = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    presentationReturnTo = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
     finishInlineText(); presentationStartId=editor.deck.slides[index].id; presentationPreview=preview; presenting=true; return true;
   }
   function toggleSlideHidden(id = editor.activeId) {
@@ -259,6 +260,14 @@
   let zoomMode = $state<'fit'|'scale'>('fit');
   let zoom = $state(1), availableW = $state(900), availableH = $state(600);
   let stage = $state<HTMLDivElement>();
+  // A newly mounted document can lose the welcome button that held focus.
+  // Give keyboard control to the canvas without stealing focus from a field.
+  $effect(() => {
+    if (!stage || !editor.deck?.id || !navigation || !SlideCanvas) return;
+    if (document.activeElement === document.body && !document.querySelector('dialog:modal,[popover]:popover-open:not([role="tooltip"])')) {
+      stage.focus({preventScroll:true});
+    }
+  });
   const paneDefaults = defaultPaneWidths(typeof window === 'undefined' ? 1440 : innerWidth);
   let leftWidth = $state(paneDefaults.left), rightWidth = $state(paneDefaults.right), resizing = $state(false);
   let paneGesture = $state<{side:'left'|'right'; x:number; width:number; originalWidth:number; pointerId:number}|undefined>();
@@ -293,7 +302,7 @@
   function paneKey(event:KeyboardEvent,side:'left'|'right'){if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();const delta=(event.key==='ArrowRight'?1:-1)*(side==='left'?1:-1)*(event.shiftKey?20:8);if(side==='left')leftWidth=boundedPane(side,panes.left+delta);else rightWidth=boundedPane(side,panes.right+delta);savePaneWidths();}
   function setZoom(value:number|'fit'){zoomMode=value==='fit'?'fit':'scale';if(value!=='fit')zoom=Math.max(.1,Math.min(4,value));}
 
-  let canvasHandle=$state<{beginMarquee(event:PointerEvent):void; cancelPointer():void; finishTextDraft(cancel?:boolean):void;finishTextEditing(cancel?:boolean):void;getTextFormatState():TextFormatState|null;formatText(patch:TextFormatPatch,range?:TextRange):Promise<void>}>();
+  let canvasHandle=$state<{imageFillTarget(event:DragEvent):string;beginMarquee(event:PointerEvent):void; cancelPointer():void; finishTextDraft(cancel?:boolean):void;finishTextEditing(cancel?:boolean):void;getTextFormatState():TextFormatState|null;formatText(patch:TextFormatPatch,range?:TextRange):Promise<void>}>();
   let insertTool = $state<CanvasTool | null>(null), insertingText = $state(false), canvasCellsSelected = $state(false);
   type QueuedImage = {image:SlideElement;item?:ResourceItem};
   let imageQueue = $state<QueuedImage[]>([]), imagePlaced = $state(0), imageTotal = $state(0);
@@ -307,10 +316,10 @@
   let historyDeckId = $state(''),historyRequest=0;
   let draggedSlide = $state(''), draggedSlides=$state<string[]>([]),dropSlide = $state(''), dropAfter = $state(false);
   let slideDragBase:{deckId:string;revision:number}|undefined;
-  let fileDropActive = $state(false), fileDragDepth = 0;
-  function clearDropFeedback(){fileDropActive=false;fileDragDepth=0;draggedSlide='';draggedSlides=[];slideDragBase=undefined;dropSlide='';}
+  let fillTarget=$state(''), fileDropActive = $state(false), fileDragDepth = 0;
+  function clearDropFeedback(){fillTarget='';fileDropActive=false;fileDragDepth=0;draggedSlide='';draggedSlides=[];slideDragBase=undefined;dropSlide='';}
   function enterFileDrop(event:DragEvent){if(!proposalDeck&&event.dataTransfer?.types.includes('Files')){fileDragDepth++;fileDropActive=true;editor.hovered='';}}
-  function leaveFileDrop(){fileDragDepth=Math.max(0,fileDragDepth-1);if(!fileDragDepth)fileDropActive=false;}
+  function leaveFileDrop(){fileDragDepth=Math.max(0,fileDragDepth-1);if(!fileDragDepth){fileDropActive=false;fillTarget='';}}
   function resumeDropPointer(event:PointerEvent){if(!event.buttons&&!document.documentElement.hasAttribute('data-pointer-cursor'))clearDropFeedback();}
   let library = $state.raw<LibraryDocument[]>([]);
   let skippedDocuments = $state(0);
@@ -403,8 +412,7 @@
   }
   async function runSearchAction(action: SearchAction) {
     if (action.disabled || modal !== 'search') return;
-    const frame = document.querySelector<HTMLDialogElement>('dialog:modal');
-    const closed = frame?.open ? new Promise<void>(resolve => frame.addEventListener('close', () => resolve(), {once: true})) : Promise.resolve();
+    const closed = searchProviders?.searchDialogClosed();
     closeModal(); const request = searchRequest;
     await closed; if (request === searchRequest && !modal) action.run();
   }
@@ -588,18 +596,23 @@
     if(proposalDeck||!editor.deck){event.preventDefault();return;}
     if(!editor.selectedSlides.includes(id))editor.chooseSlide(id);
     draggedSlides=[...editor.selectedSlides];draggedSlide=id;slideDragBase={deckId:editor.deck.id,revision:editor.deck.revision};
-    event.dataTransfer?.setData('application/x-deck-slide',id);if(event.dataTransfer)event.dataTransfer.effectAllowed='move';
+    event.dataTransfer?.setData('application/x-deck-slide',id);if(event.dataTransfer)event.dataTransfer.effectAllowed='copyMove';
   }
   function slideDragOver(event:DragEvent,target:string){
-    event.preventDefault();const allowed=!proposalDeck&&Boolean(slideDragBase)&&event.dataTransfer?.types.includes('application/x-deck-slide')&&!draggedSlides.includes(target);
-    if(event.dataTransfer)event.dataTransfer.dropEffect=allowed?'move':'none';if(!allowed){dropSlide='';return;}
+    event.preventDefault();const allowed=!proposalDeck&&Boolean(slideDragBase)&&event.dataTransfer?.types.includes('application/x-deck-slide')&&(event.altKey||!draggedSlides.includes(target));
+    if(event.dataTransfer)event.dataTransfer.dropEffect=allowed?(event.altKey?'copy':'move'):'none';if(!allowed){dropSlide='';return;}
     dropSlide=target;const r=event.currentTarget instanceof HTMLElement?event.currentTarget.getBoundingClientRect():null;
     if(r)dropAfter=innerWidth<=1100?event.clientX>r.x+r.width/2:event.clientY>r.y+r.height/2;
   }
-  function canvasDragOver(event:DragEvent){event.preventDefault();dropSlide='';const allowed=!proposalDeck&&event.dataTransfer?.types.includes('Files');fileDropActive=Boolean(allowed);if(event.dataTransfer)event.dataTransfer.dropEffect=allowed?'copy':'none';}
+  function canvasDragOver(event:DragEvent){event.preventDefault();dropSlide='';const allowed=!proposalDeck&&event.dataTransfer?.types.includes('Files');fileDropActive=Boolean(allowed);
+    fillTarget=allowed&&event.dataTransfer?.items.length===1&&event.dataTransfer.items[0].type.startsWith('image/')?canvasHandle?.imageFillTarget(event)??'':'';
+    if(event.dataTransfer)event.dataTransfer.dropEffect=allowed?'copy':'none';}
   function slideDrop(event:DragEvent,target:string){
     event.preventDefault();if(proposalDeck||!editor.deck||!slideDragBase||slideDragBase.deckId!==editor.deck.id||!event.dataTransfer?.types.includes('application/x-deck-slide'))return;
-    editor.dropSlides(draggedSlides,target,dropAfter,slideDragBase.revision);clearDropFeedback();
+    if(event.altKey&&dropSlide===target){
+      if(editor.duplicateSlides(draggedSlides,{target,after:dropAfter,revision:slideDragBase.revision}).length)void focusSlideSelection();
+    }else if(!event.altKey)editor.dropSlides(draggedSlides,target,dropAfter,slideDragBase.revision);
+    clearDropFeedback();
   }
   async function openLibrary() {
     const request = ++libraryRequest;
@@ -659,7 +672,7 @@
     }
     const queued = insertTool === 'image' ? direction === 'undo' ? imagePlacements.at(-1) : imageQueue[0] : undefined;
     const next = direction === 'undo' ? editor.past.at(-1) : editor.future.at(-1);
-    if (queued && editor.deck && editor.slide && placementHistoryMatch(editor.deck, next, editor.slide.id, queued.image.id, direction)) {
+    if (queued && editor.deck && editor.slide && canvasModule?.placementHistoryMatch(editor.deck, next, editor.slide.id, queued.image.id, direction)) {
       if (direction === 'undo') { editor.undo(); imagePlacements = imagePlacements.slice(0,-1); imageQueue = [queued,...imageQueue]; imagePlaced--; }
       else { editor.redo(); imagePlacements = [...imagePlacements,queued]; imageQueue = imageQueue.slice(1); imagePlaced++; }
       continueImagePlacement();
@@ -728,25 +741,26 @@
       return;
     }
     cancelInsertion();
-    const e = {...insertedElement(type, editor.deck, geometry, text, editor.slide),...textStyle};
+    const e = {...canvasModule!.insertedElement(type, editor.deck, geometry, text, editor.slide),...textStyle};
     editor.add(e, revision);
     if (editor.slide.elements.some(item => item.id === e.id)) { editor.selected = [e.id]; panel = 'design'; inspectorView = 'properties'; void focusCanvasSelection(); }
   }
   async function imageFile(file: File) { return imageFiles([file]); }
-  async function imageFiles(files: File[]) {
+  async function imageFiles(files: File[],shapeId?:string) {
     if (!editor.deck || !editor.slide || !files.length) return;
     const request = ++imageRequest;
     const deckId = editor.deck.id, slideId = editor.slide.id, revision = editor.deck.revision;
-    const replaceId = resourceOpen || modal === 'resources' ? resourceReplaceId : undefined;
+    const replaceId = shapeId || (resourceOpen || modal === 'resources' ? resourceReplaceId : undefined);
     try {
       if (replaceId && files.length !== 1) throw new Error('Choose one image to replace the current image.');
       const {localImageElements} = await import('./core/local-images');
-      const images = await localImageElements(files, editor.deck);
+      const images = await localImageElements(files, editor.deck,Boolean(shapeId));
       if (editor.deck.id !== deckId || editor.slide?.id !== slideId || editor.deck.revision !== revision) throw new Error('The document has changed. Insert the images again.');
       if (request !== imageRequest) return;
       if (replaceId) {
         const {replaceLocalImage} = await import('./core/local-image-replacement');
-        replaceLocalImage(images[0], replaceId, {deckId,slideId,revision}, resourceView?.replacement);
+        if(request!==imageRequest||proposalDeck||editor.sourceMode)return;
+        replaceLocalImage(images[0], replaceId, {deckId,slideId,revision}, resourceView?.replacement,Boolean(shapeId));
         resourcePreview = undefined; resourceLocalKeepOpen = false;
         resourcePanel?.close(); if (modal === 'resources') closeModal();
         void focusCanvasSelection(); return;
@@ -803,15 +817,12 @@
     try {
       const bytes = await file.arrayBuffer();
       if (!sourceAttachmentCurrent(request)) return;
-      const {importPdf} = await import('./importers/pdf');
+      const {importSourcePdf,applyPdfSource} = await import('./importers/pdf');
       if (!sourceAttachmentCurrent(request)) return;
-      const pdf = await importPdf(bytes, file.name, text => { if (sourceAttachmentCurrent(request)) busy = text; });
+      const pdf = await importSourcePdf(bytes, file.name, text => { if (sourceAttachmentCurrent(request)) busy = text; });
       if (!sourceAttachmentCurrent(request)) return;
-      const deck = editor.deck!;
-      if (pdf.slides.length !== deck.slides.length) throw new Error(`The PDF has ${countLabel(pdf.slides.length, "page")}; this document has ${countLabel(deck.slides.length, "slide")}. Use a PDF of the same presentation.`);
-      if (Math.abs(pdf.width/pdf.height - deck.width/deck.height) > .01) throw new Error('The PDF has a different aspect ratio. Export slides from the original app without print margins.');
-      const next = editor.snapshot(); next.slides.forEach((s, i) => { s.source = {...(s.source ?? {provider: 'PDF', warnings: [], fidelity: 'source-render'}), render: pdf.slides[i].source!.render, label: file.name, fidelity: 'source-render'}; });
-      editor.replace(next); editor.sourceMode = true; modal = 'fidelity';
+      editor.replace(applyPdfSource(editor.snapshot(), pdf, file.name));
+      editor.sourceMode = true; modal = 'fidelity';
     } catch (e: any) { if (sourceAttachmentCurrent(request)) error = e.message; }
     finally { if (sourceAttachment === request) { sourceAttachment = undefined; busy = ''; } }
   }
@@ -952,11 +963,14 @@
     ...(searchProviders?.blockSearchActions(openBlocks, !editor.deck || Boolean(proposalDeck) || editor.sourceMode) ?? []),
     ...documentResults,
   ]);
-  function jumpToSearchResult(slideId: string, objectId?: string) {
-    const slide = editor.deck?.slides.find(slide => slide.id === slideId), object = objectId ? slide?.elements.find(object => object.id === objectId) : undefined;
-    if (!slide || objectId && !object || proposalDeck) return;
+  let noteMatch = $state.raw<NoteRange>();
+  function jumpToSearchResult(slideId:string, objectId?:string, notes?:NoteRange) {
+    const destination=searchProviders?.searchDestination(editor.deck,slideId,objectId);
+    if (!destination || proposalDeck) return;
+    const {object}=destination;
     if (editor.editingId || insertingText) finishInlineText();
     cancelInsertion(); closeModal(); editor.chooseSlide(slideId);
+    if (notes) { canvasFocus=false; notesOpen=true; noteMatch=notes; return; }
     if (object) { editor.sourceMode = false; editor.selected = [object.id]; if (!canvasFocus && innerWidth > 760) showPanel('design'); inspectorView = object.hidden ? 'layers' : 'properties'; }
     if (innerWidth <= 760) rightOpen = false;
     void focusCanvasSelection();
@@ -1001,9 +1015,11 @@
   });
   function keyboard(event: KeyboardEvent) {
     if(printMode){if(event.key==='Escape'){event.preventDefault();cancelExport();}return;}
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     const target = event.target as HTMLElement;
     const typing = target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
+    if(event.altKey&&(typing||event.getModifierState('AltGraph')||!event.code.startsWith('Key')||
+      (event.ctrlKey||event.metaKey)&&!['KeyC','KeyV'].includes(event.code)))return;
     const cmd = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
     const history = cmd && (key === 'z' || key === 'y' && !event.shiftKey);
@@ -1041,36 +1057,19 @@
     const committedProperty = typing instanceof HTMLInputElement && typing.dataset.documentValue !== undefined && typing.value === typing.dataset.documentValue && typing.validity.valid && typing.getAttribute('aria-invalid') !== 'true';
     if (history && committedProperty && editor.deck && !proposalDeck) { event.preventDefault(); historyAction(historyDirection); return; }
     if (cmd && event.shiftKey && event.code === 'Backslash') { event.preventDefault(); finishInlineText(); void setCanvasFocus(!canvasFocus); return; }
-    if (modal || typing || !editor.deck || !editor.slide) return;
-    if (['Delete','Backspace'].includes(event.key) && (insertTool || event.repeat)) {
-      event.preventDefault();
-      if (insertTool) { cancelInsertion(); void focusCanvasSelection(); }
-      return;
+    if(!editor.deck&&!typing&&!event.altKey){
+      if(cmd&&key==='o'){event.preventDefault();if(!event.repeat){if(event.shiftKey)modal='import';else void openLibrary();}}
+      if(key==='?'||cmd&&event.code==='Slash'){event.preventDefault();modal='help';}
     }
-    if (insertTool && ((cmd && !['z','meta','control','shift'].includes(event.key.toLowerCase())) || ['Delete','Backspace','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))) cancelInsertion();
-    const canvas = Boolean(target.closest('.canvas-stage')) && !target.closest('button,a');
-    const scope = clipboardScope(target), slides = scope === 'slide';
-    // A dismissed or removed control can leave focus on body while objects stay selected.
-    // Keep Delete attached to that selection, without taking keys from fields or other controls.
-    const unfocusedDelete = ['delete','backspace'].includes(key) && (target === document.body || target === document.documentElement) && editor.selected.length > 0;
-    const objects = !editor.sourceMode && (scope === 'objects' || unfocusedDelete);
-    if (proposalDeck && (slides&&['backspace','delete'].includes(key)||(cmd && ['z', 'y', 'd', 'a', 'x', 'v', 'g'].includes(key)) || objects&&['backspace','delete'].includes(key) || (canvas && ((!cmd && event.shiftKey && key === 'a') || ['t', 'r', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key))))) { event.preventDefault(); return; }
-    if(objects&&!cmd&&key==='enter'&&event.shiftKey){event.preventDefault();editor.selectParent();void focusCanvasSelection();}
-    else if(canvas&&!cmd&&key==='enter'&&editor.selectedContainer){event.preventDefault();editor.enterGroup();editor.selectAll();void focusCanvasSelection();}
-    else if (history) { event.preventDefault(); historyAction(historyDirection); }
-    else if (cmd && !event.shiftKey && ['b','i','u'].includes(key) && objects) event.preventDefault();
-    else if (cmd && key === 'g' && objects) { event.preventDefault(); if (!event.repeat && editor.selected.length) void containerAction(()=>editor.group(event.shiftKey),target); }
-    else if (canvas && objects && !cmd && event.shiftKey && key === 'a' && editor.selected.length) { event.preventDefault(); editor.autoLayout(); }
-    else if (cmd && event.shiftKey && key === 'h') { event.preventDefault(); if(!event.repeat)toggleSelectedSlidesHidden(); }
-    else if (cmd && !event.shiftKey && key === 'd' && (objects || slides)) {event.preventDefault();if(!event.repeat){if(slides){editor.duplicateSlides();void focusSlideSelection();}else void objectAction(()=>editor.selected.length?editor.duplicateSelection():duplicateSlide());}}
-    else if (!cmd&&slides&&(key==='delete'||key==='backspace')){event.preventDefault();if(!event.repeat){editor.deleteSlides();void focusSlideSelection();}}
-    else if (cmd && !event.shiftKey && key === 'a' && objects) { event.preventDefault(); editor.selectAll(); }
-    else if (cmd && event.shiftKey && key === 'v' && objects) { event.preventDefault(); if (!event.repeat) void pasteFromClipboard({inPlace:true}); }
-    else if (objects && !cmd && (key === 'backspace' || key === 'delete') && editor.selected.length) { event.preventDefault(); void objectAction(() => editor.remove()); }
-    else if (canvas && !cmd && !editor.sourceMode && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) && editor.selected.length) { event.preventDefault(); const n = event.shiftKey ? 10 : 1; editor.commit(moveElements(editor.operationDocument(), editor.slide!.id, editor.selected, event.key === 'ArrowLeft' ? -n : event.key === 'ArrowRight' ? n : 0, event.key === 'ArrowUp' ? -n : event.key === 'ArrowDown' ? n : 0,editor.selectionScope), 'nudge'); }
-    else if (canvas && !cmd && key === 't') { event.preventDefault(); if (!event.repeat) insert('text'); }
-    else if (canvas && !cmd && key === 'r') { event.preventDefault(); if (!event.repeat) insert('rect'); }
-    else if (canvas && !cmd && key === '?') modal = 'help';
+    if (modal || typing || !editor.deck || !editor.slide) return;
+    navigation?.handleDocumentKey(event,{
+      inserting:Boolean(insertTool),preview:Boolean(proposalDeck),history:history?historyDirection:undefined,
+      busy:Boolean(canvasCellsSelected||editor.croppingId||editor.editingId||insertingText||resourcePreviewSlide),
+      cancelInsertion,insert,setZoom,startPresentation,historyAction,toggleSelectedSlidesHidden,duplicateSlide,
+      workspace:label=>commands.find(c=>c.label===label)?.run(),
+      notes:()=>{if(canvasFocus)canvasFocus=false;notesOpen=!notesOpen;},
+      find:toggleCommandSearch,showHelp:()=>modal='help'
+    });
   }
   function clipboard(event:ClipboardEvent){
     if(event.defaultPrevented||presenting||modal||document.querySelector('dialog:modal,[popover]:popover-open:not([role="tooltip"])'))return;
@@ -1191,7 +1190,7 @@
   <PrintDocument deck={editor.deck} original={printOriginal} />
   <Dialog title="Preparing PDF" onclose={cancelExport} returnFocus={() => document.querySelector<HTMLButtonElement>('.document-navigation button[aria-label="Document menu"]') ?? undefined}>
     <p role="status">Preparing slides for the print dialog…</p>
-    <Button variant="secondary" onclick={cancelExport}>Cancel export</Button>
+    {#snippet actions()}<Button variant="secondary" onclick={cancelExport}>Cancel export</Button>{/snippet}
   </Dialog>
 {:else}
   <div class="editor-app" class:welcome-workspace={!editor.deck} class:is-presenting={presenting} class:canvas-focused={canvasFocus} class:short-workspace={shortWorkspace} class:inline-text-active={Boolean(editor.editingId||insertingText)} data-task={task}>
@@ -1237,7 +1236,7 @@
           </PopoverPanel>
         {#if editor.deck}
           <button class="icon-btn export-entry" aria-label="Export" disabled={!!proposalDeck} onclick={openExport}></button>
-          <Button variant="secondary" class="present-entry" aria-label="Present" onclick={() => startPresentation()} title={editor.deck?.slides.every(s=>s.hidden)?'Unhide a slide before presenting':'Present'} disabled={!editor.deck || Boolean(proposalDeck) || editor.deck.slides.every(s=>s.hidden)}><Play size={16} aria-hidden="true" /><span>Present</span></Button>
+          <Button variant="secondary" class="present-entry" aria-label="Present" onclick={event => startPresentation(editor.activeId,false,event.currentTarget)} title={editor.deck?.slides.every(s=>s.hidden)?'Unhide a slide before presenting':'Present'} disabled={!editor.deck || Boolean(proposalDeck) || editor.deck.slides.every(s=>s.hidden)}><Play size={16} aria-hidden="true" /><span>Present</span></Button>
         {/if}
       </div>
     <div class="workspace-feedback" class:feedback-in-dialog={Boolean(notificationUI.dialog)} inert={Boolean(notificationUI.dialog)} aria-hidden={Boolean(notificationUI.dialog)}><NotificationOutlet kind="feedback"/></div>
@@ -1249,12 +1248,12 @@
 <div class="pane-resizer left-resizer" class:gesture-pane={resizing&&paneGesture?.side==='left'} role="separator" tabindex="0" aria-label="Resize slides panel" aria-orientation="vertical" aria-valuemin={panes.leftMin} aria-valuemax={panes.leftMax} aria-valuenow={panes.left} onpointerdown={event=>resizePane(event,'left')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'left')}></div></aside>
       <main class="stage-column">
 
-        <span id="canvas-keyboard-help" hidden>Canvas: T text; R rectangle. Click to place, drag to size. Shift+1 fits; Shift+2 frames selection. Ctrl/Command +/- zooms; Ctrl/Command+0 fits. Scroll pans or switches slides in Fit. Shift+wheel pans horizontally; Ctrl/Command+wheel zooms at the pointer. Arrows move the insertion preview; Enter previews or places; Escape cancels.</span>
+        <span id="canvas-keyboard-help" hidden>Use V to select, T for text, R for a rectangle, O for an ellipse and L for a line. Hold Option or Alt while dragging to duplicate. Press ? for shortcuts. Click to place, drag to size. Shift+1 fits; Shift+2 frames selection. Ctrl/Command +/- zooms; Ctrl/Command+0 fits. Scroll pans or switches slides in Fit. Shift+wheel pans horizontally; Ctrl/Command+wheel zooms at the pointer. Arrows move the insertion preview; Enter previews or places; Escape cancels.</span>
         <div class="canvas-viewport">
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div id="workspace-canvas" class="canvas-stage" data-clipboard-blocked={Boolean(proposalDeck||presenting||modal)} use:canvasViewport={{scale:currentScale,fit:zoomMode==='fit',key:editor.deck?.id??'',slideKey:editor.activeId,pageBlocked:Boolean(!editor.deck||editor.editingId||insertingText||insertTool||proposalDeck||presenting||modal),page:nextSlide,zoom:setZoom,cancel:()=>canvasHandle?.cancelPointer()}} use:canvasTouch={{scale:()=>currentScale,zoom:setZoom,cancel:()=>canvasHandle?.cancelPointer(),key:`${editor.deck?.id}:${editor.slide?.id}:${editor.sourceMode}:${Boolean(proposalDeck)}`,editing:Boolean(editor.editingId||insertingText)}} class:manual-zoom={zoomMode==='scale'} class:is-file-drop={fileDropActive} bind:this={stage} tabindex="0" onpointerdown={e => { if (e.target === e.currentTarget) { if(!insertTool&&!editor.sourceMode&&!proposalDeck&&canvasHandle)canvasHandle.beginMarquee(e);else if(!insertTool&&!proposalDeck)editor.selected=[];editor.hovered='';e.currentTarget.focus({preventScroll:true}); } }} ondragenter={enterFileDrop} ondragleave={leaveFileDrop} ondragover={canvasDragOver} ondrop={(e) => { e.preventDefault(); fileDropActive=false;fileDragDepth=0; if (proposalDeck || !e.dataTransfer?.files.length) return; insertTool=null; if (e.dataTransfer.files.length) { const f = e.dataTransfer.files[0]; f.type.startsWith('image/') ? void imageFiles(Array.from(e.dataTransfer.files)) : void imported(e.dataTransfer.files); } }} role="region" aria-label="Slide canvas" aria-describedby="canvas-keyboard-help">
+        <div id="workspace-canvas" class="canvas-stage" data-clipboard-blocked={Boolean(proposalDeck||presenting||modal)} use:canvasViewport={{scale:currentScale,fit:zoomMode==='fit',key:editor.deck?.id??'',slideKey:editor.activeId,pageBlocked:Boolean(!editor.deck||editor.editingId||insertingText||insertTool||proposalDeck||presenting||modal),page:nextSlide,zoom:setZoom,cancel:()=>canvasHandle?.cancelPointer()}} use:canvasTouch={{scale:()=>currentScale,zoom:setZoom,cancel:()=>canvasHandle?.cancelPointer(),key:`${editor.deck?.id}:${editor.slide?.id}:${editor.sourceMode}:${Boolean(proposalDeck)}`,editing:Boolean(editor.editingId||insertingText)}} class:manual-zoom={zoomMode==='scale'} class:is-file-drop={fileDropActive} bind:this={stage} tabindex="0" onpointerdown={e => { if (e.target === e.currentTarget) { if(!insertTool&&!editor.sourceMode&&!proposalDeck&&canvasHandle)canvasHandle.beginMarquee(e);else if(!insertTool&&!proposalDeck)editor.selected=[];editor.hovered='';e.currentTarget.focus({preventScroll:true}); } }} ondragenter={enterFileDrop} ondragleave={leaveFileDrop} ondragover={canvasDragOver} ondrop={(e) => { e.preventDefault(); fileDropActive=false;fileDragDepth=0;fillTarget=''; if (proposalDeck || !e.dataTransfer?.files.length) return; insertTool=null; if (e.dataTransfer.files.length) { const f = e.dataTransfer.files[0]; f.type.startsWith('image/') ? void imageFiles(Array.from(e.dataTransfer.files),e.dataTransfer.files.length===1?canvasHandle?.imageFillTarget(e):undefined) : void imported(e.dataTransfer.files); } }} role="region" aria-label="Slide canvas" aria-describedby="canvas-keyboard-help">
           {#if editor.deck && editor.slide}
-            <div class="stage-canvas" use:uiChange={`${editor.deck.id}:${editor.slide.id}:${editor.sourceMode}:${Boolean(proposalDeck)}`} style:width="{stageWidth}px" style:background-color={displayedSlide?.background==='transparent'?'#000':undefined} data-shadow-owner="slide-canvas">{#if SlideCanvas}<SlideCanvas bind:this={canvasHandle} deck={editor.deck} slide={displayedSlide!} layoutWidth={stageWidth} interactive={!editor.sourceMode && !proposalDeck && !resourcePreviewSlide} original={editor.sourceMode && !proposalDeck} {insertTool} {insertImage} {insertBlock} onplace={placeElement} oninsertcancel={cancelInsertion} oninsertpreview={(size,adjusted)=>{insertReadout=size;insertAdjusted=adjusted;}} oncellselection={active=>canvasCellsSelected=active} ontextdraft={active => {insertingText=active; if(active)insertTool=null;}} onprototype={openPrototype} />{:else}<div role="status">Loading canvas…</div>{/if}</div>
+            <div class="stage-canvas" use:uiChange={`${editor.deck.id}:${editor.slide.id}:${editor.sourceMode}:${Boolean(proposalDeck)}`} style:width="{stageWidth}px" style:background-color={displayedSlide?.background==='transparent'?'#000':undefined} data-shadow-owner="slide-canvas">{#if SlideCanvas}<SlideCanvas bind:this={canvasHandle} {fillTarget} deck={editor.deck} slide={displayedSlide!} layoutWidth={stageWidth} interactive={!editor.sourceMode && !proposalDeck && !resourcePreviewSlide} original={editor.sourceMode && !proposalDeck} {insertTool} {insertImage} {insertBlock} onplace={placeElement} oninsertcancel={cancelInsertion} oninsertpreview={(size,adjusted)=>{insertReadout=size;insertAdjusted=adjusted;}} oncellselection={active=>canvasCellsSelected=active} ontextdraft={active => {insertingText=active; if(active)insertTool=null;}} onprototype={openPrototype} />{:else}<div role="status">Loading canvas…</div>{/if}</div>
           {:else if initializing}
             <EmptyState busy title="Opening workspace…" description="Preparing the editor and your document." />
           {:else if workspaceError}
@@ -1267,16 +1266,14 @@
               {#if !(editor.selection.length===1&&editor.selection[0].type==='line'&&!editor.selection[0].locked)}<span title={editor.selection.length===1?editor.selection[0].name:undefined}>{insertingText ? 'Text' : editor.selection.length === 1 ? elementLabel(editor.selection[0]) : editor.selection.length ? countLabel(editor.selection.length, "object") : 'Select objects'}</span>{/if}
               {#if !editor.editingId && !insertingText && editor.selection.length>1}<AsyncFeature feature="selection-actions" props={{onproperties:()=>showPanel('design'),mode:'primary'}}/>{/if}
               {#if editor.editingId || insertingText || (editor.selection.length && editor.selection.every(e=>e.type==='text') && !editor.selection.every(e=>e.locked))}
-                <AsyncFeature feature="text-formatting" props={{inline:Boolean(editor.editingId||insertingText),readInline:()=>canvasHandle?.getTextFormatState()??null,onformat:(patch,range)=>canvasHandle?.formatText(patch,range)}}/>
+                <AsyncFeature feature="text-formatting" props={{onfinish:finishInlineText,inline:Boolean(editor.editingId||insertingText),readInline:()=>canvasHandle?.getTextFormatState()??null,onformat:(patch,range)=>canvasHandle?.formatText(patch,range)}}/>
               {/if}
               {#if !editor.croppingId && !editor.editingId && !insertingText && editor.selection.some(e=>e.type!=='text'&&!e.locked)}
                 {#key editor.selected.join(':')+editor.selection.map(e=>e.locked).join(':')}
                   <AsyncFeature feature="element-formatting" props={{ondraw:()=>insert('draw'),onresources:(id,anchor)=>openResources(id,undefined,anchor),onprototype:openPrototype}}/>
                 {/key}
               {/if}
-              {#if editor.editingId || insertingText}
-                <div class="selection-completion-actions"><button class="text-btn" aria-label="Done editing text" title="Done editing text" onpointerdown={event => event.preventDefault()} onclick={() => finishInlineText()}><Check size={16} /><span class="selection-completion-label">Done</span></button><button class="text-btn" aria-label="Cancel text editing" title="Cancel text editing" onpointerdown={event => event.preventDefault()} onclick={() => finishInlineText(true)}><X size={16}/><span class="selection-completion-label">Cancel</span></button></div>
-              {:else}
+              {#if !editor.editingId && !insertingText}
                 {#if editor.selection.length === 1 && canEditText(editor.selection[0]) && !editor.selection[0].locked}<button class="text-btn" aria-label={editor.selection[0].type==='line'&&!editor.selection[0].text?'Add text':'Edit text'} onclick={() => {editor.additiveSelection=false;editor.editingId = editor.selection[0].id;}} title="Edit text · Enter"><Type size={16} /><span class="selection-secondary-label">{editor.selection[0].type==='line'&&!editor.selection[0].text?'Add text':'Edit text'}</span></button>{/if}
                 {#if editor.selection.length && editor.selection.every(e => e.locked)}<button class="text-btn" aria-label="Unlock" title="Unlock selection" onclick={() => editor.patch({locked: false})}><Unlock size={16}/><span class="selection-secondary-label">Unlock</span></button>{/if}
                 <AsyncFeature feature="selection-actions" props={{onproperties:()=>showPanel('design'),mode:editor.selection.length>1?'more':'all'}}/>
@@ -1288,7 +1285,7 @@
           <div class="canvas-overlay-top">
           <div class="canvas-meta" class:has-hidden-slide={displayedSlide?.hidden} hidden={!displayedSlide?.hidden && !canvasFocus}>{#if displayedSlide?.hidden}<SlideVisibilityNotice allHidden={Boolean(displayedDeck?.slides.every(s=>s.hidden))} preview={Boolean(proposalDeck)} onunhide={()=>toggleSlideHidden()}/>{/if}{#if canvasFocus}<span class="focus-document">{editor.deck?.title}<span class="focus-separator">/</span>{slideLabel(navigationIndex)}</span>{/if}</div>
           {#if editor.editingGroup&&!editor.sourceMode&&!proposalDeck&&!insertTool}<div class="canvas-group-navigation"><AsyncFeature feature="group-navigation" props={{}}/></div>{/if}
-          {#if fileDropActive}<div class="canvas-drop-feedback" aria-hidden="true"><span>Drop files here</span></div>{/if}
+          {#if fileDropActive}<div class="canvas-drop-feedback" aria-hidden="true"><span>{fillTarget?'Fill shape with image':'Drop files here'}</span></div>{/if}
           </div>
         </div>
         </div>
@@ -1326,7 +1323,7 @@
           </div>
         </footer>
         {/if}
-        {#if notesOpen && !canvasFocus && !proposalDeck && editor.slide}<div class="notes-panel" id="workspace-notes" transition:uiCollapse><AsyncFeature feature="speaker-notes" props={{close:()=>notesOpen=false}}/></div>{/if}
+        {#if notesOpen && !canvasFocus && !proposalDeck && editor.slide}<div class="notes-panel" id="workspace-notes" transition:uiCollapse><AsyncFeature feature="speaker-notes" props={{close:()=>notesOpen=false,match:noteMatch,consumed:()=>noteMatch=undefined}}/></div>{/if}
       </main>
       <aside id="editing-panel" class="property-panel" tabindex="-1" data-panel={panel} aria-label="Editing panel" inert={!editor.deck || !rightOpen || canvasFocus}><div class="property-content">{#if viewportWidth<=760}<div class="editing-panel-header">{@render editingPanelPicker()}<button class="icon-btn editing-panel-size" aria-label="Focus on editing panel" aria-pressed={phoneInspectorExpanded} onclick={()=>phoneInspectorExpanded=!phoneInspectorExpanded}><Maximize2/></button><Button class="editing-panel-close" kind="icon" aria-label="Close editing panel" title="Return to canvas" onclick={closeEditingPanel}><X/></Button></div>{/if}{#each panelOptions as tab (tab.id)}{@const panelView = tab.id}<div id="editor-panel-{panelView}" class="panel-swap" role="region" aria-label={tab.label} hidden={panel !== panelView} inert={panel !== panelView} in:uiPresence={{x: 4, y: 0}}>{#if editor.deck && visitedPanels.includes(panelView)}{#if panelView === 'design'}<AsyncFeature feature="inspector" props={{ondraw:()=>{if(viewportWidth<=760)closeEditingPanel();if(insertTool!=='draw')insert('draw');},active:panel==='design'&&rightOpen&&!canvasFocus&&!presenting,view:inspectorView,onviewchange:(value:'properties'|'layers')=>inspectorView=value,ondeckstyles:openDocumentStyles,onpageelements:openPageElements,onreference:()=>modal='fidelity',onlayout:()=>modal='auto-layout',layoutDisabled:Boolean(proposalDeck),onresources:openResources,onfonts:()=>openFonts(),onprototype:openPrototype}} />{:else if panelView === 'motion'}<AsyncFeature feature="motion" props={{disabled:Boolean(proposalDeck),onexitpreview:returnCurrentVersion,active: panel === 'motion' && rightOpen && !canvasFocus && !presenting && !modal, onpreview: (fromId?: string) => startPresentation(fromId, true)}} />{:else}<AsyncFeature feature="ai" props={{workflow:workflowRequest,workflowBusy,onworkflow:receiveWorkflow,onrunworkflow:runWorkflow,ondismissworkflow:dismissWorkflow,active:panel==='ai'&&rightOpen&&!canvasFocus&&!presenting&&!modal,settings: aiSettings, sessionVersion:aiSessionVersion, serverConfigured: Boolean(health?.ai?.configured), onpreview: toggleProposalPreview, previewId: proposalDeck ? previewActiveId : '', onsettings: () => void openSettingsTab('ai')}} />{/if}{/if}</div>{/each}</div><!-- Keyboard adjustable split-pane separator. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -1372,10 +1369,22 @@
     <AsyncFeature feature="slide-sorter" props={{onclose:closeModal}} onclose={closeModal} modalTitle="Slide sorter" />
   {/if}
 {:else if modal && modal !== 'auto-layout' && modal !== 'deck-styles' && modal !== 'page-elements' && modal !== 'chart' && modal !== 'blocks'}
-  <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'templates' || modal === 'layout' ? 'template-picker-dialog' : modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} resourceDock={modal === 'resources' && resourceView && viewportWidth > 1100 ? resourceReturnControl : undefined} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
+  {#snippet prototypeActions()}
+    <Button variant="secondary" onclick={closeModal}>Cancel</Button>
+    <Button variant="primary" disabled={!prototypeUrl.trim() || !editor.deck} onclick={insertPrototype}><Plus />Insert prototype</Button>
+  {/snippet}
+  <Dialog actions={modal === 'prototype' && !prototypeTarget ? prototypeActions : undefined} showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'templates' || modal === 'layout' ? 'template-picker-dialog' : modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} resourceDock={modal === 'resources' && resourceView && viewportWidth > 1100 ? resourceReturnControl : undefined} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
     {#if modal === 'prototype'}
       {#if prototypeTarget?.prototype}<div class="prototype-focus"><AsyncFeature feature="prototype-embed" props={{prototype:prototypeTarget.prototype,label:prototypeTarget.name,live:true,clientId:prototypeClientId,onexit:()=>modal=''}} /></div>
-      {:else}<p class="dialog-intro">Embed a Figma or web prototype in a slide. Interact with it during a presentation or open a larger preview.</p><label class="field-label">Prototype link or embed code<textarea aria-label="Prototype link or embed code" bind:value={prototypeUrl} rows="3" placeholder="https://www.figma.com/proto/…"></textarea></label><p class="hint">Use a prototype share link with viewing access enabled. Web prototypes must allow iframe embedding.</p>{/if}
+      {:else}
+        <DialogStack>
+          <p class="dialog-intro">Embed a Figma or web prototype in a slide. Interact with it during a presentation or open a larger preview.</p>
+          <DialogStack spacing="related">
+            <label class="field-label">Prototype link or embed code<textarea aria-label="Prototype link or embed code" bind:value={prototypeUrl} rows="3" placeholder="https://www.figma.com/proto/…"></textarea></label>
+            <p class="hint">Use a prototype share link with viewing access enabled. Web prototypes must allow iframe embedding.</p>
+          </DialogStack>
+        </DialogStack>
+      {/if}
     {:else if modal === 'resources'}
       {@render resourceContent(false)}
     {:else if modal === 'illustration-colors'}
@@ -1400,9 +1409,7 @@
       <AsyncFeature feature="shortcuts" props={{}} />
     {/if}
     {#if modal === 'notifications'}<AsyncFeature feature="notification-history" props={{}}/>{/if}
-    {#snippet footer()}{#if modal === 'prototype' && !prototypeTarget}<DialogFooter>
-      {#snippet actions()}<Button variant="secondary" onclick={closeModal}>Cancel</Button><Button variant="primary" disabled={!prototypeUrl.trim() || !editor.deck} onclick={insertPrototype}><Plus />Insert prototype</Button>{/snippet}
-    </DialogFooter>{:else if modal === 'export' && exportKind}
+    {#snippet footer()}{#if modal === 'export' && exportKind}
       <AsyncFeature feature="export-progress" props={{message:busy,oncancel:cancelExport}}/>
     {/if}{/snippet}
   </Dialog>

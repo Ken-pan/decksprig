@@ -1,3 +1,4 @@
+import {commandKey} from './command-bindings';
 import {slideLabel} from './core/slide-label';
 import type {BlockId} from './core/deck-blocks';
 import type { Deck } from './core/model';
@@ -5,12 +6,29 @@ import type { Editor } from './core/editor.svelte';
 import { createContainerTree, selectionRoots, canGroupRoots } from './core/container-tree';
 
 export type SearchScope = 'all' | 'slide' | 'object' | 'command';
+export type NoteRange = {start:number; end:number};
+
+export function searchDialogClosed() {
+  const dialog = document.querySelector<HTMLDialogElement>('dialog:modal');
+  if (dialog?.open) return new Promise<void>(resolve => dialog.addEventListener('close', () => resolve(), {once:true}));
+}
+
+export function searchDestination(deck:Deck|null|undefined, slideId:string, objectId?:string) {
+  const slide = deck?.slides.find(item => item.id===slideId);
+  const object = objectId ? slide?.elements.find(item => item.id===objectId) : undefined;
+  if (!slide || objectId && !object) return;
+  return {slide,object};
+}
+
 export type SearchAction = {
   id: string;
   kind: Exclude<SearchScope, 'all'>;
   label: string;
   detail?: string;
   searchText?: string;
+  sources?: {label:string; text:string; notes?:boolean}[];
+  revealNotes?: (range:NoteRange)=>void;
+  hidden?: boolean;
   key?: string;
   suggested?: boolean;
   disabled: boolean;
@@ -53,17 +71,24 @@ export function findSearchActions(actions: readonly SearchAction[], query: strin
   return ranks.flat();
 }
 
-export function documentSearchActions(deck: Deck | null | undefined, navigate: (slideId: string, objectId?: string) => void, disabled = false): SearchAction[] {
+export function documentSearchActions(deck: Deck | null | undefined, navigate: (slideId: string, objectId?: string, notes?:NoteRange) => void, disabled = false): SearchAction[] {
   return (deck?.slides ?? []).flatMap((slide, index) => {
     const location = slideLabel(index);
     const heading = slide.elements.filter(object => !object.hidden && object.type === 'text' && object.text.trim())
       .reduce<(typeof slide.elements)[number] | undefined>((best, object) => !best || object.fontSize > best.fontSize ? object : best, undefined)
       ?.text.replace(/\s+/g, ' ').trim().slice(0, 100);
     const detail = [heading, slide.hidden ? 'Hidden from presentation' : ''].filter(Boolean).join(' · ') || undefined;
-    return [{id: `slide:${slide.id}`, kind: 'slide' as const, label: location, detail, searchText: `${slide.notes} ${slide.elements.map(object => object.text).join(' ')}`, disabled, run: () => navigate(slide.id)},
+    const text = slide.elements.map(object => object.text).join(' ');
+    return [{id: `slide:${slide.id}`, kind: 'slide' as const, label: location, detail, hidden:slide.hidden,
+      revealNotes:(range:NoteRange)=>navigate(slide.id,undefined,range),
+      sources:[{label:'Speaker notes',text:slide.notes,notes:true}, ...slide.elements
+        .filter(object=>object.text && !object.hidden)
+        .map(object=>({label:'Slide text',text:object.text}))],
+      searchText: `${slide.notes} ${text}`, disabled, run: () => navigate(slide.id)},
       ...slide.elements.map(object => ({id: JSON.stringify(['object', slide.id, object.id]), kind: 'object' as const,
         label: object.type === 'text' && object.text.trim() ? object.text.replace(/\s+/g, ' ').trim().slice(0, 100) : object.name || 'Object',
         detail: `Object · ${location}${object.hidden ? ' · Hidden' : ''}${object.locked ? ' · Locked' : ''}`,
+        sources:[{label:'',text:object.text},{label:'Object name',text:object.name},{label:'Resource',text:object.resource?.title??''}],
         searchText: `${object.name} ${object.text} ${object.type} ${object.resource?.title ?? ''}`, disabled, run: () => navigate(slide.id, object.id)}))];
   });
 }
@@ -107,7 +132,7 @@ export function workspaceSearchActions<T extends WorkspaceCommand>(commands: T[]
         ? `${state.hidden ? 'Unhide' : 'Hide'} ${state.multiple ? 'selected slides' : 'current slide'}`
         : label === 'Browse photos, icons, and illustrations' ? 'Resource library'
         : label === 'Open document library' ? 'Document library' : label;
-      return {id: `command:${label}`, kind: 'command', label: display, key, searchText: aliases[label] ?? label,
+      return {id: `command:${label}`, kind: 'command', label: display, key:key||commandKey(label)||'', searchText: aliases[label] ?? label,
         suggested: suggestions.has(label), disabled: state.blocked(command), run: () => state.run(command)};
     });
 }
@@ -138,12 +163,12 @@ export function selectionSearchActions(editor: Selection, actions: SelectionActi
     }});
   }
   if (locked) {
-    add('unlock', 'Unlock selection', 'objects 解锁', () => actions.lock(false));
+    add('unlock', 'Unlock selection', 'objects 解锁', () => actions.lock(false),'⇧⌘L');
   } else {
     if (grouped) add('ungroup', 'Ungroup selection', 'objects 取消组合 解组', () => actions.group(true), '⇧⌘G');
     else if (canGroupRoots(tree,roots))
       add('group', 'Group selection', 'objects 组合 分组', () => actions.group(false), '⌘G');
-    add('lock', 'Lock selection', 'objects 锁定', () => actions.lock(true));
+    add('lock', 'Lock selection', 'objects 锁定', () => actions.lock(true),'⇧⌘L');
   }
   return items;
 }

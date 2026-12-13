@@ -27,7 +27,7 @@
     if(layout!==key){
       const focusedItem=fileFor(document.activeElement),focusIndex=focusedItem?documents.findIndex(d=>d.id===focusedItem.dataset.deckId):-1;
       const control=document.activeElement?.matches('.doc-library-inspect')?'preview':document.activeElement?.matches('.doc-library-open')?'open':'menu';
-      if(layout&&instance?.range)pendingAnchor=instance.range.startIndex*columns;
+      if(layout&&instance?.range&&scroll.scrollTop>0)pendingAnchor=instance.range.startIndex*columns;
       layout=key;columns=nextColumns;gap=nextGap;
       // The previous view's DOM may still be mounted during regrouping.
       // Its grid height severely overestimates list rows (and vice versa).

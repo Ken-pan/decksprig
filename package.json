@@ -1,6 +1,6 @@
 {
   "name": "decksprig",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
     "dev": "tsx server/index.ts",
     "start": "NODE_ENV=production tsx server/index.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
+    "build:gallery": "node scripts/build-gallery.mjs",
     "build": "npm run build:icons && npm run build:brand && npm run build:previews && npm run build:figma && vite build && node scripts/check-startup.mjs && node scripts/compress-assets.mjs",
     "characters:build": "tsx scripts/build-character-library.mjs",
     "characters:review": "tsx scripts/review-character-library.ts",

@@ -54,4 +54,4 @@
 @media(max-width:760px){.canvas-layer-picker button{min-height:40px}}
 
 /* Shared canvas settings use the same native popover surface. */
-.canvas-controls-popover{position:fixed;margin:0;max-height:calc(100dvh - 24px);overflow:auto;padding:0;background:var(--surface-overlay);color:var(--text-primary);border:1px solid var(--overlay-border);border-radius:var(--r-lg);box-shadow:var(--shadow-lg);font:var(--ui-label)/var(--ui-line-body) var(--font-ui)}
+.canvas-controls-popover{position:fixed;margin:0;max-height:calc(100dvh - 24px);overflow:auto;padding:0;font:var(--ui-label)/var(--ui-line-body) var(--font-ui)}

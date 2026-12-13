@@ -6,3 +6,4 @@ export {
   Undo2, Redo2, History, Bell, PaintBucket
 } from '@lucide/svelte';
 export {DocumentStylesIcon} from './components/icons/workspace-icons';
+export {handleDocumentKey} from './editor-keyboard';

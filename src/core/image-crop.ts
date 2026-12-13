@@ -3,8 +3,9 @@ import {imageLayout} from './image-style';
 export type CropBox={x:number;y:number;w:number;h:number};
 export const clampCrop=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 export function initialCropImage(e:SlideElement,size:{w:number;h:number}):CropBox{
-  // Stretch has no proportional source scale. Start Crop with natural proportions.
-  const source=e.fit==='fill'?{...e,fit:'cover' as const,crop:undefined,imageZoom:undefined}:e;
+  // Plain Stretch starts at natural proportions. An existing source crop
+  // already specifies both axes, including non-proportional imported artwork.
+  const source=e.fit==='fill'&&!e.crop?{...e,fit:'cover' as const,crop:undefined,imageZoom:undefined}:e;
   const {x,y,w,h}=imageLayout(source,size);return {x,y,w,h};
 }
 export function panCropImage(image:CropBox,_frame:CropBox,dx:number,dy:number):CropBox{
@@ -52,6 +53,12 @@ export function resizeCropFrame(frame:CropBox,_image:CropBox,handle:string,dx:nu
   return {x:centerX?cx-w/2:handle.includes('w')?frame.x+frame.w-w:frame.x,
     y:centerY?cy-h/2:handle.includes('n')?frame.y+frame.h-h:frame.y,w,h};
 }
+export function unchangedCrop(e:SlideElement,size:{w:number;h:number},frame:CropBox,image:CropBox){
+  const initial=imageLayout(e,size);
+  return frame.x===0 && frame.y===0 && frame.w===e.w && frame.h===e.h &&
+    (['x','y','w','h'] as const).every(key=>Math.abs(image[key]-initial[key])<1e-7);
+}
+
 /** Preserve the visible pixels and the frame center through rotation and flips. */
 export function cropImagePatch(e:SlideElement,size:{w:number;h:number},frame:CropBox,image:CropBox):Partial<SlideElement>{
   const c={left:(frame.x-image.x)/image.w,top:(frame.y-image.y)/image.h,right:(image.x+image.w-frame.x-frame.w)/image.w,bottom:(image.y+image.h-frame.y-frame.h)/image.h};
@@ -59,5 +66,8 @@ export function cropImagePatch(e:SlideElement,size:{w:number;h:number},frame:Cro
   const slackX=frame.w-image.w*(1-c.left-c.right),slackY=frame.h-image.h*(1-c.top-c.bottom);
   const p={x:Math.abs(slackX)<1e-6?.5:clampCrop((image.x-frame.x+c.left*image.w)/slackX,0,1),y:Math.abs(slackY)<1e-6?.5:clampCrop((image.y-frame.y+c.top*image.h)/slackY,0,1)};
   const dx=(frame.x+frame.w/2-e.w/2)*(e.flipX?-1:1),dy=(frame.y+frame.h/2-e.h/2)*(e.flipY?-1:1),a=e.rotation*Math.PI/180;
-  return {x:e.x+e.w/2+dx*Math.cos(a)-dy*Math.sin(a)-frame.w/2,y:e.y+e.h/2+dx*Math.sin(a)+dy*Math.cos(a)-frame.h/2,w:frame.w,h:frame.h,fit:'crop',crop:c,imageSize:size,imagePosition:p,imageZoom:Math.max(.000001,Math.min(20,zoom))};
+  // A proportional cover cannot reproduce two independent source scales.
+  // Keep the stretched rendering until the user resets to natural proportions.
+  const stretched=Math.abs(1-image.w*size.h/(image.h*size.w))>1e-7;
+  return {x:e.x+e.w/2+dx*Math.cos(a)-dy*Math.sin(a)-frame.w/2,y:e.y+e.h/2+dx*Math.sin(a)+dy*Math.cos(a)-frame.h/2,w:frame.w,h:frame.h,fit:stretched?'fill':'crop',crop:c,imageSize:size,imagePosition:stretched?undefined:p,imageZoom:stretched?undefined:Math.max(.000001,Math.min(20,zoom))};
 }

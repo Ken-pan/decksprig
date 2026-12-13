@@ -1,7 +1,7 @@
 <script lang="ts">
   import type {Snippet} from 'svelte';
   import Dialog from './Dialog.svelte';
-  import {Button,DialogFooter} from './ui';
+  import {Button} from './ui';
   import TextFormattingTools from './TextFormattingTools.svelte';
   import type {TextFormatState,TextFormatPatch,TextRange} from '../core/text-range-format';
   let {children,fontSize,readInline,onformat,oncommit,onclose}:{children:Snippet;fontSize:number;readInline:()=>TextFormatState|null;onformat:(patch:TextFormatPatch,range?:TextRange)=>Promise<void>;oncommit:()=>void;onclose:()=>void}=$props();
@@ -10,7 +10,7 @@
   <div class="mobile-text-field" style:--editing-font="{Math.max(16,Math.min(24,fontSize))}px">{@render children()}</div>
   <div class="mobile-text-format" role="toolbar" aria-label="Text formatting"><TextFormattingTools inline allowCaret characters {readInline} {onformat}/></div>
   <p class="hint">Changes apply when you choose Done.</p>
-  {#snippet footer()}<DialogFooter>{#snippet actions()}<Button onpointerdown={event=>event.preventDefault()} onclick={onclose}>Cancel</Button><Button variant="primary" onpointerdown={event=>event.preventDefault()} onclick={oncommit}>Done</Button>{/snippet}</DialogFooter>{/snippet}
+  {#snippet actions()}<Button onpointerdown={event=>event.preventDefault()} onclick={onclose}>Cancel</Button><Button variant="primary" onpointerdown={event=>event.preventDefault()} onclick={oncommit}>Done</Button>{/snippet}
 </Dialog>
 <style>
   .mobile-text-field{min-height:160px;padding:12px;border:1px solid var(--border-default);border-radius:var(--r-field);background:var(--field-surface)}

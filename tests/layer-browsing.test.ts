@@ -42,3 +42,11 @@ test('text inside a shape remains searchable even under a collapsed group',()=>{
  assert.equal(match.id,'token');
  assert.equal(layerCaption(match,'shape lab'),'Shape label');
 });
+
+test('late layer matches survive compatibility characters and whitespace normalization',()=>{
+ const s=blankSlide(),text='A long introduction to '.repeat(5)+'Ｏﬃce　研究';
+ s.elements=[element('text',{name:'Title',text})];
+ const rows=browseLayers(createContainerTree(s),[],'office 研究');
+ assert.equal(rows.length,1);
+ assert.equal(layerCaption(rows[0],'office 研究'),'…Ｏﬃce 研究');
+});

@@ -128,7 +128,7 @@
 </Dialog>
 
 <style>
-  :global(.deck-blocks-dialog .dialog-workspace-body){display:block;overflow:auto;scrollbar-gutter:stable;padding:var(--dialog-gutter)}
+  :global(.deck-blocks-dialog .dialog-workspace-body){display:block;overflow:auto;scrollbar-gutter:stable;padding:var(--dialog-gutter);padding-inline-end:var(--dialog-end)}
   .block-browse-controls,.block-detail-head,.block-item-heading,.block-item-actions,.block-item-row{display:flex;align-items:center;gap:12px}
   .block-catalogue{display:grid;gap:16px}
   .block-browse-controls{flex-wrap:wrap}

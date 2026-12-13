@@ -11,7 +11,7 @@
   import AccentPicker from './AccentPicker.svelte';
   let color = $state(untrack(() => editor.selection.find(e => isThemedIllustration(e.resource))?.resource?.color || (editor.deck ? defaultIllustrationColor(editor.deck) : ORIGINAL_ACCENT)));
   let scope = $state<AccentScope>(untrack(() => editor.selection.some(e => isThemedIllustration(e.resource)) ? 'selection' : 'slide'));
-  let busy = $state(false), error = $state('');
+  let busy = $state(false), error = $state(''), success = $state('');
   let targets = $derived(editor.deck && editor.slide ? illustrationTargets(editor.deck, editor.slide.id, editor.selected, scope) : []);
   let available = $derived(targets.filter(t => !t.element.locked));
   let changes = $derived(available.filter(t => (t.element.design?.fill==='accent'?t.element.fill:t.element.resource?.color)?.toLowerCase() !== color));
@@ -19,13 +19,13 @@
   async function apply() {
     if (!editor.deck || !editor.slide || busy) return;
     const deck = editor.operationDocument(), slideId = editor.slide.id, selection = [...editor.selected], count = changes.length;
-    busy = true; error = '';
+    busy = true; error = ''; success = '';
     try {
       const operations = await illustrationAccentOperations(deck, slideId, selection, scope, color, (id, accent, recipe) => api<EmbeddedResource>('/api/resources/import', 'POST', {id, color: accent, ...(recipe?{graphicRecipe:recipe}:{})}));
       if (editor.deck?.id !== deck.id || editor.deck?.revision !== deck.revision) throw new Error('The document has changed. Apply the accent color again.');
       validateResourceImport(deck, operations); editor.commit(operations, '', 'manual', deck.revision);
       if (operations.length && editor.deck.revision === deck.revision) throw new Error(editor.error || 'The accent color was not applied. Try again.');
-      editor.notify(`Updated ${count} illustration accent colors. You can undo this change.`);
+      success = `Updated ${count} illustration accent colors. You can undo this change.`;
     } catch (e: any) { error = e.message; } finally { busy = false; }
   }
 </script>
@@ -35,6 +35,7 @@
   <label class="field-label">Scope<select aria-label="Scope of illustrations to recolor" bind:value={scope} disabled={busy}><option value="selection">Selection</option><option value="slide">This slide</option><option value="deck">All slides</option></select></label>
   {#if preview}<div class="accent-preview"><ResourceImage src={'/api/resources/preview?'+new URLSearchParams({id:preview,color,...(targets[0]?.element.resource?.graphicRecipe?{recipe:JSON.stringify(targets[0].element.resource.graphicRecipe)}:{})})} alt="Accent color preview" /></div>{/if}
   <p class="hint">{available.length} available{targets.length > available.length ? ` · ${targets.length - available.length} locked` : ''}</p>
+  {#if success}<Notice tone="success" message={success}/>{/if}
   {#if error}<Notice tone="error" title="Illustration color could not update" message={error}/>{/if}
   <button class="text-btn primary full" disabled={busy || (!changes.length && !(scope === 'deck' && editor.deck?.illustrationAccent !== color))} onclick={apply}><Palette size={14} />{busy ? 'Recoloring…' : scope === 'deck' ? 'Apply to all slides' : 'Apply accent'}</button>
 </div>

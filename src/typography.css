@@ -8,8 +8,6 @@ body { font-weight: var(--ui-weight-normal); }
 .seg button { height: auto; padding-block: 6px; }
 kbd { height: auto; min-height: 20px; padding-block: 2px; font-size: var(--ui-meta); line-height: var(--ui-line-control); letter-spacing: 0; }
 
-.modal .modal-head, .ui-dialog-header.modal-head { height: auto; padding-block: 16px; }
-.modal .modal-head h2, .ui-dialog-header h2 { line-height: var(--ui-line-title); letter-spacing: 0; }
 .field-inline { height: auto; min-height: max(36px, calc(1lh + 16px)); }
 .color-field { flex-wrap: wrap; row-gap: 8px; }
 .modal-body, .settings-body, .ai-panel { font-size: var(--ui-text); line-height: var(--ui-line-body); }
@@ -24,15 +22,11 @@ kbd { height: auto; min-height: 20px; padding-block: 2px; font-size: var(--ui-me
 .hint, .error, .field-label { line-height: var(--ui-line-body); }
 .field-label { font-weight: var(--ui-weight-normal); }
 .section-label, .rail-head { font-weight: var(--ui-weight-medium); }
-.font-options summary, .resource-credit summary { line-height: var(--ui-line-body); min-height: 32px; padding-block: 6px; }
+.resource-credit summary { line-height: var(--ui-line-body); min-height: 32px; padding-block: 6px; }
 .resource-photo-credit { line-height: var(--ui-line-body); }
 .layer-row strong, .library-item strong, .resource-title { font-weight: var(--ui-weight-semibold); }
 .settings-layout nav { flex-shrink: 0; }
 .t-eyebrow, .t-label, .t-meta { font-size: var(--ui-meta); line-height: var(--ui-line-body); letter-spacing: 0; }
-
-@media (max-width: 760px) {
-  .modal .modal-head { padding-block: 12px; }
-}
 
 /* Optical UI roles: keep authored slide SVG and fonts independent. */
 :is(.editor-app,.modal,[popover]) :is(button,h3)>svg.lucide { stroke-width:1.5; }

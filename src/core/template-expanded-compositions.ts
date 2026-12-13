@@ -3,6 +3,7 @@ import type {ColorRole} from './design-system-schema';
 import type {TemplateCollection,LayoutId} from './template-collections';
 import type {TemplatePage} from './template-blueprints';
 import type {TemplatePainter} from './template-compositions';
+import {templatePageGrid} from './template-grid-metrics';
 
 /** Additional reader tasks, authored as native objects and bounded content flows. */
 export function composeExpanded(c:TemplateCollection,p:TemplatePage,id:LayoutId,d:TemplatePainter):boolean{
@@ -30,10 +31,34 @@ export function composeExpanded(c:TemplateCollection,p:TemplatePage,id:LayoutId,
     pair('Contents introduction','A guide to the conversation.','Use these sections to orient the audience.',84,504,478,174,30);
     fields.forEach(([a,b],i)=>{const x=minimal?744:684,y=164+i*178;rule(x,y,1360-x);label(`0${i+1}`,x,y+25,76,'accent');pair(`Contents ${i+1}`,a,b,x+104,y+24,1256-x,144,42);});
   }else if(id==='section'){
-    const n='01';
-    flow('Chapter number',[text(n,84,166,360,180,'title',148,'onDark')],84,166,360,210,0);
-    flow('Chapter introduction',[text(p.heading,570,268,790,230,'title',minimal?84:92,'onDark'),t(p.body,570,534,670,30,'onDark')],570,268,790,410,60);
-    rule(84,710,1276,'onDark');
+    if(minimal){
+      flow('Section index',[label('01',96,138,128,'onDark')],96,138,128,42,0);
+      flow('Section takeaway',[text(p.heading,96,430,1010,165,'title',128,'onDark'),t(p.body,96,618,1010,30,'onDark')],96,430,1010,296,29);
+    }else if(c.id==='portfolio'||proposal||report){
+      const grid=templatePageGrid(c.id,id);
+      const copy=grid.span(0,proposal?7:10),chapterInk=report?'ink':'onDark';
+      if(report){
+        s.background=c.system.colors.background;s.backgroundStyle='background';
+        rule(copy.x,182,grid.span(0,2).w,'accent');
+        const index=grid.span(10,2);
+        label('01',index.x,138,index.w,'accent',{align:'right'});
+      }else{
+        label('01',copy.x,136,copy.w,'onDark');
+      }
+      if(proposal){
+        const art=grid.span(7,5),study=photo(art.x,0,1440-art.x,810,'monograph-material');
+        study.imagePosition={x:.57,y:.5};
+      }
+      const y=proposal?228:report?275:219,size=proposal?96:report?106:112;
+      flow(proposal?'Material chapter':'Chapter takeaway',[
+        text(p.heading,copy.x,y,copy.w,240,'title',size,chapterInk),
+        t(p.body,copy.x,y+278,copy.w,32,report?'muted':'onDark'),
+      ],copy.x,y,copy.w,708-y,38);
+    }else{
+      flow('Chapter number',[text('01',84,166,360,180,'title',148,'onDark')],84,166,360,210,0);
+      flow('Chapter introduction',[text(p.heading,570,268,790,230,'title',92,'onDark'),t(p.body,570,534,670,30,'onDark')],570,268,790,410,60);
+      rule(84,710,1276,'onDark');
+    }
   }else if(id==='problem'){
     title(84,138,1276,156);
     const lead=fields[0]?.[1]??'Describe the current difficulty.';

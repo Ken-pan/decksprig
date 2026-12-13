@@ -1,6 +1,6 @@
 import {uid,type Slide} from './model';
 import {inlineTextWidth} from './inline-text-width';
-import {templatePageGrid} from './template-grid-metrics';
+import {longCoverMedia,templatePageGrid} from './template-grid-metrics';
 import {scaleTemplateSlide} from './template-scaling';
 import type {LayoutId} from './template-collections';
 function adaptNativeDetails(slide:Slide,changed:Set<string>,pageSize={width:1440,height:810}):Slide{
@@ -85,12 +85,24 @@ export function adaptTemplateText(slide:Slide,changed:Set<string>,deletedImage:b
   const detailed=adaptNativeDetails(slide,changed);if(detailed!==slide)return detailed;
   if(!slide.template||slide.source||!['cover','split'].includes(slide.template.prototype))return slide;
   const title=slide.elements.find(e=>e.type==='text'&&e.fontSize>=56&&e.y>110&&e.y<340&&!/^\d+$/.test(e.text));
-  const missing=deletedImage&&!slide.elements.some(e=>e.type==='image'),long=slide.template.prototype==='cover'&&title&&changed.has(title.id)&&(title.text.length>52||title.text.split('\n').some(line=>inlineTextWidth(line,title.layoutItem?.basisFontSize??title.fontSize,title.fontFamily)>title.w*2.5))&&slide.template.variant==='standard';
+  const missing=deletedImage&&!slide.elements.some(e=>e.type==='image');
+  const cover=slide.template.prototype==='cover',variant=slide.template.variant;
+  const studio=cover&&slide.template.collection==='review'&&['standard','long-title','portrait-cover'].includes(variant);
+  const photo=studio?slide.elements.find(e=>e.type==='image'&&e.imageSize):undefined;
+  const photoEdited=photo&&changed.has(photo.id);
+  const portrait=Boolean(photo?.imageSize&&photo.imageSize.w/photo.imageSize.h<=.85);
+  const portraitChanged=studio&&title&&((portrait&&(photoEdited||variant!=='portrait-cover'&&changed.has(title.id)))||(photoEdited&&!portrait&&variant==='portrait-cover'));
+  const longTitle=Boolean(cover&&title&&changed.has(title.id)&&(title.text.length>52||title.text.split('\n').some(line=>inlineTextWidth(line,title.layoutItem?.basisFontSize??title.fontSize,title.fontFamily)>title.w*2.5)));
+  const long=Boolean(title&&(longTitle&&variant==='standard'||portraitChanged));
   if(!missing&&!long||slide.elements.some(e=>e.locked))return slide;
-  const next={...slide,elements:slide.elements.map(e=>({...e,layoutItem:e.layoutItem?{...e.layoutItem}:undefined})),groups:slide.groups?.map(g=>({...g})),autoLayouts:slide.autoLayouts?.map(l=>({...l,padding:{...l.padding},order:[...l.order]})),template:{...slide.template,variant:missing?'no-image':'long-title'},layout:templatePageGrid(slide.template.collection??'portfolio',slide.template.prototype as LayoutId).layout};
+  if(long&&slide.template.collection==='report'&&slide.elements.some(e=>e.name==='Report cover trend')){
+    // The report cover already reserves a full-width title and a separate data band.
+    return {...slide,template:{...slide.template,variant:'long-title'}};
+  }
+  const next={...slide,elements:slide.elements.map(e=>({...e,layoutItem:e.layoutItem?{...e.layoutItem}:undefined})),groups:slide.groups?.map(g=>({...g})),autoLayouts:slide.autoLayouts?.map(l=>({...l,padding:{...l.padding},order:[...l.order]})),template:{...slide.template,variant:missing?'no-image':portrait&&studio?'portrait-cover':'long-title'},layout:templatePageGrid(slide.template.collection??'portfolio',slide.template.prototype as LayoutId).layout};
   const removeGroups=new Set(next.autoLayouts?.filter(l=>missing&&l.name==='Visual source').map(l=>l.id));
   if(missing)next.elements=next.elements.filter(e=>!removeGroups.has(e.group??'')&&!['Artwork mount','Illustration mount'].includes(e.name));
-  const introGroups=new Set(next.autoLayouts?.filter(l=>/introduction|author|promise|Heading frame/.test(l.name)).map(l=>l.id));
+  const introGroups=new Set(next.autoLayouts?.filter(l=>/introduction|author|promise|Heading frame|Adaptive/.test(l.name)).map(l=>l.id));
   const texts=next.elements.filter(e=>e.type==='text'&&!e.pageElement&&e.y>110&&e.y<736&&e.fontSize>=24&&e.x<950&&!/^0[123] \/ /.test(e.text)&&(slide.template!.prototype!=='cover'||!e.group||introGroups.has(e.group)));
   const grid=templatePageGrid(slide.template.collection??'portfolio',slide.template.prototype as LayoutId);
   const oldGroups=new Set(texts.flatMap(e=>e.group?[e.group]:[]));
@@ -111,17 +123,29 @@ export function adaptTemplateText(slide:Slide,changed:Set<string>,deletedImage:b
     next.groups!.push({id:group,name});
     next.autoLayouts!.push({id:group,name,direction:'vertical',gap,padding:{top:0,right:0,bottom:0,left:0},align:'start',justify:'start',columns:1,x,y,w,h,textFitHeight:h,widthMode:'fixed',heightMode:'hug',order:members.map(e=>e.id)});
   };
-  if(long){
-    reflow('Adaptive title',texts.filter(e=>e.id===title.id),grid.full,132,322,0);
-    reflow('Adaptive context',texts.filter(e=>e.id!==title.id),grid.span(0,8),502,174,10);
+  if(long&&title&&studio&&portrait&&photo?.imageSize){
+    const copy=grid.span(0,7),visual=grid.span(7,5);
+    const height=570,width=height*photo.imageSize.w/photo.imageSize.h;
+    reflow('Adaptive title',[next.elements.find(e=>e.id===title.id)!],copy,154,348,0);
+    reflow('Adaptive context',texts.filter(e=>e.id!==title.id),copy,548,159,12);
+    Object.assign(next.elements.find(e=>e.id===photo.id)!,{x:visual.x+(visual.w-width)/2,y:126,w:width,h:height,fit:'contain'});
+  }else if(long&&title){
+    const collection=slide.template.collection, proposal=collection==='proposal', review=collection==='review';
+    const body=texts.filter(e=>e.id!==title.id);
+    const art=longCoverMedia(grid,collection);
+    reflow('Adaptive title',[next.elements.find(e=>e.id===title.id)!],grid.full,132,proposal?204:review?220:322,0);
+    if(proposal){
+      reflow('Adaptive context',body.filter(e=>e.align!=='right'),grid.span(0,7),352,72,8);
+      reflow('Adaptive credit',body.filter(e=>e.align==='right'),grid.span(7,5),352,72,8);
+    }else reflow('Adaptive context',body,grid.span(0,review?7:8),review?479:502,174,10);
     for(const e of next.elements){
       if(e.type==='line'&&e.y>600&&e.w>1000)e.y=710;
       if(e.type==='text'&&/^0[123] \/ /.test(e.text))e.y=728;
     }
-    const art=grid.span(9,3),mount=next.elements.find(e=>e.name==='Artwork mount');
+    const mount=next.elements.find(e=>e.name==='Artwork mount');
     for(const e of next.elements)if(e.type==='image'||e.name==='Artwork mount'||e.name==='Illustration mount'){
       const inset=e.type==='image'&&mount?12:0;
-      Object.assign(e,{x:art.x+inset,y:490+inset,w:art.w-inset*2,h:186-inset*2});
+      Object.assign(e,{x:art.x+inset,y:art.y+inset,w:art.w-inset*2,h:art.h-inset*2});
     }
   }else reflow('Adaptive introduction',texts,grid.full,176,slide.template.collection==='review'?472:504,32);
   return next;

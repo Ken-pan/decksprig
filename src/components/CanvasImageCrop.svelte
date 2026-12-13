@@ -2,7 +2,7 @@
   import {onMount,onDestroy,untrack} from 'svelte';
   import {editor} from '../core/editor.svelte';
   import type {SlideElement} from '../core/model';
-  import {initialCropImage,panCropImage,zoomCropImage,cropZoomRange,cropRatioFrame,resizeCropImage,resizeCropFrame,cropImagePatch,type CropBox} from '../core/image-crop';
+  import {initialCropImage,unchangedCrop,panCropImage,zoomCropImage,cropZoomRange,cropRatioFrame,resizeCropImage,resizeCropFrame,cropImagePatch,type CropBox} from '../core/image-crop';
   import {positionFloating,visualBounds} from '../ui-viewport';
   import {editorToolbar} from '../editor-toolbar';
   import {focusCanvasSelection} from '../editor-focus';
@@ -15,7 +15,7 @@
   let size=$state({w:1,h:1}),image=$state<CropBox>({x:0,y:0,w:e.w,h:e.h}),frame=$state<CropBox>({x:0,y:0,w:e.w,h:e.h});
   let ready=$state(false),error=$state(''),toolbar=$state<HTMLDivElement>(),surface=$state<HTMLButtonElement>(),ghost=$state<HTMLButtonElement>();
 
-  let docked=$state(false),ratio=$state(0),ratioBase:CropBox|undefined;
+  let docked=$state(false),desktop=$state(false),ratio=$state(0),ratioBase:CropBox|undefined;
   const cover=$derived(initialCropImage({...e,fit:'cover',crop:undefined,imagePosition:undefined,imageZoom:undefined},size));
   // 100% is the size that fills the current frame, even after reopening.
   const fillWidth=$derived(Math.max(frame.w,frame.h*size.w/size.h));
@@ -24,7 +24,7 @@
   $effect.pre(()=>{
     if(ready&&(zoom<zoomRange.min||zoom>zoomRange.max))zoomRange=cropZoomRange(zoom,zoomRange);
   });
-  $effect(()=>{cropPreview.value=ready&&docked?{id:e.id,frame,image,size}:undefined;});
+  $effect(()=>{cropPreview.value=ready&&desktop?{id:e.id,frame,image,size}:undefined;});
   const cropHelp=$props.id();
   function setZoom(percent:number){
     image=zoomCropImage(image,frame,fillWidth*percent/100);
@@ -68,7 +68,7 @@
     if(finished)return;
     if(!cancel&&!ready)return;
     if(!cancel&&(editor.deck?.id!==origin.deckId||editor.activeId!==origin.slideId||editor.deck.revision!==origin.revision)){error='The document changed. Cancel and reopen Crop.';return;}
-    if(!cancel){const patch=cropImagePatch(e,size,frame,image);editor.commit([{op:'update_element',slideId,elementId:e.id,patch}],'','manual',origin.revision);if(editor.deck?.revision===origin.revision){error=editor.error||'The crop could not update.';return;}}
+    if(!cancel&&!unchangedCrop(e,size,frame,image)){const patch=cropImagePatch(e,size,frame,image);editor.commit([{op:'update_element',slideId,elementId:e.id,patch}],'','manual',origin.revision);if(editor.deck?.revision===origin.revision){error=editor.error||'The crop could not update.';return;}}
     finished=true;editor.croppingId='';void focusCanvasSelection();
   }
   function key(event:KeyboardEvent){
@@ -78,7 +78,7 @@
     const inToolbar = toolbar?.contains(target);
     // The controls live outside the canvas DOM. Give the active edit a
     // consistent Tab order, including WebKit's optional native Tab stops.
-    if(docked&&event.key==='Tab'&&toolbar&&surface&&ghost){
+    if(desktop&&event.key==='Tab'&&toolbar&&surface&&ghost){
       const tools=toolbar.querySelectorAll<HTMLElement>('select:enabled,input:enabled,button:enabled[tabindex="0"]');
       const handles=surface.parentElement!.querySelectorAll<HTMLElement>('[data-crop-handle],[data-image-scale]');
       const order=[surface,...tools,...handles,ghost];
@@ -137,7 +137,10 @@
     // Reserve the insert dock's existing footprint. Panning and resizing the
     // original must never move the completion controls across the artwork.
     const dock=footer?.querySelector('.canvas-insert-dock')?.getBoundingClientRect();
-    if(footer&&dock&&dock.width&&stageBounds&&matchMedia('(min-width:1101px) and (min-height:760px) and (pointer:fine)').matches){
+    // The footer only determines where the controls sit. Keep the same
+    // keyboard sequence, ratio, zoom and preview when they need a second row.
+    desktop=matchMedia('(min-width:1101px) and (min-height:760px) and (pointer:fine)').matches;
+    if(footer&&dock&&dock.width&&stageBounds&&desktop){
       const prev=footer.querySelector('.canvas-utility-left')?.getBoundingClientRect();
       const next=footer.querySelector('.canvas-utility-right')?.getBoundingClientRect();
       const start=Math.max(viewport.left,stageBounds.left,prev?.right??0)+12;
@@ -199,10 +202,10 @@
   {/each}
   {#each handles as h}<button type="button" class="canvas-crop-handle {h}" aria-label={`Crop edge ${h}`} data-crop-handle={h} style:left={`${frame.x+(h.includes('w')?0:h.includes('e')?frame.w:frame.w/2)}px`} style:top={`${frame.y+(h.includes('n')?0:h.includes('s')?frame.h:frame.h/2)}px`} onpointerdown={ev=>begin(ev,h)} onpointermove={move} onpointerup={end} onpointercancel={cancelPointer} onlostpointercapture={end}><span></span></button>{/each}
 </div>
-<div bind:this={toolbar} use:portal use:editorToolbar class="canvas-crop-toolbar" class:docked data-image-crop role="toolbar" aria-label="Image crop controls">
+<div bind:this={toolbar} use:portal use:editorToolbar class="canvas-crop-toolbar" class:desktop class:docked data-image-crop role="toolbar" aria-label="Image crop controls">
   <div class="crop-toolbar-heading">
     <span><Crop size={16}/>Crop</span>
-    {#if docked}
+    {#if desktop}
       <select aria-label="Crop aspect ratio" disabled={!ready} value={ratio} onchange={event=>setRatio(Number(event.currentTarget.value))}>
         <option value={0}>Free</option>
         <option value={1}>1 ∶ 1</option>
@@ -226,7 +229,7 @@
     </div>
   </div>
   {#if error}<p role="alert">{error}</p>{:else if !ready}<p role="status">Loading original image…</p>{/if}
-  <p id={cropHelp} class:sr-only={docked||!ready||Boolean(error)}>Drag the image and handles · Enter to finish · Esc to cancel</p>
+  <p id={cropHelp} class:sr-only={desktop||!ready||Boolean(error)}>Drag the image and handles · Enter to finish · Esc to cancel</p>
 </div>
 <style>
   .canvas-image-crop{position:absolute;inset:0;pointer-events:none}.crop-image-ghost,.crop-frame{position:absolute;display:block;padding:0;border:0;border-radius:0;min-height:0;touch-action:none;pointer-events:auto;cursor:move;background:transparent}.crop-image-ghost img{opacity:.3;width:100%;height:100%;display:block;pointer-events:none;user-select:none}.crop-frame{overflow:hidden;outline:calc(1.5px / var(--crop-scale)) solid var(--canvas-selection);background:transparent}.crop-frame img{position:absolute;max-width:none;pointer-events:none;user-select:none}.crop-grid{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(33.333% - .5px),#ffffff90 33.333%,transparent calc(33.333% + .5px),transparent calc(66.666% - .5px),#ffffff90 66.666%,transparent calc(66.666% + .5px)),linear-gradient(transparent calc(33.333% - .5px),#ffffff90 33.333%,transparent calc(33.333% + .5px),transparent calc(66.666% - .5px),#ffffff90 66.666%,transparent calc(66.666% + .5px))}.canvas-crop-handle,.image-scale-handle{position:absolute;display:grid;place-items:center;width:calc(28px / var(--crop-scale));height:calc(28px / var(--crop-scale));min-height:0;padding:0;transform:translate(-50%,-50%);border:0;border-radius:0;background:transparent;pointer-events:auto;touch-action:none;z-index:2}.canvas-crop-handle span,.image-scale-handle span{width:calc(8px / var(--crop-scale));height:calc(8px / var(--crop-scale));background:var(--surface-top);border:calc(1px / var(--crop-scale)) solid var(--canvas-selection)}.image-scale-handle span{border-radius:50%}.image-scale-handle{z-index:1}.nw,.se{cursor:nwse-resize}.ne,.sw{cursor:nesw-resize}.n,.s{cursor:ns-resize}.e,.w{cursor:ew-resize}
@@ -249,10 +252,23 @@
     .canvas-crop-handle:is(.e,.w) span {height:calc(20px / var(--crop-scale))}
     .image-scale-handle:is(:hover,:focus-visible,:active) span {background:var(--canvas-selection);border-color:white}
   }
-  :global(body:has(.canvas-crop-toolbar.docked) .stage-footer .canvas-insert-dock) {
+  :global(body:has(.canvas-crop-toolbar.desktop) .stage-footer .canvas-insert-dock) {
     visibility:hidden;
     pointer-events:none;
   }
+  .desktop .crop-toolbar-heading :global(svg.lucide) {
+    flex:none;width:var(--workspace-icon,16px);height:var(--workspace-icon,16px)
+  }
+  .desktop .sr-only {inset:0 auto auto 0;margin:0}
+  .canvas-crop-toolbar.desktop:not(.docked) {
+    width:clamp(420px,18rem,580px);
+    border-color:var(--border-subtle);box-shadow:var(--shadow-floating)
+  }
+  .desktop:not(.docked) .crop-toolbar-heading {flex-wrap:wrap}
+  .desktop:not(.docked) .crop-zoom {flex:1 1 8rem;min-width:0;padding:0}
+  .desktop:not(.docked) .crop-zoom input[type="range"] {min-width:60px;width:100%;flex:1}
+  .desktop:not(.docked) .crop-actions {flex:1 1 100%;flex-wrap:wrap;justify-content:flex-end}
+  .desktop:not(.docked) .crop-actions :global(button:first-child) {margin-inline-end:auto}
   .canvas-crop-toolbar.docked {
     width:max-content;
     translate:-50% -50%;

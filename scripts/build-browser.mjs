@@ -32,7 +32,6 @@ for(const name of ['broadser.svg'])await cp(resolve(root,'public/export-icons',n
 for(const name of ['favicon.svg','favicon.ico'])await cp(resolve(root,'public',name),resolve(out,name));
 await cp(resolve(root,'public/speaker.html'),resolve(out,'speaker.html'));
 await cp(resolve(root,'public/publication-preview.html'),resolve(out,'publication-preview.html'));
-for(const name of ['privacy.html','licenses.html','legal.css','licenses'])await cp(resolve(root,'public',name),resolve(out,name),{recursive:true});
 // Only project-owned template artwork is public; imported examples stay excluded.
 await cp(resolve(root,'public/examples/template-assets'),resolve(out,'examples/template-assets'),{recursive:true});
 await cp(resolve(root,'public/examples/decksprig-demo.deck.json'),resolve(out,'examples/decksprig-demo.deck.json'));

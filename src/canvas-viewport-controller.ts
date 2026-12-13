@@ -148,6 +148,9 @@ export function canvasViewport(node:HTMLElement, options:ViewportOptions) {
       if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||options.pageBlocked||pointerViewport||typing||node.hasAttribute('data-touch-navigating'))return;
       event.preventDefault();event.stopPropagation();pager.reset();options.cancel();options.page(event.key==='PageDown'?1:-1);return;
     }
+    if(!event.altKey&&!event.ctrlKey&&!event.metaKey&&['+','=','-'].includes(event.key)&&!options.pageBlocked&&!pointerViewport){
+      event.preventDefault();event.stopPropagation();zoomKey(event.key);return;
+    }
     if(event.altKey||!(event.ctrlKey||event.metaKey))return;
     if(!['+','=','-','0'].includes(event.key))return;
     event.preventDefault();event.stopPropagation();

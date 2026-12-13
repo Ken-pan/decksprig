@@ -1,7 +1,7 @@
 <script lang="ts">
   import Dialog from './Dialog.svelte';
   import TableVisual from './TableVisual.svelte';
-  import {Button,DialogFooter} from './ui';
+  import {Button,DialogStack} from './ui';
   import {editor} from '../core/editor.svelte';
   import {confirmMergedTableCopy,type TableMergeCopyReview} from '../core/table-merge-copy';
   import {objectAction} from '../editor-focus';
@@ -50,21 +50,23 @@
 <div use:mountPortal>
 {#if portalReady}
 <Dialog bind:element={dialog} title="Merge in an editable copy" subtitle={`Cells ${review.rangeLabel}`} onclose={dismiss} {returnFocus}>
-  <p>Your original table stays unchanged. The copy uses editable cell layers when sent to Figma, without native table tools or animations. Some text styling may differ.</p>
-  {#if review.hiddenValueCount}<p>{review.hiddenValueCount} {review.hiddenValueCount===1?'value is':'values are'} covered by the merge. Split the cells to restore them.</p>{/if}
-  <div class="merge-copy-preview" bind:this={host} role="img" aria-label={`Merged table preview, cells ${review.rangeLabel}`}>
-    <div class="merge-copy-extent" style:background={background} style:height={`${review.preview.h*scale}px`}>
-      <div class="merge-copy-table" style:width={`${review.preview.w}px`} style:height={`${review.preview.h}px`} style:transform={`scale(${scale})`} style:line-height={review.preview.lineHeight} style:letter-spacing={`${review.preview.letterSpacing}px`}><TableVisual onlineFonts={editor.deck?.onlineFonts} element={review.preview} {system}/></div>
+  <DialogStack>
+    <p>Your original table stays unchanged. The copy uses editable cell layers when sent to Figma, without native table tools or animations. Some text styling may differ.</p>
+    {#if review.hiddenValueCount}<p>{review.hiddenValueCount} {review.hiddenValueCount===1?'value is':'values are'} covered by the merge. Split the cells to restore them.</p>{/if}
+    <div class="merge-copy-preview" bind:this={host} role="img" aria-label={`Merged table preview, cells ${review.rangeLabel}`}>
+      <div class="merge-copy-extent" style:background={background} style:height={`${review.preview.h*scale}px`}>
+        <div class="merge-copy-table" style:width={`${review.preview.w}px`} style:height={`${review.preview.h}px`} style:transform={`scale(${scale})`} style:line-height={review.preview.lineHeight} style:letter-spacing={`${review.preview.letterSpacing}px`}><TableVisual onlineFonts={editor.deck?.onlineFonts} element={review.preview} {system}/></div>
+      </div>
     </div>
-  </div>
-  {#if stale}<p role="status">The document changed. Close this preview and review the merge again.</p>{/if}
-  {#if error}<p role="alert">{error}</p>{/if}
-  {#snippet footer()}<DialogFooter>{#snippet actions()}<Button onclick={dismiss}>Cancel</Button><Button variant="primary" disabled={stale} onclick={create}>Create merged copy</Button>{/snippet}</DialogFooter>{/snippet}
+    {#if stale}<p role="status">The document changed. Close this preview and review the merge again.</p>{/if}
+    {#if error}<p role="alert">{error}</p>{/if}
+  </DialogStack>
+  {#snippet actions()}<Button onclick={dismiss}>Cancel</Button><Button variant="primary" disabled={stale} onclick={create}>Create merged copy</Button>{/snippet}
 </Dialog>
 {/if}
 </div>
 <style>
-  p{margin:0 0 12px;line-height:1.6}.merge-copy-preview{width:100%;overflow:hidden;border:1px solid var(--border-default);box-sizing:border-box;border-radius:var(--r-item)}.merge-copy-extent{position:relative;min-height:1px;color-scheme:light;forced-color-adjust:none}.merge-copy-table{position:absolute;top:0;left:0;transform-origin:top left}
+  p{margin:0;line-height:var(--ui-line-reading)}.merge-copy-preview{width:100%;overflow:hidden;border:1px solid var(--border-default);box-sizing:border-box;border-radius:var(--r-item)}.merge-copy-extent{position:relative;min-height:1px;color-scheme:light;forced-color-adjust:none}.merge-copy-table{position:absolute;top:0;left:0;transform-origin:top left}
 
   @media(forced-colors:active){.merge-copy-preview{border-color:CanvasText}}
 </style>

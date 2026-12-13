@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {shapeImageOperation} from '../core/shape-image';
   import TextLinkField from './TextLinkField.svelte';
   import './ui/linked-dimensions.css';
   import DrawingProperties from './DrawingProperties.svelte';
@@ -10,6 +11,8 @@
   import TextOverflow from './TextOverflow.svelte';
   import InlineTypography from './InlineTypography.svelte';
   import InspectorTypography from './InspectorTypography.svelte';
+  import {canChangeImageFit,hasImageCrop,fitModes,imageFitPlan,imageFitPatch} from '../core/image-fit';
+  import ResourceImage from './ResourceImage.svelte';
   import ImagePositionControls from './ImagePositionControls.svelte';
   import RestoreImageRatio from './RestoreImageRatio.svelte';
   import InspectorSection from './InspectorSection.svelte';
@@ -59,7 +62,7 @@
   import SendBackward from './icons/SendBackward.svelte';
   import {textAlignmentIcons, textSizingIcons} from './icons/text-icons';
   import {Ellipsis, Layers, Type, Image, PenLine, Move, Blend, WrapText, SquareDashed, ChevronDown, FileText, Replace, Info, AppWindow, Play, Settings2, Table2, ChartColumn, AlignHorizontalJustifyCenter, Paintbrush, Ruler, Shapes, Plus} from '@lucide/svelte';
-  import { Link2, Unlink2, RotateCw, Scan, Crop, Expand, FlipVertical2 as FlipLeftRight, FlipHorizontal2 as FlipUpDown, AlignLeft, AlignCenter, AlignRight, Copy, Trash2, Lock, Unlock, Group, Ungroup, Bold, Italic, Underline, Strikethrough } from '@lucide/svelte';
+  import { Minus, Link2, Unlink2, RotateCw, Scan, Crop, Expand, FlipVertical2 as FlipLeftRight, FlipHorizontal2 as FlipUpDown, AlignLeft, AlignCenter, AlignRight, Copy, Trash2, Lock, Unlock, Group, Ungroup, Bold, Italic, Underline, Strikethrough } from '@lucide/svelte';
   const inspectorId=$props.id();
   const selection=$derived(editor.selection);
   const editable=$derived(selection.filter(v=>!v.locked));
@@ -128,19 +131,55 @@
   let sizing=$derived(mixed('textSizing')?'':e?.textSizing??'fixed');
   let imageError=$state(''),prototypeError=$state('');
   $effect(()=>{editor.selected.join(',');imageError='';prototypeError='';});
-  async function imageFit(fit:SlideElement['fit']){
-    if(!editor.deck||!editor.slide)return;
-    if(fit==='crop'){editor.croppingId=e.id;return;}
-    const origin={revision:editor.deck.revision,deckId:editor.deck.id,slideId:editor.activeId},items=[...editable];
+  const allowFit=$derived(canChangeImageFit(propertyItems));
+  let fitRow=$state<HTMLDivElement>(), fitActions=$state<HTMLDivElement>();
+  let pendingFit=$state<{scope:string;revision:number;value:string}>();
+  const pendingPlan=$derived(pendingFit && !editor.croppingId && pendingFit.scope===scope && pendingFit.revision===editor.deck?.revision
+    ? imageFitPlan(editable,pendingFit.value) : undefined);
+  $effect(()=>{if(pendingFit && !pendingPlan) pendingFit=undefined;});
+  function focusFit(value:string) {
+    const index=fitModes.findIndex(option=>option.value===value);
+    fitRow?.querySelectorAll<HTMLButtonElement>('[role=radio]')[index]?.focus({preventScroll:true});
+  }
+  function cancelFit() {
+    if(pendingPlan)focusFit(pendingPlan.mode.value);
+    pendingFit=undefined;
+  }
+  function fitKey(event:KeyboardEvent) {
+    if(event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancelFit();
+  }
+  async function imageFit(value:string,confirmed=false){
+    const plan=imageFitPlan(editable,value);
+    if(!plan||!editor.deck||!editor.slide||editor.croppingId)return;
+    imageError='';
+    if(plan.crops && !confirmed){
+      pendingFit={scope,revision:editor.deck.revision,value};
+      await tick();
+      fitActions?.querySelector('button')?.focus();
+      return;
+    }
+    if(confirmed && pendingPlan?.mode.value!==value)return;
+    cancelFit();
+    const origin={revision:editor.deck.revision,scope,slideId:editor.activeId};
+    const current=()=>scope===origin.scope&&editor.deck?.revision===origin.revision&&!editor.croppingId;
     try{
-      const operations=await Promise.all(items.map(async item=>{
+      const operations=await Promise.all(plan.targets.map(async item=>{
         let imageSize=item.imageSize;
-        if(item.crop&&!imageSize&&item.src){imageSize=await new Promise<{w:number;h:number}>((resolve,reject)=>{const image=new window.Image();image.onload=()=>resolve({w:image.naturalWidth,h:image.naturalHeight});image.onerror=()=>reject(new Error('The image could not load. Check its source and try again.'));image.src=item.src!;});}
-        return {op:'update_element' as const,slideId:origin.slideId,elementId:item.id,patch:{fit,...(fit==='cover'?{crop:undefined,imageZoom:undefined}:{crop:undefined,imagePosition:undefined,imageZoom:undefined}),...(imageSize?{imageSize}:{})}};
+        if(item.crop&&!imageSize&&item.src){
+          imageSize=await new Promise<{w:number;h:number}>((resolve,reject)=>{
+            const image=new window.Image();
+            image.onload=()=>resolve({w:image.naturalWidth,h:image.naturalHeight});
+            image.onerror=()=>reject(new Error('The image could not load. Check its source and try again.'));
+            image.src=item.src!;
+          });
+        }
+        return {op:'update_element' as const,slideId:origin.slideId,elementId:item.id,patch:{...imageFitPatch(plan.mode.value),...(imageSize?{imageSize}:{})}};
       }));
-      if(editor.deck?.id!==origin.deckId||editor.activeId!==origin.slideId||editor.deck?.revision!==origin.revision)return;
-      editor.commit(operations,'','manual',origin.revision);
-    }catch(error){imageError=(error as Error).message;}
+      if(current())editor.commit(operations,'','manual',origin.revision);
+    }catch(error){if(current())imageError=(error as Error).message;}
   }
 
   function flip(key:'flipX'|'flipY'){editor.patch({[key]:!editable.every(e=>e[key])});}
@@ -271,16 +310,46 @@
       </InspectorTypography>
     {:else if sameType&&e.type==='image'&&!drawings.any}
       <InspectorSection title={region ? 'Area fill' : 'Image'} icon={Image} label="Image properties" bind:open={sections.image}>
-        {#if region}<p class="compact-hint">Resize this area freely. The pattern or texture fills its bounds.</p>{:else}<div class="image-mode-row"><PropertyChoice label="Image fit mode" value={editor.croppingId===e.id?'crop':mixed('fit')?'':e.fit} disabled={Boolean(e.sourceRegion)} options={[{value:'cover',label:'Fill',description:'Fill the box and crop excess image'},{value:'contain',label:'Fit',description:'Keep the entire image visible'},{value:'crop',label:'Crop',description:'Adjust directly on the canvas'},{value:'fill',label:'Stretch',description:'Stretch the image to the box'}]} onchange={value=>void imageFit(value as SlideElement['fit'])}/>{#if single&&!e.sourceRegion}<RestoreImageRatio value={e} disabled={Boolean(editor.croppingId)} onchange={patch=>editor.patch(patch)}/>{/if}</div>{/if}
+        {#if region}
+          <p class="compact-hint">Resize this area freely. The pattern or texture fills its bounds.</p>
+        {:else if allowFit}
+          {#if mixed('fit')}<p class="compact-hint">Mixed fit</p>
+          {:else if e.fit==='crop'}<p class="compact-hint">Custom crop</p>{/if}
+          <div class="image-mode-row" bind:this={fitRow}>
+            <PropertyChoice label="Image fit mode" value={mixed('fit')?'':e.fit} disabled={Boolean(editor.croppingId)}
+              options={fitModes} onchange={value=>void imageFit(value)}/>
+            {#if single}<RestoreImageRatio value={e} disabled={Boolean(editor.croppingId)} onchange={patch=>editor.patch(patch)}/>{/if}
+          </div>
+          {#if pendingPlan}
+            {@const plan=pendingPlan}
+            <p class="compact-hint" role="status">{plan.mode.label} will remove {plan.crops===1?'one crop':plan.crops+' crops'}.</p>
+            <div class="inspector-actions image-actions" bind:this={fitActions}>
+              <Button variant="secondary" onkeydown={fitKey} onclick={()=>void imageFit(plan.mode.value,true)}>Apply {plan.mode.label}</Button>
+              <Button onkeydown={fitKey} onclick={cancelFit}>Cancel</Button>
+            </div>
+          {/if}
+        {:else if !single&&!allLocked}
+          <p class="compact-hint">Deselect {editable.some(item=>item.sourceRegion)?(editable.some(isRegionFill)?'source regions and area fills':'source regions'):'area fills'} to change fit.</p>
+        {/if}
         {#if imageError}<p class="inspector-error" role="alert">{imageError}</p>{/if}
         {#if recolorable}{#key editor.selected.join(',')}<AsyncFeature feature="resource-appearance" props={{}} />{/key}{/if}
-        {#if single&&!e.sourceRegion&&!region}{#if e.fit==='cover'&&!editor.croppingId}<ImagePositionControls value={e} onchange={(patch,merge)=>editor.patch(patch,merge)}/>{/if}{#if e.fit==='crop'&&!editor.croppingId}<Button variant="quiet" class="full" onclick={()=>editor.croppingId=e.id}><Crop size={16}/>Edit crop</Button><p class="compact-hint">Double-click the image to crop.</p>{/if}{/if}
-        <div class="inspector-actions"><Button variant="quiet" aria-label="Flip image horizontally" aria-pressed={mixed('flipX')?'mixed':e.flipX} onclick={()=>flip('flipX')}><FlipLeftRight size={16}/>Horizontal</Button><Button variant="quiet" aria-label="Flip image vertically" aria-pressed={mixed('flipY')?'mixed':e.flipY} onclick={()=>flip('flipY')}><FlipUpDown size={16}/>Vertical</Button></div>
-        {#if single}<Button variant="secondary" class="full" onclick={event => {
-          // WebKit does not focus the opener on a pointer click.
-          if (innerWidth > 1100) event.currentTarget.focus({preventScroll:true});
-          onresources?.(e.id);
-        }}><Replace size={16}/>Replace image</Button>
+        {#if single&&allowFit&&e.fit==='cover'&&!editor.croppingId}
+          <ImagePositionControls value={e} onchange={(patch,merge)=>editor.patch(patch,merge)}/>
+        {/if}
+        <div class="inspector-actions image-actions"><Button variant="quiet" aria-label="Flip image horizontally" aria-pressed={mixed('flipX')?'mixed':e.flipX} onclick={()=>flip('flipX')}><FlipLeftRight size={16}/>Horizontal</Button><Button variant="quiet" aria-label="Flip image vertically" aria-pressed={mixed('flipY')?'mixed':e.flipY} onclick={()=>flip('flipY')}><FlipUpDown size={16}/>Vertical</Button></div>
+        {#if single}
+          <div class="inspector-actions image-actions">
+            {#if allowFit}
+              <Button variant="secondary" disabled={Boolean(editor.croppingId)} title="Double-click the image to crop" onclick={()=>{pendingFit=undefined;editor.croppingId=e.id;}}>
+                <Crop size={16} aria-hidden="true"/>{hasImageCrop(e)?'Edit crop':'Crop'}
+              </Button>
+            {/if}
+            <Button variant="secondary" aria-label="Replace image" onclick={event => {
+              // WebKit does not focus the opener on a pointer click.
+              if (innerWidth > 1100) event.currentTarget.focus({preventScroll:true});
+              onresources?.(e.id);
+            }}><Replace size={16} aria-hidden="true"/>{allowFit?'Replace':'Replace image'}</Button>
+          </div>
         {#if e.sourceRegion}<p class="compact-hint">Replace this source region to adjust its crop.</p>{/if}
         {#if e.resource}<details class="inspector-disclosure resource-provenance" bind:open={sections.provenance} use:uiDisclosure={next=>sections.provenance=next}><summary><span>More information</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><p>{e.resource.provider} · {e.resource.license}</p>{#if e.resource.creator}<p>{e.resource.id.startsWith("unsplash:")?"Photo by":"By"} <a href={e.resource.creatorUrl||e.resource.sourceUrl} target="_blank" rel="noopener noreferrer">{e.resource.creator}</a></p>{/if}{#if e.resource.attribution&&(!e.resource.creator||!e.resource.attribution.includes(e.resource.creator))}<p>{e.resource.attribution}</p>{/if}<div><a href={e.resource.sourceUrl} target="_blank" rel="noopener noreferrer">Original source</a> · <a href={e.resource.licenseUrl} target="_blank" rel="noopener noreferrer">License</a></div>{#if e.resource.licenseNotice}<p>{e.resource.licenseNotice}</p>{/if}</div></details>{/if}{/if}
       </InspectorSection>
@@ -296,7 +365,15 @@
     {/if}
     {#if !drawings.all}<InspectorSection title="Appearance" icon={Paintbrush} bind:open={sections.appearance}>
       {#if capabilities.radius&&!capabilities.shapeType}<NumberField label="Corner radius" icon={RadiusIcon} showIconLabel presets={[0,4,8,12,16,24,32,48,64]} value={e.radius} mixed={mixed('radius')} min={0} max={500} unit="px" step="any" onchange={value=>number(value,'radius')}/>{/if}
-      {#if capabilities.fill}
+      {#if single&&capabilities.shapeType&&e.src}
+        <PropertyRow label="Fill">
+          <div class="image-fill"><ResourceImage src={e.src} alt="" draggable="false"/><span>Image</span>
+          <Button kind="icon" variant="quiet" size="sm" disabled={e.locked} title="Remove image fill" aria-label="Remove image fill"
+            onclick={()=>{if(editor.slide)editor.commit([shapeImageOperation(editor.slide,e.id)]);}}><Minus size={16}/></Button>
+          </div>
+        </PropertyRow>
+        <ImagePositionControls value={e} disabled={e.locked} onchange={(patch,merge)=>editor.patch(patch,merge)}/>
+      {:else if capabilities.fill}
         {@const title=['text','table'].includes(e.type)?'Text':e.type==='chart'?'Series':'Fill'}
         <PropertyRow label={title}><ColorField label={`${title} color`} value={e.type==='text'?textValue('fill'):e.fill} mixed={mixed('fill')} samples={propertyItems.map(item=>item.fill)} roles={colorRoles} roleValue={colorLink('fill')} onrole={styleEligible&&!editor.editingId?role=>linkColor('fill',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={value=>e.type==='text'?patchText({fill:value},'color'):editor.patch({fill:value},'color')}/></PropertyRow>
       {/if}
@@ -336,6 +413,9 @@
     p.inspector-selection-note{border:0;padding:0 var(--properties-inset,16px) 4px}
   }
   .object-heading-copy>span{font-size:var(--ui-meta);line-height:var(--ui-line-body)}
+  .image-fill{display:flex;align-items:center;flex:1;gap:8px;font-size:var(--ui-text)}
+  .image-fill span{flex:1}
+  .image-fill :global(img){height:24px;width:24px;object-fit:cover;border-radius:var(--r-sm)}
   .object-name{padding:4px 8px;margin-left:-8px;min-height:32px;font-size:var(--ui-text);border-radius:var(--r-control)}
   .object-name:not(:focus){text-overflow:ellipsis}
   @container(max-width:14rem){
@@ -422,6 +502,12 @@
   .inspector-disclosure[open]>summary :global(svg){rotate:180deg}
   .inspector-disclosure>summary:focus-visible{outline:2px solid var(--accent-line);outline-offset:0;border-radius:var(--r-sm)}
   .inspector-disclosure-body{display:flex;flex-direction:column;gap:8px;padding-block:8px 4px}
+  @media(min-width:1101px) and (pointer:fine){
+    .image-actions.inspector-actions :global(button){flex-basis:6.5rem}
+    :is(.image-actions,.image-mode-row) :global(button > svg.lucide){
+      width:var(--workspace-icon,16px);height:var(--workspace-icon,16px);flex:none
+    }
+  }
   .inspector-actions{display:flex;gap:8px;flex-wrap:wrap}
   .inspector-actions :global(button){flex:1 1 7rem;min-width:0;white-space:normal}
   .inspector-actions :global(button[aria-pressed='true']){background:var(--state-selected);color:var(--text-link)}

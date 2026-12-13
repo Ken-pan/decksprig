@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
-  import { ChevronDown, X } from '@lucide/svelte';
+  import DialogHeader from './DialogHeader.svelte';
+  import { ChevronDown } from '@lucide/svelte';
   import Button from './Button.svelte';
   import { positionFloating, visualBounds } from '../../ui-viewport';
   import { availableFocus, restoreFocus, popoverFocus } from '../../ui-focus';
@@ -79,6 +80,6 @@
   </Button>
 </div>{/if}
 <div {id} bind:this={panel} use:popoverFocus={{close, origin:()=>returnFocus?.()??invoker}} popover="auto" class="ui-popover-panel {className}" role="dialog" tabindex="-1" aria-labelledby="{id}-title" style:--popover-width={`${width}px`} style:--popover-height={autoHeight ? 'auto' : `${height}px`} inert={!open} onbeforetoggle={beforeToggle} ontoggle={toggled} onkeydown={key}>
-  <div class="ui-popover-head"><h2 id="{id}-title" bind:this={heading} tabindex="-1">{title}</h2><div class="ui-popover-head-actions">{#if headerActions}{@render headerActions()}{/if}<Button kind="icon" size="sm" aria-label="Close {title}" onclick={dismiss}><X size={16} /></Button></div></div>
+  <DialogHeader compact {title} titleId="{id}-title" bind:heading {headerActions} closeLabel="Close {title}" onclose={dismiss} />
   <div class="ui-popover-body">{#if open}{@render children()}{/if}</div>
 </div>
