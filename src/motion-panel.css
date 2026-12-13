@@ -116,6 +116,7 @@
   .motion-controls .motion-disclosure{border-top:0;padding-top:0}
   .motion-panel .motion-scope .seg button,
   .motion-panel .motion-context h3{font-size:var(--ui-text)}
+  .motion-panel .motion-context h3 > svg.lucide{color:inherit}
   .motion-panel-footer{
     border-top:var(--workspace-edge);
     min-height:var(--workspace-footer,64px);
