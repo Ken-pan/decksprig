@@ -6,7 +6,7 @@ import {sendDocumentJson,sendDocumentFrames,wantsDocumentFrames} from './documen
 import { serveStatic } from './static';
 import { distributionRoot } from './runtime-assets';
 import { resolve, extname } from 'node:path';
-import { DATA, initStore, listDecks, readLibraryPreview, readDeck, readDeckWithMediaToken, saveDeck, saveDeckForId, proposals, resolveProposal, listHistory, readHistory } from './store';
+import { DATA, initStore, listDecksWithAvailability, readLibraryPreview, readDeck, readDeckWithMediaToken, saveDeck, saveDeckForId, proposals, resolveProposal, listHistory, readHistory } from './store';
 import { MEDIA_REVISION_HEADER } from '../src/core/document-media-update';
 import { validateDeck, NativeSourceSchema } from '../src/core/model';
 import { ProposalSchema, applyOperations } from '../src/core/operations';
@@ -110,7 +110,12 @@ const server = createServer(async (req, res) => {
     }
     if(path==='/api/storage'){const service=await import('./storage-maintenance');if(req.method==='GET')return send(res,await service.localStorageStatus(DATA));if(req.method==='POST'){const {operation}=await json(req);if(operation==='migrate')return send(res,await service.migrateLocalStorage(DATA));if(operation==='rollback')return send(res,await service.rollbackLocalStorage(DATA));throw new Error('Choose a supported storage operation.');}}
     if (path === '/api/health') return send(res, {ok: true, converters: await converters(), ai: {configured: Boolean(process.env.OPENAI_API_KEY || process.env.DECK_AI_KEY), model: process.env.DECK_AI_MODEL || ''}});
-    if (path === '/api/decks' && req.method === 'GET') return send(res, await listDecks(requestUrl.searchParams.get('view') !== 'summary'));
+    if (path === '/api/decks' && req.method === 'GET') {
+      const summary = requestUrl.searchParams.get('view') === 'summary';
+      const {entries, unavailable} = await listDecksWithAvailability(!summary);
+      if (summary) res.setHeader('Decksprig-Unavailable-Documents', String(unavailable));
+      return send(res, entries);
+    }
     if (path === '/api/decks' && req.method === 'POST') return sendSaved(req,res,await saveDeck(await json(req),null));
     const preview = path.match(/^\/api\/decks\/([\w.:-]+)\/preview$/);
     if (preview && req.method === 'GET') return send(res, await readLibraryPreview(preview[1], requestUrl.searchParams.has('revision') ? Number(requestUrl.searchParams.get('revision')) : undefined));

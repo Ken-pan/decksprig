@@ -27,6 +27,14 @@
   }
 }
 
+/* In a desktop window, search results scroll independently. The outer
+   panel can fit to content without reserving a second empty track. */
+@media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+  .ui-command-popover .ui-popover-body,
+  .ui-popover-body:has(.quick-settings),
+  .ui-command-popover .ui-command-results {scrollbar-gutter:auto}
+}
+
 /* On compact layouts these become horizontal or non-scrolling compositions. */
 
 @media (max-width: 1100px) {

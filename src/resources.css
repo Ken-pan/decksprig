@@ -88,7 +88,7 @@
 .resource-shelves button.active{color:var(--text-primary);font-weight:var(--ui-weight-semibold)}
 .resource-multi-toggle{min-height:32px;font-size:var(--ui-meta);color:var(--text-secondary);padding:0 8px}
 .resource-multi-toggle[aria-pressed=true]{background:var(--accent-muted);color:var(--accent)}
-.resource-workspace{display:grid;grid-template-columns:minmax(0,1fr) 308px;gap:24px;min-height:0;flex:1}
+.resource-workspace{--resource-detail-width:308px;display:grid;grid-template-columns:minmax(0,1fr) var(--resource-detail-width);gap:24px;min-height:0;flex:1}
 .resource-result-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
 .resource-results{min-width:0;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:2px 8px 8px 2px;scrollbar-gutter:stable;}
 .resource-result-head{display:flex;flex:none;justify-content:space-between;gap:12px;padding:2px 8px 0 2px;color:var(--text-secondary);margin:0 0 12px;font-size:var(--ui-meta)}
@@ -192,6 +192,9 @@
 .resource-footer{flex-shrink:0;background:var(--surface-top);border-top:1px solid var(--border-subtle);padding:12px 0;margin-top:16px}
 .resource-footer-main{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:34px}
 .resource-footer-main>p{font-size:var(--ui-meta);color:var(--text-tertiary);line-height:var(--ui-line-body)}
+.resource-footer-main.replace-footer{flex-wrap:wrap}
+.replace-footer .resource-keep-open{margin-inline-start:auto}
+.resource-library.replacing:not(.compact) .resource-detail{scroll-padding-block:8px}
 .resource-keep-open{display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--text-secondary);font-size:var(--ui-meta);min-height:32px;cursor:pointer}
 .resource-keep-open input{accent-color:var(--accent);width:15px;height:15px}
 .resource-batch-actions{display:flex;align-items:center;justify-content:space-between;flex:1;gap:12px}
@@ -333,11 +336,20 @@
 .resource-replacement-target>div{display:grid;gap:2px;min-width:0;flex:1}
 .resource-replacement-target span,.resource-replacement-target small{font-size:var(--ui-meta);color:var(--text-secondary)}
 .resource-replacement-target strong{font-size:var(--ui-label);font-weight:var(--ui-weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resource-library.compact .resource-replacement-target{gap:8px}
+.resource-library.compact .resource-replacement-target>img{width:36px;height:36px}
 .resource-replacement-target .resource-replacement-upload{flex-shrink:0}
+.resource-library[data-replacement-backing="paper"]{--replacement-backing:#f7f7f7}
+.resource-library[data-replacement-backing="dark"]{--replacement-backing:#1e1e1e}
+.resource-library.replacing .resource-thumb.graphic-background{background:#f7f7f7}
+.resource-library.replacing .resource-thumb.graphic-background.dark-preview{background:#1e1e1e}
+.resource-library.replacing .resource-thumb.graphic-background img{padding:0}
 .resource-replacement-footer{flex-shrink:0;display:grid;gap:12px}
 .resource-replacement-choice{display:flex;align-items:center;gap:8px;min-height:44px}
-.resource-choice-thumb{width:44px;height:44px;border-radius:var(--radius-sm);background:var(--surface-base);overflow:hidden;flex-shrink:0}
+.resource-choice-thumb{width:44px;height:44px;border-radius:var(--radius-sm);background:var(--replacement-backing,var(--surface-base));overflow:hidden;flex-shrink:0}
 .resource-choice-thumb img{width:100%;height:100%;object-fit:contain}
+/* Crop the center of a repeating pattern at a readable scale without changing its ink. */
+.resource-choice-thumb.repeatable img{object-fit:cover;height:800%;position:relative;top:-350%}
 .resource-replacement-choice>div:not(.resource-choice-thumb){display:grid;gap:2px;min-width:0;flex:1}
 .resource-replacement-choice strong{font-size:var(--ui-label);font-weight:var(--ui-weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resource-replacement-choice small,.resource-replacement-choice>p,.resource-replacement-hint{font-size:var(--ui-meta);color:var(--text-secondary);line-height:var(--ui-line-body)}
@@ -353,9 +365,10 @@
 .resource-library.compact.replacing .resource-thumb{width:100%;height:auto;aspect-ratio:1.7}
 .resource-library.compact.replacing .resource-preview-button>strong{padding-top:6px}
 .resource-library.replacing .resource-tile.selected .resource-thumb{outline:2px solid var(--canvas-selection);outline-offset:-2px}
-.resource-library.replacing .resource-tile.selected .resource-preview-button{background:var(--state-selected)}
-.resource-replacement-views{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;flex:1;min-width:0}
-.resource-replacement-views .ui-button{flex-direction:column;padding:8px 4px;gap:4px;font-size:var(--ui-meta);min-width:0;line-height:var(--ui-line-body)}
+.resource-library.replacing .resource-tile.selected .resource-preview-button{background:transparent}
+.resource-replacement-views{display:flex;gap:2px;min-width:0}
+.resource-replacement-views .ui-button{flex:1 1 max-content;flex-direction:column;padding:8px 2px;gap:4px;font-size:var(--ui-meta);min-width:0;line-height:var(--ui-line-body)}
+.resource-replacement-views .ui-button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .resource-replacement-views [aria-pressed="true"],.resource-replacement-fit [aria-pressed="true"]{background:var(--state-selected)}
 .resource-library.compact.replacing .resource-quick-controls{display:block;margin-bottom:8px}
 .resource-library.compact.replacing .resource-quick-actions{display:none}
@@ -379,3 +392,185 @@
   .resource-library.compact.replacing .resource-workspace{flex:1;min-height:100px}
 }
 @media(max-width:600px){.resource-library.compact .resource-detail .resource-large-preview{height:clamp(80px,45cqh,160px)}}
+
+/* A library docked in the inspector inherits its inset. Only results scroll.
+   Leave the scrollbar in the gutter, independent of the system scrollbar width. */
+@media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+  /* The expanded library scrolls its results and preview independently.
+     Keep the header, search, source and footer on the same dialog gutters. */
+  /* Scale the browser and the preview column with interface text. Leave
+     room for native scrollbars and a complete keyboard focus outline. */
+  :root .modal.resource-modal {
+    width:min(max(1180px,55rem),1504px,calc(100vw - 48px));
+    height:min(max(820px,33rem),calc(var(--ui-viewport-height) - 32px));
+  }
+  .resource-modal .resource-workspace {--resource-detail-width:clamp(308px,15rem,460px)}
+  .resource-modal :is(.resource-search,.resource-browse-tools) {--ui-action-size:max(36px,1.125rem + 14px)}
+  .resource-modal .resource-query {
+    --property-control-height:var(--ui-action-size);
+    --property-choice-height:calc(var(--ui-action-size) - 4px);
+  }
+  .resource-modal .resource-detail .hint + .resource-color {margin-top:16px}
+  @container resource-library (max-height:30rem) {
+    .resource-modal .resource-content {margin-inline:-4px -20px}
+    .resource-modal .resource-content > * {max-inline-size:100cqw}
+    .resource-modal .resource-content > .resource-workspace {flex:1 0 min(11rem,300px);height:auto}
+  }
+  @container resource-library (width < 51rem) {
+    .resource-modal .resource-preview-button > strong {
+      display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere
+    }
+  }
+  .resource-modal .ui-dialog-header:has(.resource-dock-action) {gap:4px}
+  .resource-modal .ui-dialog-header .resource-dock-action {margin-left:auto}
+  .modal.resource-modal .modal-body {scrollbar-gutter:auto}
+  .resource-modal .resource-replacement-target {padding:16px 0 0;margin-bottom:4px;border:0}
+  .resource-modal .resource-replacement-target > div > span {display:none}
+  .resource-modal .resource-preview-button > small {align-self:flex-start}
+  .resource-modal .resource-browse-tools {flex-wrap:wrap}
+  .resource-modal .resource-browse-tools .resource-graphics-categories {margin:0 0 0 auto;flex:0 1 auto}
+  .resource-modal .resource-mode-tools:not(:has(*)), .resource-modal .graphic-type-filter {display:none}
+  .resource-modal .resource-result-head {padding:0;min-height:var(--ui-action-size);align-items:center;margin-bottom:8px}
+  /* Use the dialog gutter for native scrollbars. On short layouts the
+     parent itself scrolls, so retain the inner tracks there. */
+  @container resource-library (height > 30rem) {
+    .resource-modal .resource-result-panel {container-type:inline-size}
+    .resource-modal .resource-results {margin-inline:-4px -20px;padding:4px 4px 8px}
+    .resource-modal .resource-results > * {max-inline-size:100cqw}
+    .resource-modal .resource-detail {margin-right:-20px;padding-right:4px}
+    .resource-modal .resource-detail > * {max-inline-size:calc(var(--resource-detail-width) - var(--dialog-gutter) - 1px)}
+  }
+  .resource-modal .resource-filters {background:transparent;padding:4px 0 0}
+  .resource-modal .resource-search-submit {border:0}
+  .resource-modal .resource-filter-toggle[aria-expanded=true] {background:var(--state-selected)}
+  /* A failed thumbnail has no artwork. Pair the status with the current
+     appearance, independent of light or dark artwork preview backings. */
+  .resource-library .resource-thumb.failed {background:var(--surface-sunken)}
+  .resource-library .resource-thumb.failed::after {text-align:center;line-height:var(--ui-line-body);overflow-wrap:anywhere}
+  /* The frame shares the available preview height with its title, fit
+     controls and caption. The original aspect ratio stays intact. */
+  .resource-modal .resource-detail .resource-frame-stage {--frame-height:clamp(96px,100cqh - 15rem,220px)}
+  .resource-modal .resource-detail-head h3 {
+    margin:0 auto 0 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .resource-modal .resource-detail .resource-replacement-fit + .hint {margin-bottom:16px}
+  .resource-modal .resource-grid .resource-tile {scroll-margin-block:4px}
+  /* A persistent check marks the preview. Only keyboard focus gets a ring. */
+  .resource-library.replacing .resource-tile.selected .resource-thumb {
+    outline:1px solid var(--border-strong);
+    outline-offset:-1px;
+  }
+  .resource-library.replacing .resource-preview-button {scroll-margin-block:4px}
+  .resource-library.replacing .resource-preview-button:focus-visible {outline:none}
+  .resource-library.replacing .resource-tile .resource-preview-button:focus-visible .resource-thumb {
+    outline:2px solid var(--accent-line);
+    outline-offset:0;
+  }
+  .resource-preview-mark {
+    position:absolute;
+    top:4px;
+    right:4px;
+    display:grid;
+    place-items:center;
+    width:16px;
+    height:16px;
+    border-radius:50%;
+    /* The art underneath does not invert when the editor theme changes. */
+    background:#242528;
+    color:var(--surface-white);
+    box-shadow:0 0 0 1px currentColor;
+    pointer-events:none;
+  }
+  .resource-preview-mark > svg {width:var(--icon-xs);height:var(--icon-xs)}
+  @media (forced-colors:active) {
+    .resource-preview-mark {border:1px solid CanvasText}
+  }
+  .resource-modal .resource-detail {border-color:var(--border-subtle)}
+  .resource-modal .resource-nav {border-color:var(--border-subtle)}
+  .workspace:not(.right-hidden) > .resource-popover {
+    --popover-gutter:var(--workspace-inset);
+    --library-width:calc(var(--ui-panel-width) - 1px - 2 * var(--workspace-inset));
+  }
+  .workspace:not(.right-hidden) > .resource-popover .ui-popover-head {
+    min-height:var(--workspace-heading);
+    border-bottom:0;
+    padding-right:8px;
+  }
+  .workspace:not(.right-hidden) > .resource-popover .ui-popover-body {padding-top:0;scrollbar-gutter:auto}
+  .workspace:not(.right-hidden) > .resource-popover .resource-library.compact .resource-workspace {
+    margin-inline:-2px calc(2px - var(--workspace-inset));
+  }
+  .workspace:not(.right-hidden) > .resource-popover .resource-library.compact .resource-results {
+    padding-inline:2px;
+  }
+  .workspace:not(.right-hidden) > .resource-popover .resource-library.compact .resource-detail {
+    padding-inline:2px;
+    padding-bottom:12px;
+  }
+  .workspace:not(.right-hidden) > .resource-popover .resource-library.compact :is(.resource-results,.resource-detail) > * {
+    max-width:var(--library-width);
+  }
+  .resource-library.compact.replacing .resource-replacement-target {
+    border-bottom:0;
+    padding-bottom:0;
+    margin-bottom:12px;
+  }
+  /* Source stays in place when the selected label grows bolder. Reserve more
+     space for Photos and Graphics, and leave keyboard focus its own outline. */
+  .resource-replacement-views {
+    display:grid;
+    grid-template-columns:1.16fr 1fr .84fr 1.4fr 1fr;
+  }
+  .resource-replacement-views, .resource-graphics-categories {
+    --control-selected-surface:var(--state-selected);
+    --control-selected-hover:var(--state-selected-hover);
+    --control-selected-active:var(--state-selected-active);
+    --control-selected-border:transparent;
+  }
+  .resource-replacement-views button[aria-pressed=true] span {font-weight:var(--ui-weight-semibold)}
+  .resource-replacement-views button[aria-pressed=true] svg {stroke-width:2}
+  .resource-library.compact.replacing .resource-graphics-categories {gap:4px}
+  .resource-library.compact.replacing .resource-graphics-categories button {min-width:max-content;flex:1 1 0}
+  .resource-library.compact.replacing .resource-quick-count {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  .resource-library.compact.replacing .resource-preview-button > strong {
+    margin-top:0;
+    padding-top:6px;
+  }
+  .workspace:not(.right-hidden) > .resource-popover .resource-replacement-footer {
+    gap:8px;
+    border-top:var(--workspace-edge);
+    margin-inline:calc(-1 * var(--workspace-inset));
+    padding:12px var(--workspace-inset) 0;
+    background:var(--surface-chrome);
+  }
+  .resource-library.compact.replacing .resource-detail .resource-replacement-fit + .hint {margin-bottom:16px}
+
+  .workspace:not(.right-hidden) > .resource-popover .resource-library.compact.replacing {
+    container:replacement / inline-size;
+  }
+  .resource-library.compact.replacing .resource-query input {min-height:max(32px,calc(1.25rem + 6px))}
+  /* Reserve both caption lines even before a candidate is chosen. */
+  .resource-library.compact.replacing .resource-replacement-choice {min-height:max(44px,calc(2.25rem + 2px))}
+  @container replacement (max-width:14rem) {
+    .resource-library.compact .resource-replacement-target {gap:4px}
+  }
+  /* Keep the browse controls one step apart. The graphic type buttons
+     above the filter already offer every type when they are visible. */
+  .resource-library.compact.replacing.graphics-browsing .resource-search {margin-bottom:8px}
+  .resource-library.compact.replacing.graphics-browsing .resource-filters label {gap:4px}
+  .resource-library.compact.replacing.graphics-browsing .resource-graphics-categories ~ .resource-filters {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:12px;
+    scrollbar-gutter:auto;
+    padding:0 2px 2px;
+    margin-bottom:8px;
+  }
+  .resource-library.compact.replacing .resource-graphics-categories ~ .resource-filters .graphic-type-filter {display:none}
+  .resource-library.compact.replacing.graphics-browsing .resource-filters > button {min-height:max(36px,1.125rem + 14px)}
+}

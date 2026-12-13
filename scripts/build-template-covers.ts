@@ -2,8 +2,8 @@ import {writeFile,readFile} from 'node:fs/promises';
 import {templateDeck} from '../src/core/templates';
 
 // Preview data comes from the actual authored decks at build time. The welcome
-// screen needs three covers, without generating or retaining their full stories.
-const covers = ['portfolio','review','minimal'].map(collection => {
+// screen needs four covers, without generating or retaining their full stories.
+const covers = ['portfolio','review','pitch','minimal'].map(collection => {
   const full = templateDeck(collection), slide = full.slides[0];
   const deck = {...full, slides: [slide], updatedAt: '2026-01-01T00:00:00.000Z'};
   const ids = [deck.id, slide.id, ...slide.elements.map(e=>e.id), ...(slide.groups??[]).map(g=>g.id), ...(slide.autoLayouts??[]).map(g=>g.id)];

@@ -1,9 +1,10 @@
 <script lang="ts">
   import {getContext,onDestroy} from 'svelte';
+  import {mixedColorPaint} from '../../core/property-color';
   import type ColorPopover from './ColorPopover.svelte';
   import type {Editor} from '../../core/editor.svelte';
-  let {label,tokenLabel,value,mixed=false,disabled=false,framed=false,opaque=false,descriptionId,oninput,onchange,roles=[],roleValue='',onrole}: {
-    label:string;tokenLabel?:string;value:string;mixed?:boolean;disabled?:boolean;framed?:boolean;opaque?:boolean;descriptionId?:string;
+  let {label,tokenLabel,value,samples,mixed=false,disabled=false,framed=false,opaque=false,descriptionId,oninput,onchange,roles=[],roleValue='',onrole}: {
+    label:string;tokenLabel?:string;value:string;samples?:string[];mixed?:boolean;disabled?:boolean;framed?:boolean;opaque?:boolean;descriptionId?:string;
     roles?:{value:string;label:string;color?:string}[];roleValue?:string;onrole?:(role:string)=>void;
     oninput?:(value:string)=>void;onchange?:(value:string)=>void;
   }=$props();
@@ -13,7 +14,9 @@
   let origin=readScope();
   $effect(()=>{const next=readScope();if(disabled||next!==origin){open=false;request++;loading=false;}origin=next;});
   $effect(()=>{if(!loading)return;const cancel=(event:Event)=>{if(event.target instanceof Node&&!trigger?.contains(event.target)){request++;loading=false;}};document.addEventListener('pointerdown',cancel,true);document.addEventListener('focusin',cancel);return()=>{document.removeEventListener('pointerdown',cancel,true);document.removeEventListener('focusin',cancel);};});
-  async function toggle(){
+  async function toggle(event:MouseEvent){
+    // popovertarget keeps this click inside the popover. Lazy loading owns the toggle.
+    event.preventDefault();
     if(disabled)return;
     trigger?.focus({preventScroll:true});
     if(loading){request++;loading=false;return;}
@@ -26,11 +29,11 @@
   function key(event:KeyboardEvent){if(event.key==='Escape'&&loading){event.preventDefault();event.stopPropagation();request++;loading=false;}}
   onDestroy(()=>{disposed=true;request++;});
 </script>
-<button bind:this={trigger} type="button" class="color-picker" class:framed class:token={Boolean(tokenLabel)} {disabled} aria-label={tokenLabel?`${label}: ${tokenLabel}`:label} aria-describedby={descriptionId} aria-haspopup="dialog" aria-expanded={open} aria-busy={loading} title={label} onclick={toggle} onkeydown={key}>
-  <span class="color-preview" class:empty={value==='transparent'||mixed} style:--property-color={value} aria-hidden="true"></span>
+<button bind:this={trigger} type="button" class="color-picker" class:framed class:token={Boolean(tokenLabel)} {disabled} aria-label={tokenLabel?`${label}: ${tokenLabel}`:label} aria-describedby={descriptionId} aria-haspopup="dialog" popovertarget={Picker?id:undefined} aria-expanded={open} aria-busy={loading} title={mixed?label+' · Mixed':label} onclick={toggle} onkeydown={key}>
+  <span class="color-preview" style:--property-paint={mixed?mixedColorPaint(samples):undefined} style:--property-color={value} aria-hidden="true"></span>
   {#if tokenLabel}<span class="token-label">{tokenLabel}</span>{/if}
 </button>
-{#if Picker&&trigger}<Picker anchor={trigger} {label} {value} {mixed} {opaque} bind:open {oninput} {onchange} {roles} {roleValue} {onrole}/>{/if}
+{#if Picker&&trigger}<Picker panelId={id} anchor={trigger} {label} {value} {samples} {mixed} {opaque} bind:open {oninput} {onchange} {roles} {roleValue} {onrole}/>{/if}
 {#if failed}<span id={`${id}-error`} role="status" class="color-picker-load-error">Color picker could not load. Refresh the app.</span>{/if}
 
 <style>

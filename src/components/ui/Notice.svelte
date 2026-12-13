@@ -4,8 +4,8 @@
   import { CircleCheck, Info, TriangleAlert, CircleAlert, X } from '@lucide/svelte';
   import { restoreFocus } from '../../ui-focus';
   import Button from './Button.svelte';
-  let {tone = 'info', title, message, detail, actions, ondismiss, dismissLabel = 'Dismiss notification', live = true, indicator = true, class: className = ''}: {
-    tone?: 'success' | 'info' | 'warning' | 'error' | 'progress'; title?: string; message?: string; detail?: string;
+  let {tone = 'info', title, message, messageId, detail, actions, ondismiss, dismissLabel = 'Dismiss notification', live = true, indicator = true, class: className = ''}: {
+    tone?: 'success' | 'info' | 'warning' | 'error' | 'progress'; title?: string; message?: string; messageId?: string; detail?: string;
     actions?: Snippet; ondismiss?: () => void; dismissLabel?: string; live?: boolean; indicator?: boolean; class?: string;
   } = $props();
   let root: HTMLDivElement;
@@ -27,7 +27,7 @@
   <div class="ui-notice-content">
     <div class="ui-notice-copy" role={live ? tone === 'error' ? 'alert' : 'status' : undefined} aria-atomic={live ? 'true' : undefined}>
       {#if title}<strong>{title}</strong>{/if}
-      {#if message}<p>{message}</p>{/if}
+      {#if message}<p id={messageId}>{message}</p>{/if}
       {#if detail}<p class="ui-notice-detail">{detail}</p>{/if}
     </div>
     {#if actions}<div class="ui-notice-actions">{@render actions()}</div>{/if}

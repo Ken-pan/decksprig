@@ -1,4 +1,5 @@
-import type { Deck } from './model';
+import type { Deck, Slide } from './model';
+import { objectMotionVisible, resolveObjectMotion } from './motion-sequence';
 import { adjacentVisibleSlide } from './slide-visibility';
 
 /** Preserve each slide's builds while skipping hidden pages in either direction. */
@@ -7,6 +8,18 @@ export function navigatePresentationCue(slides: Deck['slides'], index: number, s
   if (direction < 0 && step > 0) return {index, step: step - 1};
   const next = adjacentVisibleSlide(slides, index, direction);
   return next === null ? {index, step} : {index: next, step: direction > 0 ? 0 : counts[next]};
+}
+
+/**
+ * Static thumbnails show the settled click boundary without playing motion
+ * or activating embedded prototypes in a second window.
+ */
+export function speakerPreview(slide: Slide, step: number, original: boolean): Slide {
+  if (original) return slide;
+  const hidden = new Set(resolveObjectMotion(slide).entries
+    .filter(entry => !objectMotionVisible(entry, step)).map(entry => entry.id));
+  if (!hidden.size) return slide;
+  return {...slide, elements: slide.elements.map(item => hidden.has(item.id) ? {...item, hidden:true} : item)};
 }
 
 /** Presentation state is ephemeral: it never enters a document transaction. */

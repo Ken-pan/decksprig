@@ -19,7 +19,7 @@ export const TEMPLATE_PAGES:Record<string,Record<string,TemplatePage>>={
     process:page('Design decisions','Approach','From questions to decisions.','','Explain the reasoning, options, and validation',{columns:[['Define','Who needed help?\nWhich decision was hardest?'],['Explore','What did you compare?\nWhy choose this direction?'],['Validate','What changed in testing?\nWhat is still uncertain?']]}),
     evidence:page('Project showcase','The work','The work, in detail.','','Give the finished work room to be read'),
     close:page('Closing','Reflection','Make the next\nstep visible.','The workflow got clearer once the next action stayed where people needed it.','Leave a lesson and a way to continue the conversation'),
-    metrics:page('Results','Results','Show the change that matters.','Add the result, baseline, and measurement period.','Support the outcome with an editable chart'),
+    metrics:page('Results','Results','Show the change\nthat matters.','Add the result, baseline, and measurement period.','Support the outcome with an editable chart'),
     table:page('Comparison table','Options','Make the tradeoffs visible.','','Compare options against the same criteria'),
     quote:page('Interview insight','Research','“Add an actual quote\nfrom your research.”','','Give a voice to the research'),
     roadmap:page('Roadmap','Next steps','What happens next.','','Set priorities and ownership',{columns:[['Now','Validate the priority'],['Next','Build the next version'],['Later','Measure the outcome']]}),

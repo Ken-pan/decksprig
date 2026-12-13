@@ -21,7 +21,7 @@
   import {COLOR_ROLES,type ColorRole} from '../core/design-system-schema';
   import DocumentColorChoices from './DocumentColorChoices.svelte';
   import {swatchInk} from '../selection-color';
-  import {positionFloating} from '../ui-viewport';
+  import {positionFormattingPanel} from '../alignment-viewport';
   import '../selection-tools.css';
   import {editor} from '../core/editor.svelte';
   import type {SlideElement} from '../core/model';
@@ -32,8 +32,10 @@
   const editable=$derived(editor.selection.filter(e=>!e.locked)), e=$derived(editable[0]);
   const single=$derived(editor.selection.length===1);
   const drawing=$derived(single&&e?drawingStyle(e):null);
-  const shape=$derived(single&&inspectorCapabilities(editable).shapes);
-  const radiusAllowed=$derived(single&&inspectorCapabilities(editable).radius);
+  const properties=$derived(inspectorCapabilities(editable));
+  const shape=$derived(single&&properties.shapes);
+  const sharedFill=$derived(!single&&!editor.selectedContainer&&properties.shapeType&&editable.every(v=>!v.resource&&!v.sourceRegion&&!v.designPattern));
+  const radiusAllowed=$derived(single&&properties.radius);
   const colorLabel=$derived(e?.type==='table'?'Text color':e?.type==='chart'?'Series color':'Fill color');
   const system=$derived(deckDesignSystem(editor.deck??{}));
   const colorRoles=$derived(COLOR_ROLES.map(value=>({value,label:COLOR_LABELS[value],color:system.colors[value]})));
@@ -52,7 +54,7 @@
   function position(){
     if(!popup?.matches(':popover-open')||!origin)return;
     const body=popup.querySelector<HTMLElement>('form'),header=popup.querySelector<HTMLElement>('header');
-    positionFloating(popup,origin.getBoundingClientRect(),{preferredHeight:(body?.scrollHeight??0)+(header?.offsetHeight??0)+2,minHeight:160});
+    positionFormattingPanel(popup,origin.getBoundingClientRect(),(body?.scrollHeight??0)+(header?.offsetHeight??0)+2);
   }
   function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(position);}
   async function open(next:Menu,event:MouseEvent){
@@ -111,16 +113,16 @@
       {#if !isRegionFill(e)&&!e.sourceRegion}<button class="text-btn" aria-label="Crop image" title="Crop image · Double-click image" aria-pressed={editor.croppingId===e.id} onclick={()=>editor.croppingId=e.id}><Crop size={16}/><span class="selection-secondary-label">Crop</span></button>{/if}
     {:else if e.type==='table'||e.type==='chart'}
       <button class="text-btn" aria-label={e.type==='table'?'Data: edit table':'Data: edit chart'} title="Edit data" aria-haspopup="dialog" aria-expanded={chartOpen||tableOpen} onclick={()=>{dataTab='data';if(e.type==='chart')chartOpen=true;else tableOpen=true;}}><Table2 size={16}/><span>Data</span></button>
-      <button class="text-btn" aria-label={e.type==='table'?'Customize table':'Customize chart'} aria-haspopup="dialog" onclick={()=>{dataTab='style';if(e.type==='chart')chartOpen=true;else tableOpen=true;}}><SlidersHorizontal size={16}/><span class="selection-secondary-label">Customize</span></button>
+      <button class="text-btn" aria-label={e.type==='table'?'Customize table':'Customize chart'} title={e.type==='table'?'Customize table':'Customize chart'} aria-haspopup="dialog" onclick={()=>{dataTab='style';if(e.type==='chart')chartOpen=true;else tableOpen=true;}}><SlidersHorizontal size={16}/><span class="selection-secondary-label">Customize</span></button>
     {:else if e.type==='prototype'}
       <button class="text-btn" aria-label="Preview prototype" onclick={()=>onprototype(e)}><Play size={16}/><span>Preview</span></button>
       <button class="icon-btn" aria-label="Prototype settings" title="Prototype settings" aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='prototype'} onclick={ev=>open('prototype',ev)}><Settings2 size={16}/></button>
     {/if}
-    {#if (shape&&e.type!=='line')||e.type==='table'||e.type==='chart'}
-      {#key `${editor.deck?.id}:${editor.activeId}:${editor.selected.join(',')}:${editor.selectedContainer}`}<ColorField toolbar label={colorLabel} value={e.fill} mixed={editable.some(item=>item.fill!==e.fill)} roles={colorRoles} roleValue={fillRole} onrole={styleTargets.length?chooseFillRole:undefined} allowClear={e.type!=='table'&&e.type!=='chart'} clearLabel="Remove fill" onchange={fill=>editor.patch({fill},'color')}/>{/key}
-    {/if}
-    {#if shape}<button class="text-btn" aria-label={e.type==='line'?'Line style':'Stroke style'} title={e.type==='line'?'Line color and width':'Stroke color and width'} aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='border'} onclick={ev=>open('border',ev)}><span class="selection-color-glyph" aria-hidden="true">{#if e.type==='line'}<Minus size={16}/>{:else}<Square size={16}/>{/if}<span class="selection-color-mark" class:clear={e.type!=='line'&&(e.stroke==='transparent'||!e.strokeWidth)} style:background={e.type==='line'?(e.stroke==='transparent'?e.fill:e.stroke):e.stroke!=='transparent'&&e.strokeWidth?e.stroke:undefined}></span></span><span class="selection-secondary-label">{e.type==='line'?`${e.strokeWidth||2} px`:'Stroke'}</span></button>{/if}
   {/if}
+  {#if sharedFill||single&&((shape&&e.type!=='line')||e.type==='table'||e.type==='chart')}
+    {#key `${editor.deck?.id}:${editor.activeId}:${editor.selected.join(',')}:${editor.selectedContainer}`}<ColorField toolbar label={colorLabel} value={e.fill} samples={sharedFill?editable.map(item=>item.fill):undefined} mixed={editable.some(item=>item.fill!==e.fill)} roles={colorRoles} roleValue={fillRole} onrole={styleTargets.length?chooseFillRole:undefined} allowClear={e.type!=='table'&&e.type!=='chart'} clearLabel="Remove fill" onchange={fill=>editor.patch({fill},'color')}/>{/key}
+  {/if}
+  {#if shape}<button class="text-btn" aria-label={e.type==='line'?'Line style':'Stroke style'} title={e.type==='line'?'Line color and width':'Stroke color and width'} aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='border'} onclick={ev=>open('border',ev)}><span class="selection-color-glyph" aria-hidden="true">{#if e.type==='line'}<Minus size={16}/>{:else}<Square size={16}/>{/if}<span class="selection-color-mark" class:clear={e.type!=='line'&&(e.stroke==='transparent'||!e.strokeWidth)} style:background={e.type==='line'?(e.stroke==='transparent'?e.fill:e.stroke):e.stroke!=='transparent'&&e.strokeWidth?e.stroke:undefined}></span></span><span class="selection-secondary-label">{e.type==='line'?`${e.strokeWidth||2} px`:'Stroke'}</span></button>{/if}
   <span id={`${id}-appearance`} hidden>{opacity} opacity{single&&['rect','image'].includes(e.type)?', corner radius':single&&['table','chart'].includes(e.type)?', text size':''}. Locked objects stay unchanged.</span>
   <button class="text-btn quick-opacity" aria-label="Object appearance" aria-describedby={`${id}-appearance`} title="Opacity and appearance" aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='appearance'} onclick={ev=>open('appearance',ev)}><Paintbrush size={16}/><span>{opacity==='Mixed'?'—':opacity}</span></button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

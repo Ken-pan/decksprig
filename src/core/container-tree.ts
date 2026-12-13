@@ -64,6 +64,10 @@ export function selectionRoots(slide:Slide,ids:string[],context='',tree=createCo
   for(const e of slide.elements.filter(e=>selected.has(e.id))){const ancestor=[...tree.ancestors(e.id)].reverse().find(id=>complete.has(id));roots.add(ancestor??e.id);}
   return [...roots];
 }
+/** Grouping moves whole roots, including any hidden descendants. */
+export function canGroupRoots(tree:ContainerTree,roots:string[]):boolean {
+  return roots.length>=2&&roots.every(id=>!(tree.stats.get(id)??tree.elements.get(id))?.locked);
+}
 export function arrangementParent(slide:Slide,ids:string[],context=''):string|undefined {
   const roots=selectionRoots(slide,ids,context),groups=slideGroups(slide);
   const parents=roots.map(id=>slide.elements.find(e=>e.id===id)?.group??groups.find(g=>g.id===id)?.parent);

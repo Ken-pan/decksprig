@@ -1,7 +1,7 @@
 import {tick} from 'svelte';
 import {canvasWheel,pagesWithWheel,SlideWheelPager} from './canvas-wheel';
 import {captureViewAnchor,scrollForAnchor,type ViewAnchor,type ViewGeometry} from './canvas-viewport-anchor';
-import {selectionView} from './canvas-selection-view';
+import {selectionView,selectionZoomCenter} from './canvas-selection-view';
 
 export type ViewportOptions = {scale:number; fit:boolean; key:string; slideKey:string; pageBlocked:boolean; page:(direction:number)=>void; zoom:(value:number|'fit')=>void; cancel:()=>void};
 const controls = 'button,a,input,textarea,select,[contenteditable="true"],[popover],.prototype-shell';
@@ -11,7 +11,7 @@ const controls = 'button,a,input,textarea,select,[contenteditable="true"],[popov
 export function canvasViewport(node:HTMLElement, options:ViewportOptions) {
   let anchor:ViewAnchor|undefined, frame=0, touchDriven=false, disposed=false,keepScreenPoint=false;
   let panPending=false,panX=0,panY=0;
-  let selectionPending=false;
+  let selectionPending=false, wheelPending=false, zoomFrom=0;
   const pager=new SlideWheelPager();
   let pointerViewport:{id:number;width:number;height:number}|undefined;
   const rememberPointer=(event:PointerEvent)=>{
@@ -45,19 +45,38 @@ export function canvasViewport(node:HTMLElement, options:ViewportOptions) {
     node.style.setProperty('--canvas-pan-x',`${options.fit?0:node.clientWidth/2}px`);
     node.style.setProperty('--canvas-pan-y',`${options.fit?0:node.clientHeight/2}px`);
   }
-  function capture(horizontal=.5,vertical=.5) {
+  function capture(horizontal?:number,vertical?:number) {
     const art=artwork();if(!art||!options.scale)return undefined;
-    return captureViewAnchor(geometry(art),horizontal,vertical);
+    const point=captureViewAnchor(geometry(art),horizontal,vertical);
+    // Fit can reserve more space above the slide than below. Default zoom
+    // centers the artwork. Keep explicit pointer and pan anchors unchanged.
+    if(options.fit&&horizontal===undefined&&vertical===undefined){
+      const layout=getComputedStyle(art);
+      point.x=(parseFloat(layout.width)||art.offsetWidth)/options.scale/2;
+      point.y=(parseFloat(layout.height)||art.offsetHeight)/options.scale/2;
+    }
+    return point;
   }
   function geometry(art:HTMLElement):ViewGeometry {return {width:node.clientWidth,height:node.clientHeight,left:node.clientLeft,top:node.clientTop,
     scrollX:node.scrollLeft,scrollY:node.scrollTop,artX:art.offsetLeft,artY:art.offsetTop,scale:options.scale};}
   function reconcile() {
     frame=0;if(disposed)return;
+    const previousScale=zoomFrom;
+    zoomFrom=0;wheelPending=false;
     margins();const art=artwork();if(!art)return;
     if(options.fit)node.scrollTo(0,0);
     else if(!anchor)node.scrollTo(0,0);
     else if(!touchDriven&&!node.hasAttribute('data-touch-navigating')) {
-      const scroll=scrollForAnchor(anchor,geometry(art),keepScreenPoint);node.scrollTo(scroll.left,scroll.top);
+      const view=geometry(art);
+      if(previousScale && !options.pageBlocked && !selectionPending) {
+        const bounds=selectionBounds(art);
+        if(bounds) {
+          const center=selectionZoomCenter(bounds,anchor,view.width,view.height,previousScale,view.scale);
+          anchor={...anchor,...center};
+          keepScreenPoint=false;
+        }
+      }
+      const scroll=scrollForAnchor(anchor,view,keepScreenPoint);node.scrollTo(scroll.left,scroll.top);
     }
     touchDriven=false;keepScreenPoint=false;selectionPending=false;anchor=capture();recoverFocus();
   }
@@ -85,7 +104,7 @@ export function canvasViewport(node:HTMLElement, options:ViewportOptions) {
     panPending=true;const key=options.key;
     // Leaving fit adds workspace gutters. Preserve the artwork's current anchor
     // before applying the first scroll, so navigation starts without a jump.
-    if(options.fit){anchor=capture();options.zoom(options.scale);}
+    if(options.fit){anchor=capture(.5,.5);options.zoom(options.scale);}
     await tick();
     if(!disposed&&options.key===key){
       cancelAnimationFrame(frame);reconcile();
@@ -94,20 +113,25 @@ export function canvasViewport(node:HTMLElement, options:ViewportOptions) {
     panPending=false;panX=0;panY=0;
   }
   function zoomWheel(point:{x:number;y:number;delta:number}) {
+    wheelPending=true;zoomFrom=0;
     const rect=node.getBoundingClientRect(),delta=point.delta;
     anchor=capture((point.x-rect.left-node.clientLeft)/node.clientWidth,(point.y-rect.top-node.clientTop)/node.clientHeight);
     options.zoom(Math.max(.1,Math.min(4,options.scale*Math.exp(-Math.max(-120,Math.min(120,delta))*.002))));
     schedule();
   }
-  function zoomSelection() {
-    if(disposed||options.pageBlocked||pointerViewport||node.hasAttribute('data-touch-navigating')||document.querySelector('dialog:modal'))return false;
-    const art=artwork();if(!art||!options.scale)return false;
+  function selectionBounds(art:HTMLElement) {
     // Rendered boxes include rotation, resolved text sizing and layout padding.
     // Both locked and movable objects can be inspected without editing them.
     const boxes=Array.from(node.querySelectorAll<HTMLElement>('.stage-canvas .slide-element.is-selected:not([aria-hidden="true"]),.stage-canvas [data-container-id][aria-pressed="true"]')).map(el=>el.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
-    if(!boxes.length)return false;
+    if(!boxes.length)return null;
     const rect=art.getBoundingClientRect(),x=Math.min(...boxes.map(r=>r.left)),y=Math.min(...boxes.map(r=>r.top));
-    const view=selectionView({x:(x-rect.left)/options.scale,y:(y-rect.top)/options.scale,w:(Math.max(...boxes.map(r=>r.right))-x)/options.scale,h:(Math.max(...boxes.map(r=>r.bottom))-y)/options.scale},node.clientWidth,node.clientHeight);
+    return {x:(x-rect.left)/options.scale,y:(y-rect.top)/options.scale,w:(Math.max(...boxes.map(r=>r.right))-x)/options.scale,h:(Math.max(...boxes.map(r=>r.bottom))-y)/options.scale};
+  }
+  function zoomSelection() {
+    if(disposed||options.pageBlocked||pointerViewport||node.hasAttribute('data-touch-navigating')||document.querySelector('dialog:modal'))return false;
+    const art=artwork();if(!art||!options.scale)return false;
+    const bounds=selectionBounds(art);
+    const view=bounds&&selectionView(bounds,node.clientWidth,node.clientHeight);
     if(!view)return false;
     anchor={...capture()!,x:view.x,y:view.y,horizontal:.5,vertical:.5};selectionPending=true;keepScreenPoint=false;
     options.cancel();options.zoom(view.scale);node.focus({preventScroll:true});schedule();return true;
@@ -154,6 +178,13 @@ export function canvasViewport(node:HTMLElement, options:ViewportOptions) {
       if(next.scale!==options.scale&&!next.fit||next.fit!==options.fit||next.key!==options.key||next.pageBlocked!==options.pageBlocked)pager.reset();
       if(!changed){options=next;return;}
       const touch=node.hasAttribute('data-touch-navigating');
+      // Toolbar presets and keyboard steps have no pointer anchor. Preserve
+      // the visible target, leaving pinch, wheel and explicit selection fit alone.
+      if(!next.fit && !touch && !wheelPending && !selectionPending && !pointerViewport &&
+          next.key===options.key && next.slideKey===options.slideKey && next.scale>options.scale &&
+          matchMedia('(min-width:1101px) and (hover:hover) and (pointer:fine)').matches) {
+        zoomFrom ||= options.scale;
+      } else zoomFrom=0;
       // Entering manual view introduces native scrollbars. Preserve the same
       // screen point for this transition rather than its newly smaller center.
       keepScreenPoint||=options.fit&&!next.fit&&!selectionPending;

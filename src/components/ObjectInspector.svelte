@@ -7,6 +7,8 @@
   import {DEFAULT_LINE,type LineStyle} from '../core/lines';
   import {canAddAutoLayout} from '../core/group-commands';
   import {setContext,tick} from 'svelte';
+  import TextOverflow from './TextOverflow.svelte';
+  import InlineTypography from './InlineTypography.svelte';
   import InspectorTypography from './InspectorTypography.svelte';
   import ImagePositionControls from './ImagePositionControls.svelte';
   import RestoreImageRatio from './RestoreImageRatio.svelte';
@@ -21,6 +23,7 @@
   import {objectClipboardActions} from '../clipboard-actions';
   import { textProperties, textSelectionState, type TextProperty } from '../core/text-properties';
   import { editor } from '../core/editor.svelte';
+  import {revealStroke} from '../inspector-viewport';
   import { uiDisclosure } from '../ui-motion';
   import {selectionMembers,selectionFrame,scaleSelection,resizeSelectionFrame} from '../core/selection-transform';
   import {canReorderSelection} from '../core/stack-order';
@@ -56,7 +59,7 @@
   import SendBackward from './icons/SendBackward.svelte';
   import {textAlignmentIcons, textSizingIcons} from './icons/text-icons';
   import {Ellipsis, Layers, Type, Image, PenLine, Move, Blend, WrapText, SquareDashed, ChevronDown, FileText, Replace, Info, AppWindow, Play, Settings2, Table2, ChartColumn, AlignHorizontalJustifyCenter, Paintbrush, Ruler, Shapes, Plus} from '@lucide/svelte';
-  import { Link2, Unlink2, RotateCw, Scan, Crop, Expand, FlipHorizontal2, FlipVertical2, AlignLeft, AlignCenter, AlignRight, Copy, Trash2, Lock, Unlock, Group, Ungroup, Bold, Italic, Underline, Strikethrough } from '@lucide/svelte';
+  import { Link2, Unlink2, RotateCw, Scan, Crop, Expand, FlipVertical2 as FlipLeftRight, FlipHorizontal2 as FlipUpDown, AlignLeft, AlignCenter, AlignRight, Copy, Trash2, Lock, Unlock, Group, Ungroup, Bold, Italic, Underline, Strikethrough } from '@lucide/svelte';
   const inspectorId=$props.id();
   const selection=$derived(editor.selection);
   const editable=$derived(selection.filter(v=>!v.locked));
@@ -73,7 +76,8 @@
   let containerPanels=$state({scale:false,hierarchy:false});
   let sameType=$derived(capabilities.sameType);
   let allLocked=$derived(selection.every(v=>v.locked));
-  let mixedLocks=$derived(selection.some(v=>v.locked)&&!allLocked);
+  let anyLocked=$derived(selection.some(v=>v.locked));
+  let mixedLocks=$derived(anyLocked&&!allLocked);
   let positionBounds=$derived(editor.slide?selectionFrame(editor.slide,editor.selected,editor.selectionScope):null);
   function mixed(key:keyof SlideElement){if(sameType&&canEditText(e)&&(e?.type==='text'||key!=='fill')&&textProperties.includes(key as TextProperty))return textStates[key as TextProperty].mixed;const items=propertyItems;if(key==='verticalAlign'&&isTextShape(e))return items.some(v=>shapeTextElement(v).verticalAlign!==shapeTextElement(items[0]).verticalAlign);return items.some(v=>v[key]!==items[0]?.[key]);}
   function textValue<K extends TextProperty>(key: K) { return textStates[key].value ?? e[key]; }
@@ -86,6 +90,7 @@
   }
   let single = $derived(editor.selection.length === 1);
   let memberLayout=$derived(editor.slide&&selectedLayout(editor.slide,editor.selected));
+  const textMember=$derived(single&&e?.type==='text'&&Boolean(memberLayout));
   let region = $derived(editable.length > 0 && editable.every(isRegionFill));
   let recolorable = $derived(editable.length > 0 && editable.every(v => v.type === 'image' && !v.sourceRegion && canRecolorResource(v.resource)));
   let shapes = $derived(capabilities.shapes);
@@ -102,7 +107,10 @@
   const linkedWeight=$derived(weightRole&&!mixed('fontWeight')&&textValue('fontWeight')===styleWeight&&editable.every(e=>!e.design?.overrides?.includes('fontWeight')));
   function chooseWeight(value:string){if(value==='style'){if(editor.deck&&editor.slide&&!editor.editingId)editor.commit(objectStyleWeightOperations(editor.operationDocument(),editor.slide.id,editable.map(e=>e.id)));}else patchText({fontWeight:Number(value)});}
   const colorRoles=$derived(COLOR_ROLES.map(value=>({value,label:COLOR_LABELS[value],color:deckDesignSystem(editor.deck??{}).colors[value]})));
-  const hasStroke=$derived(propertyItems.some(item=>item.stroke!=='transparent'&&(item.type==='table'||item.strokeWidth>0)));
+  // Zero is an editable width, including mid-drag. Only removing the
+  // stroke color should replace the width field with the Add action.
+  const hasStroke=$derived(propertyItems.some(item=>item.stroke!=='transparent'));
+  let strokeFields=$state<HTMLDivElement>();
   const styleEligible=$derived(editable.length>0&&editable.every(e=>!e.designPattern&&!e.resource&&!e.sourceRegion&&!['image','prototype'].includes(e.type)));
   function colorLink(property:'fill'|'stroke'){const first=editable[0]?.design?.[property]??'';return editable.every(e=>(e.design?.[property]??'')===first)?first:'mixed';}
   function linkColor(property:'fill'|'stroke',role:string){if(editor.deck&&editor.slide)editor.commit(objectColorStyleOperations(editor.operationDocument(),editor.slide.id,editable.map(e=>e.id),property,role?role as ColorRole:undefined));}
@@ -136,6 +144,14 @@
   }
 
   function flip(key:'flipX'|'flipY'){editor.patch({[key]:!editable.every(e=>e[key])});}
+  async function addStroke(event:MouseEvent){
+    const origin=scope,keyboard=event.detail===0;
+    stroke(e.stroke!=='transparent'?e.stroke:deckDesignSystem(editor.deck??{}).colors.ink);
+    await tick();
+    if (scope!==origin || !strokeFields?.isConnected) return;
+    if (keyboard) strokeFields.querySelector<HTMLButtonElement>('.color-picker')?.focus({preventScroll:true});
+    revealStroke(strokeFields);
+  }
   function stroke(value:string){
     if(!editor.slide)return;
     const origin=scope,restoreFocus=value==='transparent'&&Boolean(document.activeElement?.closest('.stroke-properties'));
@@ -150,14 +166,14 @@
   <div class="panel-section object-summary">
     <div class="object-heading">
       <span class="object-type-icon"><ObjectIcon size={16} aria-hidden="true" /></span>
-      <div class="object-heading-copy">
-        {#if single}<input class="object-name" aria-label="Object name" value={e.name} maxlength="200" disabled={e.locked} onchange={event=>{const name=event.currentTarget.value.trim();event.currentTarget.value=name||e.name;if(name&&name!==e.name)editor.patch({name});}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();event.currentTarget.value=e.name;}}} />{:else}<strong>{editor.selection.length} objects</strong>{/if}
-        {#if !single||e.sourceRegion||e.pageElement}<span>{sameType && (!drawings.any || drawings.all) ? elementLabel(e) : 'Mixed types'}{#if mixedLocks} · {editable.length} editable{/if}</span>{/if}
+      <div class="object-heading-copy" class:multiple={!single}>
+        {#if single}<input class="object-name" aria-label="Object name" title={e.name} value={e.name} maxlength="200" disabled={e.locked} onchange={event=>{const name=event.currentTarget.value.trim();event.currentTarget.value=name||e.name;if(name&&name!==e.name)editor.patch({name});}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();event.currentTarget.value=e.name;}}} />{:else}<strong>{editor.selection.length} objects</strong>{/if}
+        {#if !single||e.sourceRegion||e.pageElement}<span>{mixedLocks ? `${editable.length} editable` : selection.every(item=>elementLabel(item)===elementLabel(e)) ? elementLabel(e) : 'Mixed types'}</span>{/if}
       </div>
       <ActionMenu class="object-menu" label="Object actions" iconOnly items={[
         ...objectClipboardActions(),
         {label: single ? 'Duplicate object' : 'Duplicate objects', icon: Copy, disabled: allLocked, onselect: event => void objectAction(() => editor.duplicateSelection(),event)},
-        {label: allLocked ? (single ? 'Unlock object' : 'Unlock objects') : (single ? 'Lock object' : 'Lock objects'), icon: allLocked ? Unlock : Lock, onselect: () => editor.patch({locked: !allLocked})},
+        {label: anyLocked ? (single ? 'Unlock object' : 'Unlock objects') : (single ? 'Lock object' : 'Lock objects'), icon: anyLocked ? Unlock : Lock, onselect: () => editor.patch({locked: !anyLocked})},
         ...groupExitActions(),
         {label: 'Bring forward', icon: BringForward, divider: true, disabled: !canReorderSelection(editor.slide,editor.selected,1,editor.selectionScope), onselect: () => editor.reorderSelection(1)},
         {label: 'Send backward', icon: SendBackward, disabled: !canReorderSelection(editor.slide,editor.selected,-1,editor.selectionScope), onselect: () => editor.reorderSelection(-1)},
@@ -167,17 +183,20 @@
   </div>
   {#if allLocked}
     <div class="inspector-lock-state"><p><Lock size={16} aria-hidden="true" /><span>{single ? 'Locked object' : 'Locked selection'}</span></p><Button variant="secondary" class="full" onclick={() => editor.patch({locked:false})}><Unlock size={16} />{single ? 'Unlock object' : 'Unlock objects'}</Button></div>
-  {:else if mixedLocks}<p class="inspector-selection-note">Changes apply to {editable.length} editable {editable.length===1?'object':'objects'}. Locked objects stay unchanged.</p>{/if}
-  <GroupMembership standalone/>
+  {:else if mixedLocks}<p class="inspector-selection-note">Unlock all objects to group them.</p>{/if}
+  {#if !single||editor.editingId!==e.id}<GroupMembership standalone/>{/if}
   <fieldset class="object-properties" disabled={allLocked}>
-    <section class="panel-section inspector-section" aria-label="Layout properties">
+    {#if single&&editor.editingId===e.id}
+      <InlineTypography id={e.id}/>
+    {:else}
+    <section class="panel-section inspector-section layout-section" aria-label="Layout properties">
       <div class="section-heading"><h3><Ruler size={16} aria-hidden="true"/>Layout</h3></div>
-      <div class="layout-fields">
+      <div class="layout-fields" class:linked-grid={showRatioToggle}>
         {#each [[['x','X'],['y','Y']],[['w','Width'],['h','Height']]] as fields,row}
           <div class="layout-property-row" class:has-ratio-toggle={row===1&&showRatioToggle} class:dimensions-linked={row===1&&showRatioToggle&&ratioState===true}>
             {#each fields as [key,label]}
               {@const auto = sameType&&e.type==='text'&&(key==='w'?sizing==='auto-width':key==='h'&&sizing!==''&&sizing!=='fixed')}
-              <div class="layout-field"><NumberField unit="px" {label} presets={editor.deck?layoutNumberPresets(key,editor.deck,positionBounds??e):[]} prefix={key==='w'?'W':key==='h'?'H':label} disabled={!single&&!positionBounds||single&&Boolean(memberLayout)&&(key==='x'||key==='y')&&memberLayout!.order.length>1} value={!single&&positionBounds?positionBounds[key as 'x'|'y'|'w'|'h']:e[key as 'x'|'y'|'w'|'h']} mixed={!single?!positionBounds:mixed(key as keyof SlideElement)} automatic={single&&Boolean(auto)} min={key==='w'||key==='h'?1:-20000} max={20000} step="any" increment={4} hint={auto?key==='w'?'Enter a width to fix it and keep automatic height':'Enter a height to use fixed size':`${label} in px · ↑ / ↓ adjusts by 1 · Shift adjusts to the next 4 px value`} onchange={value=>number(value,key as keyof SlideElement)}/></div>
+              <div class="layout-field"><NumberField geometry unit="px" {label} presets={editor.deck?layoutNumberPresets(key,editor.deck,positionBounds??e):[]} prefix={key==='w'?'W':key==='h'?'H':label} disabled={!single&&!positionBounds||single&&Boolean(memberLayout)&&(key==='x'||key==='y')&&memberLayout!.order.length>1} value={!single&&positionBounds?positionBounds[key as 'x'|'y'|'w'|'h']:e[key as 'x'|'y'|'w'|'h']} mixed={!single?!positionBounds:mixed(key as keyof SlideElement)} automatic={single&&Boolean(auto)} min={key==='w'||key==='h'?1:-20000} max={20000} step="any" increment={4} hint={auto?key==='w'?'Enter a width to fix it and keep automatic height':'Enter a height to use fixed size':`${label} in px · ↑ / ↓ adjusts by 1 · Shift adjusts to the next 4 px value`} onchange={value=>number(value,key as keyof SlideElement)}/></div>
               {#if key==='w'&&showRatioToggle}<Button variant="quiet" size="sm" kind="icon" class="ratio-toggle" aria-label="Keep aspect ratio" aria-pressed={ratioState} aria-describedby={`${inspectorId}-ratio-help`} title={ratioState===true?'Unlink width and height · Shift reverses this while dragging':'Link width and height · Shift reverses this while dragging'} onclick={()=>editor.patch({aspectRatioLocked:ratioState!==true})}>{#if ratioState===true}<Link2 size={12} aria-hidden="true"/>{:else}<Unlink2 size={12} aria-hidden="true"/>{/if}</Button>{/if}
             {/each}
             {#if row===1&&showRatioToggle&&ratioState===true}
@@ -191,24 +210,49 @@
       {#if sameType&&e.type==='line'}
       <InspectorSection title="Line" icon={Move}><LineControls value={e.line??DEFAULT_LINE} mixed={(Object.keys(DEFAULT_LINE) as (keyof LineStyle)[]).filter(key=>propertyItems.some(item=>(item.line??DEFAULT_LINE)[key]!== (e.line??DEFAULT_LINE)[key]))} onchange={patch=>editor.slide&&editor.commit(propertyItems.map(item=>({op:'update_element' as const,slideId:editor.slide!.id,elementId:item.id,patch:{line:{...DEFAULT_LINE,...item.line,...patch}}})))}/></InspectorSection>
     {/if}
-    {#if sameType&&e.type==='text'}<div class="property-choice-row text-resizing"><span>Resizing{#if sizing===''}<small>Mixed</small>{/if}</span><PropertyChoice label="Text resizing" options={sizingOptions} value={sizing} icons disabled={allLocked} onchange={value=>patchText({textSizing:value as SlideElement['textSizing']})}/></div>{/if}
-      {#if !(single&&e.type==='text')}<div class="property-grid"><NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div>{/if}
-      {#if !single}<p class="compact-hint">Width and height scale the editable selection together.</p><AlignmentControls dense/>{:else}<AlignmentControls dense quick/>{#if e.type==='text'}<details class="inspector-disclosure" bind:open={sections.transform} use:uiDisclosure={next=>sections.transform=next}><summary><span>Transform</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><NumberField label="Rotation" icon={RotateCw} presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div></details>{/if}{/if}
-      {#if canAddAutoLayout(editor.selected.length,editor.selectedContainer)&&!memberLayout&&!allLocked}<details class="inspector-disclosure" bind:open={sections.layout} use:uiDisclosure={next=>sections.layout=next}><summary><span>Auto layout</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><ObjectAutoLayout bind:disclosures={layoutPanels}/></div></details>{/if}
-      {#if !allLocked&&editor.selection.length>1}<div class="inspector-actions"><Button variant="quiet" disabled={editable.length<2} onclick={grouping}><Group size={16}/>Group</Button></div>{/if}
+    {#if sameType&&e.type==='text'}<div class="property-choice-row text-resizing"><span>Resizing{#if sizing===''}<small>Mixed</small>{:else}<small class="sizing-mode">{sizingOptions.find(mode=>mode.value===sizing)?.label}</small>{/if}</span><PropertyChoice label="Text resizing" options={sizingOptions} value={sizing} icons disabled={allLocked} onchange={value=>patchText({textSizing:value as SlideElement['textSizing']})}/></div>{/if}
+    {#if single&&e.type==='text'}
+      <TextOverflow element={e} onexpand={()=>patchText({textSizing:'auto-height'})}/>
+    {/if}
+      {#if !(single&&e.type==='text')}<div class="property-grid"><NumberField geometry label="Rotation" icon={RotateCw} showIconLabel presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/></div>{/if}
+      {#if !single}
+        <p class="compact-hint">Width and height scale together.</p>
+        <AlignmentControls dense/>
+      {:else}
+        {#if textMember}
+          <ObjectAutoLayout compactMember bind:disclosures={layoutPanels}/>
+        {:else}
+          <AlignmentControls dense quick/>
+        {/if}
+        {#if e.type==='text'}
+          <details class="inspector-disclosure trailing-options" bind:open={sections.transform} use:uiDisclosure={next=>sections.transform=next}>
+            <summary><span>{textMember?'Alignment and rotation':'Transform'}</span><ChevronDown size={14}/></summary>
+            <div class="inspector-disclosure-body">
+              {#if textMember}<AlignmentControls dense/>{/if}
+              <NumberField geometry label="Rotation" icon={RotateCw} showIconLabel presets={[-180,-90,-45,0,45,90,180]} value={e.rotation} mixed={mixed('rotation')} unit="°" step="any" onchange={value=>number(value,'rotation')}/>
+            </div>
+          </details>
+        {/if}
+      {/if}
+      {#if !allLocked&&!single}
+        <div class="selection-structure">
+          {#if canAddAutoLayout(editor.selected.length,editor.selectedContainer)&&!memberLayout}<details class="inspector-disclosure" bind:open={sections.layout} use:uiDisclosure={next=>sections.layout=next}><summary><span>Auto layout</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><ObjectAutoLayout bind:disclosures={layoutPanels}/></div></details>{/if}
+          <div class="inspector-actions"><Button variant="quiet" disabled={!editor.canGroupSelection} onclick={grouping}><Group size={16}/>Group</Button></div>
+        </div>
+      {/if}
     </section>
-    {#if memberLayout}<ObjectAutoLayout bind:disclosures={layoutPanels}/>{/if}
+    {#if memberLayout&&!textMember}<ObjectAutoLayout bind:disclosures={layoutPanels}/>{/if}
     {#if drawings.all}
       <InspectorSection title="Drawing" icon={PenLine} bind:open={sections.drawing}>
         <DrawingProperties items={propertyItems} {ondraw}/>
-        <div class="inspector-actions"><Button variant="quiet" aria-label="Flip drawing horizontally" aria-pressed={mixed('flipX')?'mixed':e.flipX} onclick={()=>flip('flipX')}><FlipHorizontal2 size={16}/>Horizontal</Button><Button variant="quiet" aria-label="Flip drawing vertically" aria-pressed={mixed('flipY')?'mixed':e.flipY} onclick={()=>flip('flipY')}><FlipVertical2 size={16}/>Vertical</Button></div>
+        <div class="inspector-actions"><Button variant="quiet" aria-label="Flip drawing horizontally" aria-pressed={mixed('flipX')?'mixed':e.flipX} onclick={()=>flip('flipX')}><FlipLeftRight size={16}/>Horizontal</Button><Button variant="quiet" aria-label="Flip drawing vertically" aria-pressed={mixed('flipY')?'mixed':e.flipY} onclick={()=>flip('flipY')}><FlipUpDown size={16}/>Vertical</Button></div>
       </InspectorSection>
     {/if}
     {#if !allLocked}
     {#if capabilities.shapeType}
       <InspectorSection title="Shape" icon={Shapes} bind:open={sections.shape}>
         <PropertyRow label="Type"><select class="ui-property-input" aria-label="Shape type" value={shapeValue} onchange={event=>changeShape(event.currentTarget.value)}>{#if !shapeValue}<option value="" disabled>Mixed</option>{/if}{#each SHAPE_TOOLS.filter(tool=>tool!=='line'&&tool!=='roundrect') as tool}<option value={tool}>{SHAPE_LABELS[tool]}</option>{/each}</select></PropertyRow>
-        {#if capabilities.radius}<NumberField label="Corner radius" icon={RadiusIcon} presets={[0,4,8,12,16,24,32,48,64]} value={e.radius} mixed={mixed('radius')} min={0} max={500} unit="px" step="any" onchange={value=>number(value,'radius')}/>{/if}
+        {#if capabilities.radius}<NumberField label="Corner radius" icon={RadiusIcon} showIconLabel presets={[0,4,8,12,16,24,32,48,64]} value={e.radius} mixed={mixed('radius')} min={0} max={500} unit="px" step="any" onchange={value=>number(value,'radius')}/>{/if}
       </InspectorSection>
     {/if}
     {#if sameType&&canEditText(e)}
@@ -221,8 +265,9 @@
         <FontPicker onbrowse={onfonts} showLinkHint={false}/>
         <div class="property-grid font-properties"><label class="field-label weight-field"><span>Weight</span><select class="ui-property-input" aria-label="Weight" title="Font weight" value={mixed('fontWeight')?'':linkedWeight?'style':textValue('fontWeight')} onchange={event=>chooseWeight(event.currentTarget.value)}>{#if mixed('fontWeight')}<option value="" disabled>Mixed</option>{/if}{#if weightRole}<option value="style" disabled={Boolean(editor.editingId)}>Style · {styleWeight}</option>{/if}{#each [...new Set([...weights,textValue('fontWeight')])].sort((a,b)=>a-b) as w}<option value={w}>{WEIGHT_LABELS[w]||w}</option>{/each}</select></label><NumberField unit="px" label="Font size" prefix="Size" presets={[12,14,16,18,20,24,32,40,48,64,80,96,120]} hint="Font size in px" value={Math.round(textValue('fontSize')*10)/10} mixed={mixed('fontSize')} min={4} max={500} step="any" onchange={value=>number(value,'fontSize')}/></div>
         <div class="inspector-format-row"><div class="decoration-buttons" role="group" aria-label="Text formatting"><button class="icon-btn" aria-label="Bold" title="Bold" aria-pressed={boldState} onclick={()=>patchText({fontWeight:boldState===true?400:700})}><Bold size={16}/></button><button class="icon-btn" aria-label="Italic" title="Italic" aria-pressed={italicState} onclick={()=>patchText({italic:italicState!==true})}><Italic size={16}/></button><button class="icon-btn" aria-label="Underline" title="Underline" aria-pressed={underlineState} onclick={()=>patchText({underline:underlineState!==true,...(underlineState!==true?{strikethrough:false}:{})})}><Underline size={16}/></button><button class="icon-btn" aria-label="Strikethrough" title="Strikethrough" aria-pressed={strikeState} onclick={()=>patchText({strikethrough:strikeState!==true,...(strikeState!==true?{underline:false}:{})})}><Strikethrough size={16}/></button></div><PropertyChoice label="Text alignment" value={mixed('align')?'':textValue('align')} icons options={[{value:'left',label:'Left',icon:AlignLeft},{value:'center',label:'Center',icon:AlignCenter},{value:'right',label:'Right',icon:AlignRight}]} onchange={value=>patchText({align:value as SlideElement['align']})}/></div>
-        <div class="property-choice-row"><span>Vertical</span><PropertyChoice label="Vertical text alignment" value={mixed('verticalAlign')?'':isTextShape(e)?shapeTextElement(e).verticalAlign:e.verticalAlign} icons options={[{value:'top',label:'Top',icon:textAlignmentIcons.top},{value:'middle',label:'Middle',icon:textAlignmentIcons.middle},{value:'bottom',label:'Bottom',icon:textAlignmentIcons.bottom}]} disabled={e.type==='text'&&sizing!=='fixed'} onchange={value=>patchText({verticalAlign:value as SlideElement['verticalAlign']})}/></div>{#if e.type==='text'&&sizing!=='fixed'}<p class="compact-hint">Use Fixed size to align text vertically.</p>{/if}
-        <details class="inspector-disclosure" bind:open={sections.textOptions} use:uiDisclosure={next=>sections.textOptions=next}><summary><span>More text options</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><div class="property-stack"><NumberField label="Line height" preset="lineHeight" prefix="Line height" keyboardStep={.05} unit="×" value={textValue('lineHeight')} mixed={mixed('lineHeight')} min={.5} max={4} step="any" onchange={value=>number(value,'lineHeight')}/><NumberField label="Letter spacing" preset="tracking" prefix="Letter spacing" value={textValue('letterSpacing')} mixed={mixed('letterSpacing')} min={-30} max={50} unit="px" step="any" onchange={value=>number(value,'letterSpacing')}/></div>{#if single&&e.type==='text'}<label class="field-label">Content<textarea class="ui-property-input" aria-label="Text content" rows="4" value={e.text} oninput={event=>editor.patch({text:event.currentTarget.value},'text')}></textarea></label>{#key `${editor.deck?.id}:${editor.slide?.id}:${e.id}`}{@const target={deck:editor.deck?.id,slide:editor.slide?.id,id:e.id}}<TextLinkField value={e.link} onchange={link=>{if(editor.deck?.id!==target.deck)return;const object=editor.deck?.slides.find(s=>s.id===target.slide)?.elements.find(e=>e.id===target.id);if(object?.type==='text'&&!object.locked)editor.commit([{op:'update_element',slideId:target.slide!,elementId:target.id,patch:{link}}]);}}/>{/key}{/if}</div></details>
+        {#if mixed('align')}<p class="compact-hint">Mixed alignment</p>{/if}
+        <div class="property-choice-row"><span>Vertical{#if e.type==='text'&&sizing!=='fixed'}<small class="fixed-hint">Fixed size only</small>{:else if mixed('verticalAlign')}<small>Mixed</small>{/if}</span><PropertyChoice label="Vertical text alignment" value={mixed('verticalAlign')?'':isTextShape(e)?shapeTextElement(e).verticalAlign:e.verticalAlign} icons options={[{value:'top',label:'Top',icon:textAlignmentIcons.top},{value:'middle',label:'Middle',icon:textAlignmentIcons.middle},{value:'bottom',label:'Bottom',icon:textAlignmentIcons.bottom}]} disabled={e.type==='text'&&sizing!=='fixed'} onchange={value=>patchText({verticalAlign:value as SlideElement['verticalAlign']})}/></div>{#if e.type==='text'&&sizing!=='fixed'}<p class="compact-hint fixed-help">Use Fixed size to align text vertically.</p>{/if}
+        <details class="inspector-disclosure trailing-options" bind:open={sections.textOptions} use:uiDisclosure={next=>sections.textOptions=next}><summary><span>More text options</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><div class="property-stack"><NumberField label="Line height" preset="lineHeight" prefix="Line height" keyboardStep={.05} unit="×" value={textValue('lineHeight')} mixed={mixed('lineHeight')} min={.5} max={4} step="any" onchange={value=>number(value,'lineHeight')}/><NumberField label="Letter spacing" preset="tracking" prefix="Letter spacing" value={textValue('letterSpacing')} mixed={mixed('letterSpacing')} min={-30} max={50} unit="px" step="any" onchange={value=>number(value,'letterSpacing')}/></div>{#if single&&e.type==='text'}<label class="field-label">Content<textarea class="ui-property-input" aria-label="Text content" rows="4" value={e.text} oninput={event=>editor.patch({text:event.currentTarget.value},'text')}></textarea></label>{#key `${editor.deck?.id}:${editor.slide?.id}:${e.id}`}{@const target={deck:editor.deck?.id,slide:editor.slide?.id,id:e.id}}<TextLinkField value={e.link} onchange={link=>{if(editor.deck?.id!==target.deck)return;const object=editor.deck?.slides.find(s=>s.id===target.slide)?.elements.find(e=>e.id===target.id);if(object?.type==='text'&&!object.locked)editor.commit([{op:'update_element',slideId:target.slide!,elementId:target.id,patch:{link}}]);}}/>{/key}{/if}</div></details>
       </InspectorTypography>
     {:else if sameType&&e.type==='image'&&!drawings.any}
       <InspectorSection title={region ? 'Area fill' : 'Image'} icon={Image} label="Image properties" bind:open={sections.image}>
@@ -230,8 +275,12 @@
         {#if imageError}<p class="inspector-error" role="alert">{imageError}</p>{/if}
         {#if recolorable}{#key editor.selected.join(',')}<AsyncFeature feature="resource-appearance" props={{}} />{/key}{/if}
         {#if single&&!e.sourceRegion&&!region}{#if e.fit==='cover'&&!editor.croppingId}<ImagePositionControls value={e} onchange={(patch,merge)=>editor.patch(patch,merge)}/>{/if}{#if e.fit==='crop'&&!editor.croppingId}<Button variant="quiet" class="full" onclick={()=>editor.croppingId=e.id}><Crop size={16}/>Edit crop</Button><p class="compact-hint">Double-click the image to crop.</p>{/if}{/if}
-        <div class="inspector-actions"><Button variant="quiet" aria-label="Flip image horizontally" aria-pressed={mixed('flipX')?'mixed':e.flipX} onclick={()=>flip('flipX')}><FlipHorizontal2 size={16}/>Horizontal</Button><Button variant="quiet" aria-label="Flip image vertically" aria-pressed={mixed('flipY')?'mixed':e.flipY} onclick={()=>flip('flipY')}><FlipVertical2 size={16}/>Vertical</Button></div>
-        {#if single}<Button variant="secondary" class="full" onclick={()=>onresources?.(e.id)}><Replace size={16}/>Replace image</Button>
+        <div class="inspector-actions"><Button variant="quiet" aria-label="Flip image horizontally" aria-pressed={mixed('flipX')?'mixed':e.flipX} onclick={()=>flip('flipX')}><FlipLeftRight size={16}/>Horizontal</Button><Button variant="quiet" aria-label="Flip image vertically" aria-pressed={mixed('flipY')?'mixed':e.flipY} onclick={()=>flip('flipY')}><FlipUpDown size={16}/>Vertical</Button></div>
+        {#if single}<Button variant="secondary" class="full" onclick={event => {
+          // WebKit does not focus the opener on a pointer click.
+          if (innerWidth > 1100) event.currentTarget.focus({preventScroll:true});
+          onresources?.(e.id);
+        }}><Replace size={16}/>Replace image</Button>
         {#if e.sourceRegion}<p class="compact-hint">Replace this source region to adjust its crop.</p>{/if}
         {#if e.resource}<details class="inspector-disclosure resource-provenance" bind:open={sections.provenance} use:uiDisclosure={next=>sections.provenance=next}><summary><span>More information</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><p>{e.resource.provider} · {e.resource.license}</p>{#if e.resource.creator}<p>{e.resource.id.startsWith("unsplash:")?"Photo by":"By"} <a href={e.resource.creatorUrl||e.resource.sourceUrl} target="_blank" rel="noopener noreferrer">{e.resource.creator}</a></p>{/if}{#if e.resource.attribution&&(!e.resource.creator||!e.resource.attribution.includes(e.resource.creator))}<p>{e.resource.attribution}</p>{/if}<div><a href={e.resource.sourceUrl} target="_blank" rel="noopener noreferrer">Original source</a> · <a href={e.resource.licenseUrl} target="_blank" rel="noopener noreferrer">License</a></div>{#if e.resource.licenseNotice}<p>{e.resource.licenseNotice}</p>{/if}</div></details>{/if}{/if}
       </InspectorSection>
@@ -246,26 +295,27 @@
       <InspectorSection title="Table" icon={Table2} label="Table properties" bind:open={sections.table}>{#if single}{#key e.id}<ElementDataEditor element={e}/>{/key}{/if}<NumberField unit="px" label="Data text size" preset="font" prefix="Text size" value={dataLabelSize(e)} mixed={propertyItems.some(item=>dataLabelSize(item)!==dataLabelSize(e))} min={4} max={500} hint="Table text size in px" step="any" onchange={value=>number(value,'fontSize')}/></InspectorSection>
     {/if}
     {#if !drawings.all}<InspectorSection title="Appearance" icon={Paintbrush} bind:open={sections.appearance}>
-      {#if capabilities.radius&&!capabilities.shapeType}<NumberField label="Corner radius" icon={RadiusIcon} presets={[0,4,8,12,16,24,32,48,64]} value={e.radius} mixed={mixed('radius')} min={0} max={500} unit="px" step="any" onchange={value=>number(value,'radius')}/>{/if}
+      {#if capabilities.radius&&!capabilities.shapeType}<NumberField label="Corner radius" icon={RadiusIcon} showIconLabel presets={[0,4,8,12,16,24,32,48,64]} value={e.radius} mixed={mixed('radius')} min={0} max={500} unit="px" step="any" onchange={value=>number(value,'radius')}/>{/if}
       {#if capabilities.fill}
         {@const title=['text','table'].includes(e.type)?'Text':e.type==='chart'?'Series':'Fill'}
-        <PropertyRow label={title}><ColorField label={`${title} color`} value={e.type==='text'?textValue('fill'):e.fill} mixed={mixed('fill')} roles={colorRoles} roleValue={colorLink('fill')} onrole={styleEligible&&!editor.editingId?role=>linkColor('fill',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={value=>e.type==='text'?patchText({fill:value},'color'):editor.patch({fill:value},'color')}/></PropertyRow>
+        <PropertyRow label={title}><ColorField label={`${title} color`} value={e.type==='text'?textValue('fill'):e.fill} mixed={mixed('fill')} samples={propertyItems.map(item=>item.fill)} roles={colorRoles} roleValue={colorLink('fill')} onrole={styleEligible&&!editor.editingId?role=>linkColor('fill',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={value=>e.type==='text'?patchText({fill:value},'color'):editor.patch({fill:value},'color')}/></PropertyRow>
       {/if}
       {#if capabilities.stroke}
         {@const title=e.type==='table'?'Border':'Stroke'}
         {#if hasStroke}
-          <div class="stroke-properties">
-            <PropertyRow label={title}><ColorField label={`${title} color`} value={e.stroke} mixed={mixed('stroke')} roles={colorRoles} roleValue={colorLink('stroke')} onrole={styleEligible&&!editor.editingId?role=>linkColor('stroke',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={stroke}/></PropertyRow>
+          <div class="stroke-properties" bind:this={strokeFields}>
+            <PropertyRow label={title}><ColorField label={`${title} color`} value={e.stroke} mixed={mixed('stroke')} samples={propertyItems.map(item=>item.stroke)} roles={colorRoles} roleValue={colorLink('stroke')} onrole={styleEligible&&!editor.editingId?role=>linkColor('stroke',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={stroke}/></PropertyRow>
             {#if shapes}<div class="stroke-width"><NumberField label="Stroke width" preset="stroke" prefix="Width" value={e.strokeWidth} mixed={mixed('strokeWidth')} min={0} max={100} unit="px" step="any" onchange={value=>number(value,'strokeWidth')}/></div>{/if}
           </div>
         {:else}
-          <PropertyRow label={title}><Button id={`${inspectorId}-add-stroke`} variant="quiet" onclick={()=>stroke(e.stroke!=='transparent'?e.stroke:deckDesignSystem(editor.deck??{}).colors.ink)}><Plus size={14}/>{`Add ${title.toLowerCase()}`}</Button></PropertyRow>
+          <PropertyRow label={title}><Button id={`${inspectorId}-add-stroke`} variant="quiet" onclick={addStroke}><Plus size={14}/>{`Add ${title.toLowerCase()}`}</Button></PropertyRow>
         {/if}
       {/if}
       <NumberField label="Opacity" prefix="Opacity" presets={[0,25,50,75,100]} value={Math.round(e.opacity*1000)/10} mixed={mixed('opacity')} min={0} max={100} unit="%" step="any" onchange={value=>editor.patch({opacity:value/100})}/>
       {#if shapes}<AsyncFeature feature="shape-effects" props={{value:e.shadow,mixed:shadowMixed,mixedFields:shadowMixedFields,disabled:allLocked,onchange:changeShadow,onpatch:patch=>editor.slide&&editor.commit(shadowPatchOperations(editor.slide,editor.selected,patch),'shadow')}}/>{/if}
     </InspectorSection>{/if}
     {#if !sameType&&!capabilities.fill&&!capabilities.stroke&&styleEligible}<details class="panel-section inspector-section inspector-disclosure" bind:open={sections.colorStyles} use:uiDisclosure={next=>sections.colorStyles=next}><summary><span>Color styles</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><ObjectStyles mode="colors"/></div></details>{/if}
+    {/if}
     {/if}
   </fieldset>
 {/if}
@@ -278,8 +328,21 @@
   .object-heading{gap:8px;min-width:0}
   .object-type-icon{display:grid;place-items:center;width:32px;height:32px;flex:none;color:var(--text-secondary)}
   .object-heading-copy{flex:1;min-width:0;gap:2px}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    .object-heading .object-heading-copy.multiple{flex-direction:row;align-items:baseline;gap:8px;flex-wrap:wrap;row-gap:0}
+    .object-heading-copy.multiple>span{color:var(--text-secondary)}
+    .object-heading-copy.multiple>span::before{content:'·';margin-right:8px}
+    .object-properties :global(input:placeholder-shown + .field-unit){display:none}
+    p.inspector-selection-note{border:0;padding:0 var(--properties-inset,16px) 4px}
+  }
   .object-heading-copy>span{font-size:var(--ui-meta);line-height:var(--ui-line-body)}
   .object-name{padding:4px 8px;margin-left:-8px;min-height:32px;font-size:var(--ui-text);border-radius:var(--r-control)}
+  .object-name:not(:focus){text-overflow:ellipsis}
+  @container(max-width:14rem){
+    .object-type-icon{display:none}
+    .object-heading{gap:4px}
+    .object-heading-copy .object-name{margin:0;padding-inline:4px}
+  }
   .object-name:focus-visible{outline:2px solid var(--accent-line);outline-offset:0}
   .inspector-lock-state{padding:12px 16px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--border-subtle)}
   .inspector-lock-state p{display:flex;align-items:center;gap:8px;font-size:var(--ui-label);color:var(--text-secondary)}
@@ -293,6 +356,14 @@
   .layout-property-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;align-items:center}
   /* The link reveals inside a reserved slot; editable values never move on hover. */
   .layout-property-row.has-ratio-toggle{grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:4px}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    /* Keep X and Y over their dimensions, reserving the link slot in both rows. */
+    .linked-grid .layout-property-row{column-gap:36px}
+    .linked-grid .layout-property-row.has-ratio-toggle{column-gap:4px}
+    @container(width>13.5rem){
+      .weight-field>span{display:none}
+    }
+  }
   .has-ratio-toggle :global(.ratio-toggle){justify-self:center;margin-inline:0}
   @media(max-width:760px),(pointer:coarse){
     .layout-property-row.has-ratio-toggle{grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);column-gap:0}
@@ -306,17 +377,43 @@
   .weight-field{min-width:0}
   .weight-field select{width:100%;height:max(var(--property-control-height,36px),2em);font-size:var(--ui-label)}
   textarea{background:var(--field-surface);border-color:var(--field-border);font-size:var(--ui-body);line-height:var(--ui-line-reading);resize:vertical}
-  .inspector-format-row{display:flex;align-items:stretch;gap:8px;min-width:0}
-  .decoration-buttons{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+  /* Keep the four format targets and three alignment targets intact, including
+     the 2px gaps and the choice control's 2px inset on each side. */
+  .inspector-format-row{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;min-width:0}
+  .decoration-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:2px;flex:1 0 134px;min-width:0}
   .decoration-buttons button{flex:1;min-width:32px;min-height:36px;height:auto;padding:4px;border-radius:var(--r-sm)}
   .decoration-buttons button[aria-pressed='true']{background:var(--state-selected);color:var(--text-link)}
   .decoration-buttons button[aria-pressed='mixed']{background:var(--state-hover)}
-  .inspector-format-row :global(.property-choice){flex:1;min-width:0}
+  .inspector-format-row :global(.property-choice){flex:1 0 104px;min-width:0}
   .image-mode-row{display:flex;align-items:center;gap:4px;min-width:0}.image-mode-row :global(.property-choice){flex:1}
   .property-choice-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;font-size:var(--ui-label);color:var(--text-secondary)}
   .property-choice-row>span{display:flex;flex-direction:column;flex:none;gap:2px}
   .property-choice-row small{font-size:var(--ui-meta)}
+  .fixed-hint,.sizing-mode{display:none}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    /* A mode name alongside the sizing icons leaves the full value
+       column available for auto-sized text and decimal measurements. */
+    @container layout-properties (width>13.5rem){
+      .sizing-mode{display:block;color:var(--text-primary)}
+      .layout-field :global(.field-prefix small){display:none}
+    }
+    @container(width>13.5rem){
+      .fixed-hint{display:block}
+      .fixed-help{display:none}
+      .property-choice-row>span{gap:0;line-height:var(--ui-line-control)}
+    }
+    /* Secondary options belong to the controls above them. */
+    .inspector-disclosure.trailing-options{margin-top:-4px}
+    .trailing-options>summary{min-height:28px}
+  }
   .property-choice-row :global(.property-choice){flex:none;max-width:100%}
+  .selection-structure{display:contents}
+  @media(min-width:1101px) and (pointer:fine){
+    @container(min-width:14rem){
+      .selection-structure:has(details:not([open])){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px}
+      .selection-structure .inspector-disclosure>summary{color:var(--text-primary);font-size:var(--ui-text)}
+    }
+  }
   .inspector-disclosure{min-width:0}
   .inspector-disclosure>summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;list-style:none;color:var(--text-secondary);font-size:var(--ui-label)}
   .inspector-disclosure>summary::-webkit-details-marker{display:none}
@@ -346,6 +443,24 @@
     .stroke-width{padding-left:0}
   }
   @media(min-width:761px){.inspector-section{container-type:inline-size}}
-  @container(max-width:15rem){.inspector-format-row{flex-wrap:wrap}.decoration-buttons{flex-basis:100%}}
+  @container(max-width:245px){.inspector-format-row{column-gap:4px}}
+  @media(min-width:761px) and (hover:hover) and (pointer:fine){
+    .layout-section{container-name:layout-properties}
+    .layout-field :global(.field-prefix){min-width:24px}
+    /* Each number input has its own container. Only the panel knows whether
+       width and height are stacked or share the linked background. */
+    @container layout-properties (max-width:13.5rem){
+      .dimensions-linked :global(.number-field){--field-surface:var(--state-selected)}
+    }
+    @container(max-width:13.5rem){
+      .layout-property-row{grid-template-columns:minmax(0,1fr)}
+      .layout-property-row.has-ratio-toggle{grid-template-columns:minmax(0,1fr) 32px;gap:8px}
+      .has-ratio-toggle :global(.ratio-toggle){grid-column:2;grid-row:1/3}
+      /* The linked-field silhouette assumes two side-by-side inputs. */
+      .dimensions-linked :global(.dimensions-surface){display:none}
+      .property-choice-row{align-items:stretch;flex-direction:column;gap:4px}
+      .property-choice-row>span{flex-direction:row;gap:8px}
+    }
+  }
   @container(max-width:13rem){.stroke-width{padding-left:0}}
 </style>

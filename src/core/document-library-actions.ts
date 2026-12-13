@@ -1,5 +1,6 @@
 import type {Editor} from './editor.svelte';
 import type {Deck} from './model';
+import type {LibraryDocument} from './document-library-view';
 import {applyOperations} from './operations';
 import {jsonRequest} from './client-json';
 import {copyDeck} from './document-copy';
@@ -26,4 +27,17 @@ export async function renameLibraryDocument(editor:Editor,id:string,title:string
  if(editor.deck?.id===id){editor.commit([{op:'rename_deck',title}]);await editor.flush();if(editor.deck?.id===id&&editor.dirty)throw new Error(editor.error||'The title has not been saved. Retry saving before leaving.');return;}
  const deck=await jsonRequest<Deck>(`/api/decks/${id}`,'GET',undefined,fetch),next=applyOperations(deck,[{op:'rename_deck',title}]);
  await jsonRequest(`/api/decks/${id}`,'PUT',{deck:next,expectedRevision:deck.revision},fetch);
+}
+
+
+// Older local services and browser storage return the same summaries without a header.
+export async function readLibrarySummaries(){
+ let skipped=0;
+ const entries=await jsonRequest<LibraryDocument[]>('/api/decks?view=summary','GET',undefined,async(url,init)=>{
+  const response=await fetch(url,init);
+  const count=Number(response.headers.get('Decksprig-Unavailable-Documents'));
+  if(Number.isSafeInteger(count)&&count>0)skipped=count;
+  return response;
+ });
+ return {entries,skipped};
 }

@@ -66,7 +66,7 @@ toolbars, and More stays visible while content scrolls and opens the full Dialog
 
 Overlay keyboard and focus details:
 
-- `ui-modal-focus.ts` loads with modal views and wraps the visible Tab sequence.
+- `ui-modal-focus.ts` loads with modal views and wraps the visible Tab sequence. When native Tab can skip essential buttons, mark the active panel with `data-modal-tabs` to follow each visible stop in order.
   Controls inside collapsed `details` do not participate, including nested
   summaries hidden by an outer disclosure. Native modal isolation stays authoritative.
 - Dialog handles an unconsumed Escape from its own controls explicitly. Nested
@@ -209,7 +209,12 @@ the change summary into view.
 Presentation windows share neutral dark chrome and keep the artwork separate
 from its controls. Speaker view keeps navigation next to the notes, with a
 scroll region for each slide's notes and bounded current and next previews in
-the detached window. Notes size is shared for the presentation session.
+the detached window. The current preview shows the settled build. Up next
+shows the next build or the first step of the next visible slide. Notes size
+is shared for the presentation session. The speaker control, N and presentation
+commands open a choice of displays before any notes are shown. A blocked
+window keeps that choice open for retry. Only Show notes here enables inline
+notes. Black screen hides inline notes and keeps the separate window usable.
 Closing the detached window returns to the audience window's speaker control.
 Closing a tool reached through another player panel returns to the player
 control that opened the panel.
@@ -402,6 +407,16 @@ a saved style, focus the remaining style picker or the active preset scope.
 Keep the active import action focusable and expose busy state without allowing a
 second import. Closing the dialog invalidates reads before the library write
 starts. A save already sent to the library can still finish there.
+
+In the import report, link each missing weight to the specific slides that use
+it. Keep total family usage separate. Return focus to the comparison selector
+when jumping to a slide. When no reference is available, offer to attach one.
+
+For Web page downloads, show counts of notes and hidden objects on visible
+slides, plus any source filename or URL, without displaying their private
+values. Filtering is local to this download. Preserve the selected rendering
+mode and explain that images and links can still contain private material.
+Deck backups retain the full document.
 
 Keep export status and Cancel in the dialog footer, outside the scrolling format
 list. Cancel returns focus to the active format or to More options when that

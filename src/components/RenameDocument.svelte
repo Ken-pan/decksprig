@@ -1,6 +1,7 @@
 <script lang="ts">
  import {onDestroy} from 'svelte';
- import {Button} from './ui';
+ import {Button,DialogFooter} from './ui';
+ import Dialog from './Dialog.svelte';
  import Notice from './ui/Notice.svelte';
  import {editor} from '../core/editor.svelte';
  import {renameLibraryDocument} from '../core/document-library-actions';
@@ -16,6 +17,15 @@
  }
 </script>
 
-<label class="field-label">Document title<input aria-label="New document title" data-dialog-autofocus bind:value maxlength="300" disabled={working} onkeydown={event=>{if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}}/></label>
-{#if error}<Notice tone="error" message={error}/>{/if}
-<div class="button-row"><Button variant="secondary" onclick={onclose}>{working?'Close':'Cancel'}</Button><Button variant="primary" busy={working} disabled={!value.trim()||working} onclick={save}>Save title</Button></div>
+<Dialog title="Rename document" {onclose}>
+  <label class="field-label" data-modal-tabs>Document title<input aria-label="New document title" data-dialog-autofocus bind:value maxlength="300" disabled={working} onkeydown={event=>{if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}}/></label>
+  {#if error}<Notice tone="error" message={error}/>{/if}
+  {#snippet footer()}
+    <DialogFooter>
+      {#snippet actions()}
+        <Button variant="secondary" onclick={onclose}>{working?'Close':'Cancel'}</Button>
+        <Button variant="primary" busy={working} disabled={!value.trim()||working} onclick={save}>Save title</Button>
+      {/snippet}
+    </DialogFooter>
+  {/snippet}
+</Dialog>

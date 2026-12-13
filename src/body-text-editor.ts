@@ -4,6 +4,8 @@ import {DOMSerializer} from 'prosemirror-model';
 import {history,undo,redo,closeHistory} from 'prosemirror-history';
 import {keymap} from 'prosemirror-keymap';
 import {baseKeymap,splitBlock,chainCommands,deleteSelection,joinBackward,selectNodeBackward,joinForward,selectNodeForward} from 'prosemirror-commands';
+import {textFlowTop,textEditingOffset} from './text-editing-viewport';
+import {wordAtPointer} from './core/text-word';
 import {bodyTextSchema,bodyDocument,bodyElement,bodySelection,selectBodyText,bodyFormat,bodyParagraphStyle,bodyTextContent,bodyDisplayContext,bodyCaretContext} from './core/body-text-model';
 import {bodyTextClipboard,externalBodyClipboard,pasteBodyText,type BodyTextClipboard} from './core/body-text-clipboard';
 import {prepareBodyTextClipboard} from './core/body-text-clipboard-reader';
@@ -15,7 +17,7 @@ import {textFlowStyle} from './core/typography';
 import type {SlideElement} from './core/model';
 import {bodyTextPatch,type BodyTextLayout} from './core/body-text-patch';
 import {contextActions,type ContextActions,type ContextMenuItem} from './context-menu';
-export type BodyTextEditor={element:()=>SlideElement;patch:(base:SlideElement,layout?:BodyTextLayout|null)=>Partial<SlideElement>|null;formatState:()=>TextFormatState;format:(patch:TextFormatPatch,range?:TextRange)=>Promise<void>;select:(range:TextRange)=>void;focus:()=>void;composing:()=>boolean;current:()=>boolean;refresh:()=>void;destroy:()=>void;dom:HTMLElement};
+export type BodyTextEditor={resumeInput:(text:string,range:TextRange)=>void;element:()=>SlideElement;patch:(base:SlideElement,layout?:BodyTextLayout|null)=>Partial<SlideElement>|null;formatState:()=>TextFormatState;format:(patch:TextFormatPatch,range?:TextRange)=>Promise<void>;select:(range:TextRange)=>void;enter:(point?:{left:number;top:number;flowTop?:number})=>void;focus:()=>void;composing:()=>boolean;current:()=>boolean;refresh:()=>void;destroy:()=>void;dom:HTMLElement};
 type Options={element:SlideElement;scale?:number;label?:string;placeholder?:string;autofocus?:boolean;stack?:typeof fontStack;prepareFont?:(element:SlideElement)=>Promise<void>;current:()=>boolean;onchange:(element:SlideElement)=>void;onselection:()=>void;onwarning:(message:string)=>void;onblur?:(event:FocusEvent)=>void};
 /** Browser editing/history stays local. The owning canvas alone commits the model. */
 export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyTextEditor{
@@ -23,7 +25,8 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
   const schema=bodyTextSchema(()=>live,()=>options.scale??1,options.stack??fontStack),baseline=bodyDocument(schema,seed);
   const contexts=new WeakMap<SlideElement,SlideElement>();
   const model=(doc=view.state.doc)=>{if(cachedDoc!==doc){cachedModel=bodyElement(doc,seed,baseline);cachedDoc=doc;}return cachedModel;};
-  const flowStyle=()=>textFlowStyle({...live,maxLines:undefined})+(options.placeholder?`--body-placeholder:${JSON.stringify(options.placeholder)};`:'');
+  let initialInset=0;
+  const flowStyle=()=>textFlowStyle({...live,maxLines:undefined})+(initialInset?`margin-top:${initialInset}px;`:'')+(options.placeholder?`--body-placeholder:${JSON.stringify(options.placeholder)};`:'');
   const announce=()=>options.onselection();
   const allowed=()=>!disposed&&options.current();
   const canChange=()=>{if(!allowed()){options.onwarning('The document changed. Copy this text, then reopen it before saving.');return false;}if(view.composing){options.onwarning('Finish composing text before changing its format.');return false;}return true;};
@@ -92,6 +95,25 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
     const items:ContextMenuItem[]=[{label:'Undo',shortcut:'⌘Z',disabled:!writable||!undo(captured),onselect:()=>{if(unchanged())undo(view.state,dispatch);}},{label:'Redo',shortcut:'⇧⌘Z',disabled:!writable||!redo(captured),onselect:()=>{if(unchanged())redo(view.state,dispatch);}},{label:'Cut',shortcut:'⌘X',disabled:!writable||!selected,divider:true,onselect:()=>copyFromMenu(true)},{label:'Copy',shortcut:'⌘C',disabled:!selected,onselect:()=>copyFromMenu()},{label:'Paste',shortcut:'⌘V',disabled:!writable,onselect:pasteFromMenu},{label:'Select all',shortcut:'⌘A',divider:true,onselect:()=>{if(disposed)return;view.focus();dispatch(selectBodyText(view.state,{start:0,end:bodyTextContent(view.state.doc).length}));}}];
     const available=items.filter(i=>!i.disabled);if(available[0])available[0].divider=false;return {label:view.dom.getAttribute('aria-label')??'Text',returnFocus:view.dom,restore:()=>{if(!disposed)view.focus();},items:available};
   }
+  // A number or color input owns the native selection while it has focus.
+  // Paint the model range without inserting nodes into the editable content.
+  const targetName='deck-text-target';
+  let target:Highlight|undefined;
+  function clearTarget(){
+    if(target&&CSS.highlights.get(targetName)===target)CSS.highlights.delete(targetName);
+    target=undefined;
+  }
+  function showTarget(){
+    clearTarget();
+    const {from,to,empty}=view.state.selection;
+    if(empty||!view.dom.closest('.stage-canvas')||typeof Highlight==='undefined'||!CSS.highlights)return;
+    const start=view.domAtPos(from,1),end=view.domAtPos(to,-1);
+    const range=document.createRange();
+    range.setStart(start.node,start.offset);
+    range.setEnd(end.node,end.offset);
+    target=new Highlight(range);
+    CSS.highlights.set(targetName,target);
+  }
   const view=new EditorView(mount,{decorations:state=>{
     const nodes:Decoration[]=[],scale=options.scale??1;
     state.doc.forEach((p,pos,index)=>{
@@ -106,8 +128,24 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
     'Mod-a':baseKeymap['Mod-a'],
   })]}),dispatchTransaction:dispatch,editable:()=>allowed(),attributes:state=>({class:'text-flow body-text-editor',role:'textbox',tabindex:'0','aria-label':options.label??`Edit ${seed.name}`,'aria-multiline':'true','aria-readonly':String(!allowed()),'data-empty':String(bodyTextContent(state.doc)===''),...(options.autofocus?{'data-dialog-autofocus':'true'}:{}),...(options.placeholder?{'data-placeholder':options.placeholder}:{})}),
     handleDOMEvents:{paste:(_view,event)=>{event.preventDefault();event.stopPropagation();void paste(event.clipboardData);return true;},copy:(_view,event)=>copy(event),cut:(_view,event)=>copy(event,true),
-      blur:(_view,event)=>{if(!disposed)options.onblur?.(event);return false;},
-      beforeinput:(_view,event)=>{if(event.inputType==='historyUndo'||event.inputType==='historyRedo'){event.preventDefault();(event.inputType==='historyUndo'?undo:redo)(view.state,dispatch);return true;}if(event.inputType.startsWith('format')){event.preventDefault();return true;}return false;},
+      focus:()=>{clearTarget();return false;},
+      blur:(_view,event)=>{
+        if(!disposed){
+          if(event.relatedTarget instanceof Element&&event.relatedTarget.closest('[data-text-formatting],.selection-context,.ui-context-menu'))showTarget();
+          options.onblur?.(event);
+        }
+        return false;
+      },
+      beforeinput:(_view,event)=>{
+        // Chromium can report isComposing=false for a break from the IME's
+        // Enter key. Cancel the break, leaving the key and candidate text alone.
+        if(_view.composing&&event.cancelable&&(event.inputType==='insertParagraph'||event.inputType==='insertLineBreak')){
+          event.preventDefault();return true;
+        }
+        if(event.inputType==='historyUndo'||event.inputType==='historyRedo'){event.preventDefault();(event.inputType==='historyUndo'?undo:redo)(view.state,dispatch);return true;}
+        if(event.inputType.startsWith('format')){event.preventDefault();return true;}
+        return false;
+      },
       keydown:(_view,event)=>{if(event.isComposing||event.keyCode===229)return false;if((event.metaKey||event.ctrlKey)&&event.shiftKey&&event.key.toLowerCase()==='v')plainPaste=performance.now();return false;},
       // Internal moves keep the engine's typed slice. Foreign data uses the
       // same inert parser and target guard as clipboard paste.
@@ -115,6 +153,38 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
     },handleScrollToSelection:()=>{scheduleCaret();return true;},
   });
   view.dom.style.cssText=flowStyle();
+  function enter(point?:{left:number;top:number;flowTop?:number}){
+    if(disposed||!allowed())return;
+    const {doc}=view.state;
+    if(!point){
+      dispatch(selectBodyText(view.state,{start:0,end:bodyTextContent(doc).length}));
+    }else{
+      const box=view.dom.closest<HTMLElement>('.text-content');
+      if(point.flowTop!==undefined&&box){
+        const {scroll,inset}=textEditingOffset(point.flowTop,textFlowTop(view.dom,box));
+        if(inset){initialInset=inset;view.dom.style.marginTop=inset+'px';}
+        if(scroll)box.scrollTop=scroll;
+      }
+      // Map through the mounted editor so zoom, hard breaks and inline marks all
+      // share the same character positions as the first subsequent keystroke.
+      const result=view.posAtCoords(point);
+      const pos=TextSelection.near(doc.resolve(result?.pos??1)).$head;
+      const line=pos.parent.textBetween(0,pos.parent.content.size,'','\n'),base=pos.start();
+      const range=wordAtPointer(line,pos.parentOffset,({start,end})=>{
+        const a=view.domAtPos(base+start,1),b=view.domAtPos(base+end,-1);
+        const span=document.createRange();
+        span.setStart(a.node,a.offset);span.setEnd(b.node,b.offset);
+        return Array.from(span.getClientRects()).some(rect=>point.left>=rect.left&&point.left<=rect.right&&point.top>=rect.top-2&&point.top<=rect.bottom+2);
+      });
+      dispatch(view.state.tr.setSelection(TextSelection.create(doc,base+range.start,base+range.end)));
+    }
+    view.focus();
+  }
+  function resumeInput(text:string,range:TextRange){
+    if(!allowed()||bodyTextContent(view.state.doc))return;
+    dispatch(view.state.tr.insertText(text));
+    dispatch(selectBodyText(view.state,range));
+  }
   const context=contextActions(view.dom,menuContext);
-  return {element:()=>model(),patch:(base,layout)=>bodyTextPatch(base,model(),layout),formatState,format,select:range=>dispatch(selectBodyText(view.state,range)),focus:()=>view.focus(),composing:()=>view.composing,current:allowed,refresh:()=>view.setProps({editable:()=>allowed()}),destroy:()=>{disposed=true;pasteGeneration++;cancelAnimationFrame(caretFrame);context.destroy();view.destroy();},dom:view.dom};
+  return {enter,resumeInput,element:()=>model(),patch:(base,layout)=>bodyTextPatch(base,model(),layout),formatState,format,select:range=>dispatch(selectBodyText(view.state,range)),focus:()=>view.focus(),composing:()=>view.composing,current:allowed,refresh:()=>view.setProps({editable:()=>allowed()}),destroy:()=>{disposed=true;pasteGeneration++;cancelAnimationFrame(caretFrame);clearTarget();context.destroy();view.destroy();},dom:view.dom};
 }

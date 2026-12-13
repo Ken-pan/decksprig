@@ -7,7 +7,7 @@
   import {ancestorIds} from './core/container-tree';
   import {isBrowserEdition,readActiveDocument,rememberActiveDocument} from "./core/runtime";
   import { countLabel, workspaceOpenError } from "./core/ui-copy";
-  import {reorderedSlides, defaultPaneWidths, clampPaneWidth, fitScale} from './core/workspace-view';
+  import {reorderedSlides, defaultPaneWidths, displayedPanes, clampPaneWidth, fitScale} from './core/workspace-view';
   import {canvasViewport} from './canvas-viewport';
   import {canvasOverlay} from './canvas-overlay';
   import { editorTask } from './editor-priority';
@@ -24,7 +24,7 @@
   import {clipboardScope,copySelection,pasteEvent,pasteFromClipboard} from './editor-clipboard';
   import { holdPointerCursor } from './pointer-cursor';
   import { onMount, tick, setContext, untrack } from 'svelte';
-  import {loadDocumentLibraryActions} from './features';
+  import {loadDocumentLibraryActions, loadFeature} from './features';
   import { installVisualViewport } from './ui-viewport';
   import AsyncFeature from './components/LazyFeature.svelte';
   import SlideVisibilityNotice from './components/SlideVisibilityNotice.svelte';
@@ -32,11 +32,11 @@
   import { initializeWorkspace,workspaceEntryId,workspaceDocumentURL } from './core/workspace-startup';
   import { flip } from 'svelte/animate';
   import { uiPresence, uiCollapse, uiChange, uiIndicator, uiCurrentSlide, uiFocus, reframeUI, reducedUI, setUIMotion, installUIMotion, type UIMotionPreference } from './ui-motion';
-  import { ResourcesIcon, DocumentStylesIcon } from './components/icons/workspace-icons';
+  import { ResourcesIcon } from './components/icons/workspace-icons';
   import {elementLabel} from './components/element-labels';
   import {Unlock} from '@lucide/svelte';
-  import { ArrowLeft, ArrowRight, ChevronDown, Plus, MousePointer2, Play, Upload, Download, Type, Image, Square, Shapes, Circle, Minus, Table2, ChartColumn, Settings2, PanelRight, Sparkles, LayoutTemplate, FileText, Search, Copy, Trash2, Maximize2, Minimize2, Scan, X, Check, AlertCircle, MoveUp, MoveDown, Layers, BookOpen, Monitor, Sun, Moon, Link2, Info, Ellipsis, History, AppWindow, SquareDashedMousePointer, ExternalLink, Eye, EyeOff } from '@lucide/svelte';
-  let SlideRail=$state<typeof import('./SlideRail.svelte')['default']>();
+  import { ArrowLeft, ArrowRight, ChevronDown, Plus, MousePointer2, Play, Download, Type, Image, Square, Shapes, Circle, Minus, Table2, ChartColumn, Settings2, PanelRight, Sparkles, FileText, Search, Trash2, Maximize2, Minimize2, Scan, X, Check, AlertCircle, MoveUp, MoveDown, Layers, BookOpen, Monitor, Sun, Moon, Link2, Info, Ellipsis, AppWindow, SquareDashedMousePointer, Eye, EyeOff } from '@lucide/svelte';
+  let navigation=$state.raw<typeof import('./editor-navigation')>();
   let SlideCanvas=$state<typeof import('./components/SlideCanvas.svelte')['default']>();
   let InsertionStatus=$state<typeof import('./components/SlideCanvas.svelte')['InsertionStatus']>();
   let loadingCanvas = false, loadingRail = false;
@@ -46,9 +46,9 @@
       loadingCanvas = true;
       void import('./components/SlideCanvas.svelte').then(module => { SlideCanvas = module.default; InsertionStatus = module.InsertionStatus; }).catch(editorViewFailed).finally(() => { loadingCanvas = false; });
     }
-    if (!loadingRail && !SlideRail) {
+    if (!loadingRail && !navigation) {
       loadingRail = true;
-      void import('./SlideRail.svelte').then(module => { SlideRail = module.default; }).catch(editorViewFailed).finally(() => { loadingRail = false; });
+      void import('./editor-navigation').then(module => { navigation = module; }).catch(editorViewFailed).finally(() => { loadingRail = false; });
     }
   }
   $effect(() => { if (editor.deck) loadEditorViews(); });
@@ -85,7 +85,7 @@
   }
   import type { AISettings } from '../server/ai';
 
-  type Modal = 'ai-create' | '' | 'library' | 'templates' | 'layout' | 'auto-layout' | 'import' | 'export' | 'google-export' | 'publish' | 'fidelity' | 'help' | 'settings' | 'resources' | 'search' | 'fonts' | 'prototype' | 'rename' | 'history' | 'deck-styles' | 'page-elements' | 'chart' | 'notifications' | 'illustration-colors' | 'blocks';
+  type Modal = 'sorter' | 'ai-create' | '' | 'library' | 'templates' | 'layout' | 'auto-layout' | 'import' | 'export' | 'google-export' | 'publish' | 'fidelity' | 'help' | 'settings' | 'resources' | 'search' | 'fonts' | 'prototype' | 'history' | 'deck-styles' | 'page-elements' | 'chart' | 'notifications' | 'illustration-colors' | 'blocks';
   let documentStyleRole=$state<TextRole|undefined>();
   let blockInitialId = $state<BlockId|undefined>();
   let insertBlock = $state<DeckBlock|null>(null);
@@ -120,6 +120,8 @@
   function resourceViewChanged(view: ResourceQuickView, label: string) { resourceActiveView = view; resourceTitle = label; }
   let resourcePanel = $state<{show: () => void; close: () => void}>(), resourceTrigger = $state<HTMLButtonElement>(), resourceOpen = $state(false);
   let resourcePreviewSlide = $derived(resourcePreview && (resourceOpen || modal === 'resources') && editor.deck?.id === resourcePreview.deckId && editor.slide?.id === resourcePreview.slide.id && editor.deck.revision === resourcePreview.baseRevision && !editor.sourceMode ? resourcePreview.slide : undefined);
+  let resourceReturnControl = $state<{run: () => void; disabled: boolean}>();
+  function resourceReturnControlChanged(control?: typeof resourceReturnControl) { resourceReturnControl = control; }
   let resourceExpandControl = $state<{run: () => void; disabled: boolean}>();
   function resourceExpandControlChanged(control?: {run: () => void; disabled: boolean}) { resourceExpandControl = control; }
   function configureResources(replaceId?: string, kind?: typeof resourceInitialKind) { cancelInsertion(); closeModal(); resourceQuickView=undefined; resourceActiveView=undefined; resourceTitle='Resource library'; resourceContextAnchor=undefined; resourceView = undefined; resourceReplaceId = replaceId; resourceInitialKind = kind; resourceInitialId = undefined; resourceInitialColor = undefined; resourceInitialBlueBlack = false; resourceInitialRecipe=undefined; resourcePreview=undefined; const source=editor.slide?.elements.find(e=>e.id===replaceId)?.resource; if(replaceId){resourceInitialKind=kind??source?.kind??'photo';resourceInitialId=source?.id;resourceInitialColor=source?.color;resourceInitialRecipe=source?.graphicRecipe;} if(source?.id.startsWith('deck-graphics:')){resourceInitialId=source.id;resourceInitialColor=source.color;resourceInitialRecipe=source.graphicRecipe;resourceInitialKind='illustration';} }
@@ -134,6 +136,18 @@
     await tick(); resourcePanel?.show();
   }
   function expandResources(view: ResourceLibraryView) { resourceView = view; resourcePanel?.close(); modal = 'resources'; }
+  function dockResources(view: ResourceLibraryView) {
+    const dialog = document.querySelector('dialog.resource-modal[open]');
+    if (!dialog) return;
+    // A native modal makes the workspace inert until it releases focus.
+    dialog.addEventListener('close', () => {
+      if (modal || !editor.deck) return;
+      resourceView = view;
+      resourceQuickView = resourceActiveView = undefined;
+      resourcePanel?.show();
+    }, {once:true});
+    closeModal();
+  }
   let panel = $state<'design' | 'ai' | 'motion'>('design');
   const panelOptions = [{id:'design',label:'Design'},{id:'motion',label:'Motion'},{id:'ai',label:'AI'}] as const;
   let inspectorView = $state<'properties'|'layers'>('properties');
@@ -261,16 +275,22 @@
       if(document.hasFocus() && !document.querySelector('dialog:modal,[popover]:popover-open:not([role="tooltip"])') && workspaceFocus?.closest('.slide-rail,.property-panel,.stage-column,.stage-footer') && !availableFocus(workspaceFocus) && (active===document.body || active?.closest('[inert],[hidden]'))) restoreFocus(document.querySelector<HTMLElement>('.property-panel'),stage);
     });
   });
-  function displayedRightWidth(){return Math.min(rightWidth,viewportWidth<=760?Math.max(1,Math.min(304,viewportWidth-24)):viewportWidth<=1100?320:440);}
-  function boundedPane(side:'left'|'right',value:number){const other=side==='left'?(rightOpen?displayedRightWidth():0):(leftOpen&&innerWidth>1100?leftWidth:0);return clampPaneWidth(side,Math.min(value,side==='right'&&innerWidth<=1100?320:440,Math.max(side==='left'?140:260,innerWidth-other-360)));}
+  let typeMeasure = $state<HTMLSpanElement>();
+  let rem = $state(16);
+  const panes = $derived(displayedPanes(viewportWidth,rem,leftWidth,rightWidth));
+  function boundedPane(side:'left'|'right',value:number){
+    const limit=side==='left' ? panes.leftMax : panes.rightMax;
+    const offset=side==='left' ? panes.rail : panes.panel;
+    return clampPaneWidth(side,Math.min(value,limit) - offset);
+  }
   let paneCustomized=false;
   function viewportPanes(){viewportWidth=innerWidth;cancelPane();if(innerWidth<=760)return;if(!paneCustomized){const widths=defaultPaneWidths(innerWidth);leftWidth=widths.left;rightWidth=widths.right;}}
   function savePaneWidths(){paneCustomized=true;localStorage.setItem('deck-studio-pane-widths',JSON.stringify({left:leftWidth,right:rightWidth}));}
-  function resizePane(event:PointerEvent,side:'left'|'right'){if(innerWidth<=760||side==='left'&&innerWidth<=1100||event.button!==0)return;cancelPane();paneGesture={side,x:event.clientX,width:side==='left'?leftWidth:displayedRightWidth(),originalWidth:side==='left'?leftWidth:rightWidth,pointerId:event.pointerId};resizing=true;if(event.currentTarget instanceof HTMLElement){event.currentTarget.setPointerCapture(event.pointerId);paneCapture={target:event.currentTarget,id:event.pointerId};}event.preventDefault();}
+  function resizePane(event:PointerEvent,side:'left'|'right'){if(innerWidth<=760||side==='left'&&innerWidth<=1100||event.button!==0)return;cancelPane();paneGesture={side,x:event.clientX,width:panes[side],originalWidth:side==='left'?leftWidth:rightWidth,pointerId:event.pointerId};resizing=true;if(event.currentTarget instanceof HTMLElement){event.currentTarget.setPointerCapture(event.pointerId);paneCapture={target:event.currentTarget,id:event.pointerId};}event.preventDefault();}
   function movePane(event:PointerEvent){if(!paneGesture||event.pointerId!==paneGesture.pointerId)return;const width=boundedPane(paneGesture.side,paneGesture.width+(event.clientX-paneGesture.x)*(paneGesture.side==='left'?1:-1));if(paneGesture.side==='left')leftWidth=width;else rightWidth=width;}
   function finishPane(event:PointerEvent){if(!paneGesture||event.pointerId!==paneGesture.pointerId)return;paneGesture=undefined;resizing=false;releasePanePointer();savePaneWidths();}
   function cancelPane(){if(!paneGesture)return;if(paneGesture.side==='left')leftWidth=paneGesture.originalWidth;else rightWidth=paneGesture.originalWidth;paneGesture=undefined;resizing=false;releasePanePointer();}
-  function paneKey(event:KeyboardEvent,side:'left'|'right'){if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();const delta=(event.key==='ArrowRight'?1:-1)*(side==='left'?1:-1)*(event.shiftKey?20:8);if(side==='left')leftWidth=boundedPane(side,leftWidth+delta);else rightWidth=boundedPane(side,displayedRightWidth()+delta);savePaneWidths();}
+  function paneKey(event:KeyboardEvent,side:'left'|'right'){if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();const delta=(event.key==='ArrowRight'?1:-1)*(side==='left'?1:-1)*(event.shiftKey?20:8);if(side==='left')leftWidth=boundedPane(side,panes.left+delta);else rightWidth=boundedPane(side,panes.right+delta);savePaneWidths();}
   function setZoom(value:number|'fit'){zoomMode=value==='fit'?'fit':'scale';if(value!=='fit')zoom=Math.max(.1,Math.min(4,value));}
 
   let canvasHandle=$state<{beginMarquee(event:PointerEvent):void; cancelPointer():void; finishTextDraft(cancel?:boolean):void;finishTextEditing(cancel?:boolean):void;getTextFormatState():TextFormatState|null;formatText(patch:TextFormatPatch,range?:TextRange):Promise<void>}>();
@@ -284,7 +304,6 @@
   let insertReadout=$state(''), insertAdjusted=$state(false);
   let insertOrigin: {deckId:string;slideId:string;revision:number}|undefined;
   let fileInput: HTMLInputElement, imageInput: HTMLInputElement, sourceInput: HTMLInputElement;
-  let renameTarget = $state<{id:string;title:string}|null>(null);
   let historyDeckId = $state(''),historyRequest=0;
   let draggedSlide = $state(''), draggedSlides=$state<string[]>([]),dropSlide = $state(''), dropAfter = $state(false);
   let slideDragBase:{deckId:string;revision:number}|undefined;
@@ -294,6 +313,7 @@
   function leaveFileDrop(){fileDragDepth=Math.max(0,fileDragDepth-1);if(!fileDragDepth)fileDropActive=false;}
   function resumeDropPointer(event:PointerEvent){if(!event.buttons&&!document.documentElement.hasAttribute('data-pointer-cursor'))clearDropFeedback();}
   let library = $state.raw<LibraryDocument[]>([]);
+  let skippedDocuments = $state(0);
   let libraryRequest = 0, libraryLoading = $state(false), libraryError = $state('');
   $effect(() => { if (modal !== 'library') library = releaseLibraryPreviews(library); });
   let exportView = $state<'editable'|'reference'>('editable'), printOriginal = $state(false);
@@ -489,14 +509,21 @@
   $effect(()=>{if(insertTool||task==='compose')canvasToolsExpanded=false;});
   $effect(() => { if (insertTool && (modal || presenting || proposalDeck || editor.sourceMode || insertOrigin?.deckId !== editor.deck?.id || insertOrigin?.slideId !== editor.slide?.id || insertTool !== 'draw' && insertOrigin?.revision !== editor.deck?.revision)) cancelInsertion(); });
   $effect(() => { if (insertTool !== 'image' && imageQueue.length) imageQueue = []; });
-  $effect(() => { if (previewProposal && (!editor.pending || editor.pending.baseRevision !== editor.deck?.revision || !proposalDeck)){if(editor.deck?.id===previewDocumentId&&editor.deck.revision>previewRevision&&editor.deck.slides.some(s=>s.id===previewActiveId))editor.chooseSlide(previewActiveId);previewProposal = false;} });
-  $effect(()=>{if(proposalDeck&&!proposalDeck.slides.some(s=>s.id===previewActiveId)){const oldIndex=editor.deck?.slides.findIndex(s=>s.id===editor.activeId)??0;previewActiveId=proposalDeck.slides[Math.max(0,Math.min(proposalDeck.slides.length-1,oldIndex))].id;}});
+  $effect(() => { if (previewProposal && (!editor.pending || editor.pending.baseRevision !== editor.deck?.revision || !proposalDeck)){if(!editor.pending&&editor.deck?.id===previewDocumentId&&editor.deck.revision>previewRevision&&editor.deck.slides.some(s=>s.id===previewActiveId))editor.chooseSlide(previewActiveId);previewProposal = false;} });
+  $effect(()=>{if(proposalDeck&&!proposalDeck.slides.some(s=>s.id===previewActiveId))previewProposal=false;});
   function enterEditable() { editor.sourceMode = false; if (innerWidth <= 760) rightOpen = false; void focusCanvasSelection(); }
-  function returnCurrentVersion() { previewProposal = false; if (innerWidth > 760 || !rightOpen || canvasFocus) void focusCanvasSelection(); }
-  function toggleProposalPreview() {
-    if (proposalDeck) { previewProposal=false; return; }
+  function returnCurrentVersion() {
+    previewProposal = false;
+    if (!document.activeElement?.closest('.ai-panel') && (innerWidth > 760 || !rightOpen || canvasFocus)) void focusCanvasSelection();
+  }
+  function toggleProposalPreview(id?:string) {
+    if (!id) { previewProposal=false; return; }
     if (!editor.pending || editor.pending.baseRevision !== editor.deck?.revision) return;
-    editor.additiveSelection = false; editor.editingId = '';previewActiveId=editor.activeId;previewRevision=editor.deck?.revision??0;previewDocumentId=editor.deck?.id??''; previewProposal = true; if (innerWidth <= 760) { rightOpen = false; void focusCanvasSelection(); }
+    previewActiveId=id;
+    if (proposalDeck) return;
+    editor.additiveSelection = false; editor.editingId = '';
+    previewRevision=editor.deck.revision; previewDocumentId=editor.deck.id; previewProposal = true;
+    if (innerWidth <= 760) { rightOpen = false; void focusCanvasSelection(); }
   }
   let source = $derived(editor.slide?.source);
   let displayedSlide = $derived(proposalDeck?(proposalDeck.slides.find(s=>s.id===previewActiveId)??proposalDeck.slides[0]):resourcePreviewSlide ?? editor.slide);
@@ -555,7 +582,6 @@
   let documentTitleDraft = $state('');
   $effect(() => { documentTitleDraft = editor.deck?.title || ''; });
   function renameCurrent(input:HTMLInputElement){if(!editor.deck||proposalDeck)return;const title=input.value.trim();if(!title){input.value=editor.deck.title;return;}if(title!==editor.deck.title)editor.commit([{op:'rename_deck',title}]);input.value=editor.deck.title;}
-  function beginRename(id:string,title:string){renameTarget={id,title};modal='rename';}
   async function duplicateDocument(id?:string){if(proposalDeck||busy)return;const from=modal,current=!id||id===editor.deck?.id,origin={deck:editor.deck,navigation:editor.navigationVersion,mode:current?editor.preferredSourceMode:undefined};busy='Duplicating…';try{const [actions,deck]=await Promise.all([loadDocumentLibraryActions(),current?editor.readDocument():api(`/api/decks/${id}`)]),result=await actions.duplicateLibraryDocument(editor,deck,origin,()=>modal===from);if(result.opened){rememberDocument(result.id);modal='';}else if(modal==='library')await openLibrary();editor.notify(result.opened?'Document duplicated':'Copy saved in the document library');}catch(e:any){if(modal===from&&editor.deck===origin.deck)error=e.message;else editor.notify(e.message,'warning');}finally{if(busy==='Duplicating…')busy='';}}
   async function openHistory(){const id=editor.deck?.id,from=modal,request=++historyRequest;if(!id)return;try{await editor.flush();if(request!==historyRequest||editor.deck?.id!==id||modal!==from)return;historyDeckId=id;modal='history';}catch(e:any){if(request===historyRequest&&editor.deck?.id===id)error=e.message;}}
   function startSlideDrag(event:DragEvent,id:string){
@@ -569,8 +595,6 @@
     if(event.dataTransfer)event.dataTransfer.dropEffect=allowed?'move':'none';if(!allowed){dropSlide='';return;}
     dropSlide=target;const r=event.currentTarget instanceof HTMLElement?event.currentTarget.getBoundingClientRect():null;
     if(r)dropAfter=innerWidth<=1100?event.clientX>r.x+r.width/2:event.clientY>r.y+r.height/2;
-    const list=(event.currentTarget as HTMLElement).closest<HTMLElement>('.slide-list'),box=list?.getBoundingClientRect();
-    if(list&&box){const horizontal=innerWidth<=1100,p=horizontal?event.clientX:event.clientY,min=horizontal?box.left:box.top,max=horizontal?box.right:box.bottom,delta=p<min+28?-16:p>max-28?16:0;if(delta)list.scrollBy(horizontal?{left:delta}:{top:delta});}
   }
   function canvasDragOver(event:DragEvent){event.preventDefault();dropSlide='';const allowed=!proposalDeck&&event.dataTransfer?.types.includes('Files');fileDropActive=Boolean(allowed);if(event.dataTransfer)event.dataTransfer.dropEffect=allowed?'copy':'none';}
   function slideDrop(event:DragEvent,target:string){
@@ -583,13 +607,30 @@
     modal = 'library'; libraryLoading = true;
     const isCurrent = () => request === libraryRequest && modal === 'library';
     try {
-      const entries = await api<LibraryDocument[]>('/api/decks?view=summary');
-      if (isCurrent()) { library = entries; libraryError = ''; }
+      const {entries,skipped}=await (await loadDocumentLibraryActions()).readLibrarySummaries();
+      if (isCurrent()) { library = entries; skippedDocuments=skipped; libraryError = ''; }
     } catch (e: any) { if (isCurrent()) libraryError = e.message; }
     finally { if (isCurrent()) libraryLoading = false; }
   }
   function rememberDocument(id:string){rememberActiveDocument(id);history.replaceState(null,'',workspaceDocumentURL(location.href,id));}
-  async function openDeck(id: string, dismiss = true) { try { await exportFinished;loadEditorViews();if (!await editor.open(id)) return; rememberDocument(id); if (dismiss) modal = ''; } catch (e: any) { if (!dismiss) throw e; error = e.message; } }
+  async function openDeck(id:string, dismiss=true, fromLibrary?:()=>boolean, slideId?:string) {
+    try {
+      await exportFinished;
+      if (fromLibrary && !fromLibrary()) return;
+      loadEditorViews();
+      // Returning to the open document must keep the existing undo history.
+      if ((!fromLibrary || editor.deck?.id!==id) && !await editor.open(id,fromLibrary)) return;
+      if (slideId) {
+        if (editor.deck?.slides.some(s=>s.id===slideId)) editor.chooseSlide(slideId);
+        else editor.notify('The previewed slide is no longer in this document.', 'warning');
+      }
+      rememberDocument(id);
+      if (dismiss) modal = '';
+    } catch (e:any) {
+      if (!dismiss || fromLibrary) throw e;
+      error = e.message;
+    }
+  }
   async function create(d: Deck) { try { await editor.create(d); rememberDocument(d.id); modal = ''; } catch (e: any) { error = e.message; } }
   function addSlideAfter(slideId:string) {
     if(!editor.deck?.slides.some(slide=>slide.id===slideId))return;
@@ -808,7 +849,7 @@
     const s = cloneDocumentData(source); s.id = uid('slide'); delete s.title;
     editor.commit([{op: 'add_slide', slide: s, afterId: slideId}]); if(activate)editor.chooseSlide(s.id);
   }
-  async function exporting(kind: string):Promise<WorkflowReceipt|undefined> {
+  async function exporting(kind: string, excludeHtmlDetails = false):Promise<WorkflowReceipt|undefined> {
     if (!editor.deck || busy || proposalDeck) return;
     if(kind==='google'){modal='google-export';return {message:'Complete the Google export flow.',state:'awaiting_google_export'};}
     const original=exportView==='reference';
@@ -819,7 +860,7 @@
     const request=exportRequest={controller,finish:finishExport,timer:setTimeout(()=>controller.abort(new DOMException('Export timed out. Try again or export a Deck backup.','TimeoutError')),120000)};
     try {
       const d = await abortable(editor.readDocument(),signal);
-      if (kind !== 'pdf') { const tool=await abortable(import('./core/document-export-download'),signal);exportMessage=await abortable(tool.downloadDocument(d,kind,original,signal),signal); }
+      if (kind !== 'pdf') { const tool=await abortable(import('./core/document-export-download'),signal);exportMessage=await abortable(tool.downloadDocument(d,kind,original,signal,excludeHtmlDetails),signal); }
       signal.throwIfAborted();
       if (kind === 'pdf') {
         const delivery=visibleDeliveryDeck(d);
@@ -839,7 +880,7 @@
         } finally {if(exportRequest===request)printMode=false;}
       }
       else { signal.throwIfAborted();if(exportRequest!==request)return;modal = ''; editor.notify(exportMessage); }
-      return {message:kind==='pdf'?'Print dialog opened':'Export file prepared',state:kind==='pdf'?'awaiting_print':'download_started',fileName:`${deckFilename(d)}.${({json:'deck.json','json-legacy':'deck.json',potx:'potx',keynote:'key',pptx:'pptx',html:'html',broadser:'broadser.json',markdown:'md',pdf:'pdf'} as Record<string,string>)[kind]||kind}`};
+      return {message:kind==='pdf'?'Print dialog opened':'Export file prepared',state:kind==='pdf'?'awaiting_print':'download_started',fileName:`${deckFilename(d)}${kind==='html'&&excludeHtmlDetails?'-filtered':''}.${({json:'deck.json','json-legacy':'deck.json',potx:'potx',keynote:'key',pptx:'pptx',html:'html',broadser:'broadser.json',markdown:'md',pdf:'pdf'} as Record<string,string>)[kind]||kind}`};
     } catch (e: any) {
       if(exportRequest===request&&e.name!=='AbortError')error = /dynamically imported module|loading.*module|module script/i.test(e.message ?? '')
         ? 'The export tool could not load. Refresh the app and try again.'
@@ -852,7 +893,24 @@
     try { download(await (await import('./core/document-json')).documentJsonBlob(draft, {space:2}), `${deckFilename(draft)}-recovery-draft.deck.json`); }
     catch (e: any) { error = e.message; }
   }
+  function openSorter() {
+    if (!editor.deck || proposalDeck) return;
+    if (editor.editingId || insertingText) finishInlineText();
+    cancelInsertion();
+    modal = 'sorter';
+  }
+  async function openLayers() {
+    const origin = document.activeElement;
+    showPanel('design', false);
+    inspectorView = 'layers';
+    await tick();
+    try { await loadFeature('inspector'); } catch { return; } // AsyncFeature presents recovery.
+    await tick();
+    // Do not reclaim focus if the user moved on during a cold inspector load.
+    if (document.activeElement === origin || document.activeElement?.id === 'editing-panel') document.querySelector<HTMLInputElement>('.layer-search')?.focus();
+  }
   const commands = [
+    {label: 'Slide sorter', key: '', run: openSorter},
     {label: 'Recent notifications', key: '', run: () => modal = 'notifications'},
     {label: 'Open document library', key: '', run: openLibrary}, {label: 'Create document from template', key: '', run: () => modal = 'templates'},
     {label: 'Import document', key: '', run: () => modal = 'import'}, {label: 'New slide', key: '', run: () => modal = 'layout'},
@@ -873,15 +931,26 @@
     {label:'Publish presentation website',key:'',run:()=>{hostingConnectOnly=false;publishIncludeNotes=false;modal='publish';}},
     {label: 'Open font library', key: '', run: ()=>openFonts()},
     {label: 'Exit AI preview', key: '', run: returnCurrentVersion},
+    {label: 'Open layers', key: '', run: openLayers},
     {label: 'Open slides panel', key: '', run: () => void openSlidesPanel()}, {label: 'Open editing panel', key: '', run: () => void openEditingPanel()},
     {label: 'Toggle focus view', key: '⇧⌘\\', run: () => void setCanvasFocus(!canvasFocus)},
     {label: 'Settings', key: '⌘,', run: () => void toggleSettingsMenu()}, {label: 'Keyboard shortcuts', key: '?', run: () => modal = 'help'},
   ];
-  const searchSuggestions = new Set(['Open document library','New slide','Insert text','Browse photos, icons, and illustrations']);
+  // Changing a selection must not reindex the text of every slide.
+  let documentResults = $derived(searchProviders?.documentSearchActions(editor.deck, jumpToSearchResult, Boolean(proposalDeck)) ?? []);
   let searchActions = $derived<SearchAction[]>([
-    ...commands.filter(c => (c.label !== 'Exit AI preview' || Boolean(proposalDeck)) && (c.label !== 'Import report' || hasImportReport)).map(c => ({id:`command:${c.label}`, kind:'command' as const, label:c.label === 'Hide current slide' ? slideSelecting?(selectedSlidePages.every(slide=>slide.hidden)?'Unhide selected slides':'Hide selected slides'):editor.slide?.hidden?'Unhide current slide':'Hide current slide' : c.label === 'Browse photos, icons, and illustrations' ? 'Resource library' : c.label === 'Open document library' ? 'Document library' : c.label, searchText:c.label==='Hide current slide'?'Hide unhide skip unskip current slide 隐藏 跳过':c.label, key:c.key, suggested:searchSuggestions.has(c.label), disabled:commandBlocked(c), run:() => commandRun(c)})),
+    ...(searchProviders?.workspaceSearchActions(commands, {
+      preview: Boolean(proposalDeck), hasImportReport, multiple: slideSelecting,
+      hidden: slideSelecting ? selectedSlidePages.every(slide => slide.hidden) : Boolean(editor.slide?.hidden),
+      blocked: commandBlocked, run: commandRun,
+    }) ?? []),
+    ...(searchProviders?.selectionSearchActions(editor, {
+      blocked: () => Boolean(proposalDeck || editor.sourceMode || slideSelecting || editor.editingId || insertTool || canvasCellsSelected || editor.croppingId),
+      group: ungroup => void containerAction(() => editor.group(ungroup), document.activeElement instanceof HTMLElement ? document.activeElement : document.body),
+      lock: locked => void objectAction(() => editor.patch({locked})),
+    }) ?? []),
     ...(searchProviders?.blockSearchActions(openBlocks, !editor.deck || Boolean(proposalDeck) || editor.sourceMode) ?? []),
-    ...(searchProviders?.documentSearchActions(editor.deck, jumpToSearchResult, Boolean(proposalDeck)) ?? []),
+    ...documentResults,
   ]);
   function jumpToSearchResult(slideId: string, objectId?: string) {
     const slide = editor.deck?.slides.find(slide => slide.id === slideId), object = objectId ? slide?.elements.find(object => object.id === objectId) : undefined;
@@ -892,8 +961,9 @@
     if (innerWidth <= 760) rightOpen = false;
     void focusCanvasSelection();
   }
-  const previewBlockedCommands = new Set(['Insert blocks', 'Import document', 'Create document from template', 'New slide', 'Layout suggestions', 'Document styles', 'Insert text', 'Insert image', 'Browse photos, icons, and illustrations', 'Embed interactive prototype', 'Edit motion and transitions', 'Insert rectangle', 'Insert ellipse', 'Insert table', 'Insert chart', 'Hide current slide', 'Duplicate current slide', 'Undo', 'Redo', 'Present document', 'Export document', 'Publish presentation website', 'Open font library']);
-  function commandBlocked(c: typeof commands[number]) { return Boolean(proposalDeck) && previewBlockedCommands.has(c.label); }
+  function commandBlocked({label}: typeof commands[number]) {
+    return searchProviders?.workspaceCommandBlocked(label, editor, Boolean(proposalDeck)) ?? true;
+  }
   function commandRun(c: typeof commands[number]) { if (commandBlocked(c)) return; searchRequest++; modal = ''; c.run(); }
   function finishInlineText(cancel = false) {
     if (insertingText) { canvasHandle?.finishTextDraft(cancel); return; }
@@ -902,8 +972,8 @@
   }
   const contextHost={
     get contextKey(){return `${editor.deck?.id}:${editor.deck?.revision}:${editor.activeId}:${editor.selected.join(',')}:${editor.selectedSlides.join(',')}:${editor.slideSelectionMode}:${editor.selectedContainer}:${modal}:${presenting}:${Boolean(proposalDeck)}:${editor.sourceMode}`;},
-    get modal(){return modal;},get library(){return library;},get presenting(){return presenting;},get proposalDeck(){return Boolean(proposalDeck);},get insertTool(){return insertTool;},get canvasFocus(){return canvasFocus;},get busy(){return Boolean(busy);},
-    openModal:(name:string)=>{layoutTarget=undefined;modal=name as Modal;},cancelPointer:()=>canvasHandle?.cancelPointer(),finishInlineText,cancelInsertion,openDeck,beginRename,duplicateDocument,returnCurrentVersion,showPanel,closePresentation,presentFrom:(id?:string)=>{startPresentation(id);},toggleSlideHidden,setSelectedSlidesHidden,addSlideAfter,duplicateSlide:(id:string)=>duplicateSlideAt(id),slideOrder:(id:string,step:number)=>slideOrder(step,id),enterEditable,setZoom,openResources,insert,historyAction,setCanvasFocus,showLayers:()=>{showPanel('design',false);inspectorView='layers';},openLibrary,openExport,
+    get modal(){return modal;},get presenting(){return presenting;},get proposalDeck(){return Boolean(proposalDeck);},get insertTool(){return insertTool;},get canvasFocus(){return canvasFocus;},
+    openModal:(name:string)=>{layoutTarget=undefined;modal=name as Modal;},cancelPointer:()=>canvasHandle?.cancelPointer(),finishInlineText,cancelInsertion,returnCurrentVersion,showPanel,closePresentation,presentFrom:(id?:string)=>{startPresentation(id);},toggleSlideHidden,setSelectedSlidesHidden,addSlideAfter,duplicateSlide:(id:string)=>duplicateSlideAt(id),slideOrder:(id:string,step:number)=>slideOrder(step,id),enterEditable,setZoom,openResources,insert,historyAction,setCanvasFocus,showLayers:()=>{showPanel('design',false);inspectorView='layers';},openLibrary,openExport,
   };
   let EditorTooltip=$state<typeof import('./components/EditorTooltip.svelte').default>();
   let contextBoot:Promise<typeof import('./context-menu-bootstrap')>|undefined;
@@ -958,6 +1028,11 @@
       event.preventDefault();canvasToolsExpanded=false;document.querySelector<HTMLElement>('.insert-disclosure > summary')?.focus();return;
     }
     if (event.key === 'Escape' && proposalDeck && !typing) { event.preventDefault(); returnCurrentVersion(); return; }
+    if (event.key === 'Escape' && target.id === 'editing-panel' && editor.selected.length && viewportWidth > 1100) {
+      event.preventDefault();
+      void focusCanvasSelection();
+      return;
+    }
     if (event.key === 'Escape' && compactPanelOpen && target.closest('.property-panel') && !typing) { event.preventDefault(); closeEditingPanel(); return; }
     if (event.key === 'Escape' && insertTool && !modal && !typing) { event.preventDefault(); cancelInsertion(); void focusCanvasSelection(); return; }
     if (event.key === 'Escape' && (editor.editingId || insertingText) && !modal && !typing) { event.preventDefault(); finishInlineText(true); return; }
@@ -1055,7 +1130,10 @@
     let resizeFrame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(resizeFrame);
-      resizeFrame = requestAnimationFrame(measureStage);
+      resizeFrame = requestAnimationFrame(() => {
+        rem = typeMeasure?.offsetWidth || 16;
+        measureStage();
+      });
     });
     let workflowPolling=false;
     const workflowInterval=setInterval(()=>{reportEditorContext();if(document.hidden||!editor.deck||workflowPolling||workflowBusy||workflowRequest&&!(presenting&&workflowRequest.status==='completed'&&workflowRequest.action.kind==='presentation'))return;const deckId=editor.deck.id;workflowPolling=true;void api(`/api/workflows?deckId=${encodeURIComponent(deckId)}`).then(async(items:unknown[])=>{if(disposed||editor.deck?.id!==deckId||!items.length)return;const {WorkflowRequestSchema}=await import('./core/workflows');if(disposed||editor.deck?.id!==deckId)return;const next=items.map(item=>WorkflowRequestSchema.parse(item)).find(w=>['pending','waiting_for_user','failed'].includes(w.status)||w.status==='running'&&(w.leaseUntil??0)<Date.now());if(!next)return;workflowRequest=next;if(next.action.kind==='presentation')void runWorkflow();else showPanel('ai');}).catch(()=>{}).finally(()=>workflowPolling=false);},1000);
@@ -1071,6 +1149,7 @@
       }).catch(() => {}).finally(() => { polling = false; });
     }, 8000);
     if (stage) observer.observe(stage);
+    if (typeMeasure) observer.observe(typeMeasure);
     const persist = () => { editor.rememberPosition();if (editor.dirty) { void editor.backup(); void editor.flush(); } };
     const visibility = () => { if (document.visibilityState === 'hidden') { cancelPane(); clearDropFeedback(); persist(); } };
     document.addEventListener('visibilitychange', visibility); window.addEventListener('pagehide', persist);
@@ -1085,7 +1164,7 @@
 </script>
 
 {#snippet resourceContent(compact: boolean)}
-  <AsyncFeature feature="resources" props={{initialConnectionProvider:!compact&&workflowRequest?.action.kind==='account'&&workflowRequest.action.provider==='photos'&&workflowRequest.status==='waiting_for_user'?workflowRequest.action.photoProvider??'unsplash':undefined,onconnection:(statuses:any[])=>{if(workflowRequest?.action.kind==='account'&&workflowRequest.action.provider==='photos'){const source=statuses.find(item=>item.id===(workflowRequest!.action.kind==='account'?workflowRequest!.action.photoProvider??'unsplash':''));if(source?.configured)void workflowResult('completed',{message:'Photo provider connection verified',provider:source.id,state:'connected'});}},replaceId: resourceReplaceId, initialKind: resourceInitialKind, initialResourceId: resourceInitialId, initialColor: resourceInitialColor, initialGraphicRecipe:resourceInitialRecipe, initialBlueBlack: resourceInitialBlueBlack, compact, quickView: compact ? resourceQuickView : undefined, onviewchange: compact ? resourceViewChanged : undefined, onpreview: (preview?: ResourceReplacementPreview) => { resourcePreview = preview; }, initialView: compact ? undefined : resourceView, onexpand: expandResources, onexpandcontrol: compact ? resourceExpandControlChanged : undefined, onclose: () => { if (compact) resourcePanel?.close(); else closeModal(); }, onplace: prepareImages, onlocal: (continueBrowsing?: boolean, view?: ResourceLibraryView) => { if (view) resourceView = view; resourceLocalKeepOpen = continueBrowsing === true; imageInput.click(); }}} />
+  <AsyncFeature feature="resources" props={{initialConnectionProvider:!compact&&workflowRequest?.action.kind==='account'&&workflowRequest.action.provider==='photos'&&workflowRequest.status==='waiting_for_user'?workflowRequest.action.photoProvider??'unsplash':undefined,onconnection:(statuses:any[])=>{if(workflowRequest?.action.kind==='account'&&workflowRequest.action.provider==='photos'){const source=statuses.find(item=>item.id===(workflowRequest!.action.kind==='account'?workflowRequest!.action.photoProvider??'unsplash':''));if(source?.configured)void workflowResult('completed',{message:'Photo provider connection verified',provider:source.id,state:'connected'});}},replaceId: resourceReplaceId, initialKind: resourceInitialKind, initialResourceId: resourceInitialId, initialColor: resourceInitialColor, initialGraphicRecipe:resourceInitialRecipe, initialBlueBlack: resourceInitialBlueBlack, compact, quickView: compact ? resourceQuickView : undefined, onviewchange: compact ? resourceViewChanged : undefined, onpreview: (preview?: ResourceReplacementPreview) => { resourcePreview = preview; }, initialView: resourceView, onexpand: compact ? expandResources : dockResources, onexpandcontrol: compact ? resourceExpandControlChanged : resourceReturnControlChanged, onclose: () => { if (compact) resourcePanel?.close(); else closeModal(); }, onplace: prepareImages, onlocal: (continueBrowsing?: boolean, view?: ResourceLibraryView) => { if (view) resourceView = view; resourceLocalKeepOpen = continueBrowsing === true; imageInput.click(); }}} />
 {/snippet}
 
 {#snippet settingsContent(compact: boolean)}
@@ -1123,8 +1202,31 @@
     <span id="slide-rail-help" hidden>Arrows/Home/End navigate slides. Shift extends selection; Command or Control click toggles slides; Space toggles the focused slide; Command or Control A selects all. Command or Control D duplicates; Delete removes selected slides. Alt and arrows move the selection; Alt Home or End moves it to either end. On touch, use Slide actions or drag the selection grip. Hidden slides stay editable and are skipped in presentation.</span>
     <span id="editor-toolbar-help" hidden>Tab enters/leaves; arrows navigate buttons; Home/End jump to ends.</span>
     {#snippet editingPanelPicker()}<ActionMenu class="editing-panel-picker" label={`Editing panel · ${panelOptions.find(option=>option.id===panel)?.label}`} items={panelOptions.map(option=>({label:option.label,checked:panel===option.id,onselect:()=>choosePanel(option.id)}))}><span>{panelOptions.find(option=>option.id===panel)?.label}</span></ActionMenu>{/snippet}
-    <div class="workspace" class:selecting-slides={slideSelecting} class:left-hidden={!editor.deck || slidesHidden || canvasFocus} class:right-hidden={!editor.deck || !rightOpen && (!resourceOpen || viewportWidth <= 760) || canvasFocus} class:is-resizing={resizing} class:inspector-expanded={compactPanelOpen&&phoneInspectorExpanded} style:--ui-rail-width={`${leftWidth}px`} style:--ui-panel-width={`${displayedRightWidth()}px`}>
-    <div class="document-navigation" inert={canvasFocus} role="group" aria-label="Document navigation"><button class="icon-btn brand-button" onclick={openLibrary} aria-label={`${BRAND.name} · Open document library`} data-tooltip="Open library"><BrandLockup /></button>{#if editor.deck}<div class="document-controls"><div class="document-title-field"><span class="document-title-size" aria-hidden="true">{documentTitleDraft || 'Document title'}</span><input class="document-name" aria-label="Document title" title={editor.deck?.title} bind:value={documentTitleDraft} placeholder="Document title" maxlength="300" disabled={!editor.deck||Boolean(proposalDeck)} onfocus={event=>event.currentTarget.select()} onchange={event=>{renameCurrent(event.currentTarget);documentTitleDraft=event.currentTarget.value;}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Enter'||event.key==='Escape'){event.preventDefault();event.stopPropagation();if(event.key==='Escape'){documentTitleDraft=editor.deck?.title||'';event.currentTarget.value=documentTitleDraft;}event.currentTarget.blur();void focusCanvasSelection();}}}/></div><ActionMenu label="Document menu" disabled={!editor.deck||Boolean(proposalDeck)} items={[{label:'Open document library',icon:BookOpen,onselect:openLibrary},{label:'New document from template',icon:LayoutTemplate,onselect:()=>modal='templates'},{label:'Rename document',onselect:()=>document.querySelector<HTMLInputElement>('.document-name')?.focus()},{label:'Duplicate document',icon:Copy,onselect:()=>void duplicateDocument()},{label:'Import document',icon:Upload,divider:true,onselect:()=>modal='import'},{label:'Export document',icon:Download,onselect:openExport},{label:'Figma Slides sync',icon:ExternalLink,onselect:openFigmaSync},{label:'Publish presentation website',icon:ExternalLink,onselect:()=>{hostingConnectOnly=false;publishIncludeNotes=false;modal='publish';}},...(hasImportReport?[{label:'Import report',icon:Info,onselect:()=>modal='fidelity'}]:[]),{label:'Undo',shortcut:'⌘Z',disabled:!editor.past.length,onselect:event=>historyAction('undo',event)},{label:'Redo',shortcut:'⇧⌘Z',disabled:!editor.future.length,onselect:event=>historyAction('redo',event)},{label:'Slide details',icon:FileText,divider:true,onselect:openPageElements},{label:'Document styles',icon:DocumentStylesIcon,onselect:()=>openDocumentStyles()},...(editor.deck?.slides.some(s=>s.elements.some(e=>isThemedIllustration(e.resource)))?[{label:'Illustration colors',onselect:()=>modal='illustration-colors'}]:[]),{label:'Document fonts',icon:Type,onselect:()=>{fontLibraryTab='document';modal='fonts';}},{label:'Version history',icon:History,onselect:()=>void openHistory()},{label:'Recent notifications',icon:History,onselect:()=>modal='notifications'},...(slidesHidden?[{label:'Open slides panel',icon:Layers,divider:true,onselect:()=>void openSlidesPanel()}]:[]),...(!rightOpen?[{label:'Open editing panel',icon:PanelRight,divider:!slidesHidden,onselect:()=>void openEditingPanel()}]:[]),{label:'Search and commands',icon:Search,divider:true,onselect:()=>expandSearch('')},{label:'Open AI editor',icon:Sparkles,divider:true,onselect:()=>showPanel('ai')}]} /></div>{/if}</div>
+    <div class="workspace" class:selecting-slides={slideSelecting} class:left-hidden={!editor.deck || slidesHidden || canvasFocus} class:right-hidden={!editor.deck || !rightOpen && (!resourceOpen || viewportWidth <= 760) || canvasFocus} class:is-resizing={resizing} class:inspector-expanded={compactPanelOpen&&phoneInspectorExpanded} style:--ui-rail-width={`${panes.left}px`} style:--ui-panel-width={`${panes.right}px`}>
+    <span aria-hidden="true" style="position:absolute;width:1rem;height:1px;visibility:hidden" bind:this={typeMeasure}></span>
+    <div class="document-navigation" inert={canvasFocus} role="group" aria-label="Document navigation"><button class="icon-btn brand-button" onclick={openLibrary} aria-label={`${BRAND.name} · Open document library`} data-tooltip="Open library"><BrandLockup /></button>{#if editor.deck}<div class="document-controls"><div class="document-title-field"><span class="document-title-size" aria-hidden="true">{documentTitleDraft || 'Document title'}</span><input class="document-name" aria-label="Document title" title={editor.deck?.title} bind:value={documentTitleDraft} placeholder="Document title" maxlength="300" disabled={!editor.deck||Boolean(proposalDeck)} onfocus={event=>event.currentTarget.select()} onchange={event=>{renameCurrent(event.currentTarget);documentTitleDraft=event.currentTarget.value;}} onkeydown={event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Enter'||event.key==='Escape'){event.preventDefault();event.stopPropagation();if(event.key==='Escape'){documentTitleDraft=editor.deck?.title||'';event.currentTarget.value=documentTitleDraft;}event.currentTarget.blur();void focusCanvasSelection();}}}/></div><ActionMenu label="Document menu" disabled={!editor.deck||Boolean(proposalDeck)} items={[
+      {label:'Open document library',icon:BookOpen,onselect:openLibrary},
+      {label:'New document from template',icon:navigation?.LayoutTemplate,onselect:()=>modal='templates'},
+      {label:'Rename document',icon:navigation?.Pencil,onselect:()=>document.querySelector<HTMLInputElement>('.document-name')?.focus()},
+      {label:'Duplicate document',icon:navigation?.Copy,onselect:()=>void duplicateDocument()},
+      {label:'Import document',icon:navigation?.Upload,divider:true,onselect:()=>modal='import'},
+      {label:'Export document',icon:Download,onselect:openExport},
+      {label:'Figma Slides sync',icon:navigation?.ExternalLink,onselect:openFigmaSync},
+      {label:'Publish presentation website',icon:navigation?.Globe,onselect:()=>{hostingConnectOnly=false;publishIncludeNotes=false;modal='publish';}},
+      ...(hasImportReport?[{label:'Import report',icon:Info,onselect:()=>modal='fidelity'}]:[]),
+      {label:'Undo',icon:navigation?.Undo2,shortcut:'⌘Z',divider:true,disabled:!editor.past.length,onselect:event=>historyAction('undo',event)},
+      {label:'Redo',icon:navigation?.Redo2,shortcut:'⇧⌘Z',disabled:!editor.future.length,onselect:event=>historyAction('redo',event)},
+      {label:'Slide details',icon:FileText,onselect:openPageElements},
+      {label:'Document styles',icon:navigation?.DocumentStylesIcon,onselect:()=>openDocumentStyles()},
+      ...(editor.deck?.slides.some(s=>s.elements.some(e=>isThemedIllustration(e.resource)))?[{label:'Illustration colors',icon:navigation?.PaintBucket,onselect:()=>modal='illustration-colors'}]:[]),
+      {label:'Document fonts',icon:Type,onselect:()=>{fontLibraryTab='document';modal='fonts';}},
+      {label:'Version history',icon:navigation?.History,onselect:()=>void openHistory()},
+      {label:'Recent notifications',icon:navigation?.Bell,onselect:()=>modal='notifications'},
+      ...(slidesHidden?[{label:'Open slides panel',icon:Layers,divider:true,onselect:()=>void openSlidesPanel()}]:[]),
+      ...(!rightOpen?[{label:'Open editing panel',icon:PanelRight,divider:!slidesHidden,onselect:()=>void openEditingPanel()}]:[]),
+      {label:'Search and commands',icon:Search,divider:true,onselect:()=>expandSearch('')},
+      {label:'Open AI editor',icon:Sparkles,onselect:()=>showPanel('ai')}
+    ]} /></div>{/if}</div>
       <div class="workspace-tools" inert={canvasFocus} role="group" aria-label="Workspace actions">{#if editor.deck&&viewportWidth>760}{@render editingPanelPicker()}{/if}
 
         
@@ -1141,10 +1243,10 @@
     <div class="workspace-feedback" class:feedback-in-dialog={Boolean(notificationUI.dialog)} inert={Boolean(notificationUI.dialog)} aria-hidden={Boolean(notificationUI.dialog)}><NotificationOutlet kind="feedback"/></div>
       <aside id="slides-panel" class="slide-rail" aria-label="Slides" inert={!editor.deck || slidesHidden || canvasFocus}><div class="rail-content">
 
-        {#if SlideRail}<SlideRail proposalDeck={Boolean(proposalDeck)} previewDocument={proposalDeck} {previewActiveId} onPreviewSelect={id=>previewActiveId=id} {viewportWidth} {leftWidth} {draggedSlide} {draggedSlides} {dropSlide} {dropAfter} onDragStart={startSlideDrag} {slideDragOver} onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!(event.currentTarget as HTMLElement).contains(event.relatedTarget))dropSlide='';}} {slideDrop} onDragEnd={clearDropFeedback} {toggleSlideHidden} {setSelectedSlidesHidden} onAdd={()=>modal='layout'} {duplicateSlide} slideOrder={step=>slideOrder(step)}/>{/if}
+        {#if navigation}<navigation.SlideRail onSort={openSorter} proposalDeck={Boolean(proposalDeck)} previewDocument={proposalDeck} {previewActiveId} onPreviewSelect={id=>previewActiveId=id} {viewportWidth} leftWidth={panes.left} {draggedSlide} {draggedSlides} {dropSlide} {dropAfter} onDragStart={startSlideDrag} {slideDragOver} onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!(event.currentTarget as HTMLElement).contains(event.relatedTarget))dropSlide='';}} {slideDrop} onDragEnd={clearDropFeedback} {toggleSlideHidden} {setSelectedSlidesHidden} onAdd={()=>modal='layout'} {duplicateSlide} slideOrder={step=>slideOrder(step)}/>{/if}
       </div><!-- Keyboard adjustable split-pane separator. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="pane-resizer left-resizer" class:gesture-pane={resizing&&paneGesture?.side==='left'} role="separator" tabindex="0" aria-label="Resize slides panel" aria-orientation="vertical" aria-valuemin="140" aria-valuemax="320" aria-valuenow={leftWidth} onpointerdown={event=>resizePane(event,'left')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'left')}></div></aside>
+<div class="pane-resizer left-resizer" class:gesture-pane={resizing&&paneGesture?.side==='left'} role="separator" tabindex="0" aria-label="Resize slides panel" aria-orientation="vertical" aria-valuemin={panes.leftMin} aria-valuemax={panes.leftMax} aria-valuenow={panes.left} onpointerdown={event=>resizePane(event,'left')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'left')}></div></aside>
       <main class="stage-column">
 
         <span id="canvas-keyboard-help" hidden>Canvas: T text; R rectangle. Click to place, drag to size. Shift+1 fits; Shift+2 frames selection. Ctrl/Command +/- zooms; Ctrl/Command+0 fits. Scroll pans or switches slides in Fit. Shift+wheel pans horizontally; Ctrl/Command+wheel zooms at the pointer. Arrows move the insertion preview; Enter previews or places; Escape cancels.</span>
@@ -1158,7 +1260,7 @@
           {:else if workspaceError}
             <EmptyState icon={AlertCircle} tone="error" role="alert" title="Workspace could not open" description={workspaceError}><Button variant="secondary" onclick={()=>workspaceRetry()}>Try again</Button><Button onclick={openLibrary}><BookOpen size={16}/>Open document library</Button></EmptyState>
           {:else}
-            <AsyncFeature feature="welcome" props={{ontemplates:collection=>{templateStart=collection;modal='templates';},onblank:()=>create(newDeck('Untitled document',[blankSlide()])),onimport:()=>modal='import',onlibrary:openLibrary,onai:()=>modal='ai-create',aiReady:Boolean(aiSettings.model.trim())&&(aiSettings.provider==='compatible'||Boolean(health?.ai?.configured)||Boolean(aiSettings.apiKey?.trim()))}} />
+            <AsyncFeature feature="welcome" props={{ontemplates:collection=>{templateStart=collection;modal='templates';},onblank:()=>create(newDeck('Untitled document',[blankSlide()])),onimport:()=>modal='import',onlibrary:openLibrary,onresume:openDeck,onai:()=>modal='ai-create',aiReady:Boolean(aiSettings.model.trim())&&(aiSettings.provider==='compatible'||Boolean(health?.ai?.configured)||Boolean(aiSettings.apiKey?.trim()))}} />
           {/if}
           {#if !editor.croppingId && !canvasCellsSelected && !editor.sourceMode && !proposalDeck && !insertTool && !(contextualCanvasTools&&canvasToolsExpanded) && (insertingText || editor.selection.length || editor.additiveSelection)}
             <div class="selection-context ui-floating-toolbar" use:editorToolbar use:selectionToolbar={{ids: editor.selected, editingId: editor.editingId, revision: editor.deck?.revision, scale: currentScale, draft: insertingText, docked: shortWorkspace}} role="toolbar" aria-label="Selected object actions">
@@ -1198,7 +1300,7 @@
         <footer class="stage-footer" class:compact-insert={contextualCanvasTools&&!canvasToolsExpanded} aria-label="Canvas view tools">
           <div class="canvas-utility-left">
             {#if source?.render && !proposalDeck}<div class="canvas-version"><ActionMenu label="Slide version" iconOnly={viewportWidth<=760} items={[{label:"Editable version",checked:!editor.sourceMode,onselect:()=>editor.sourceMode=false},{label:"Source reference",checked:editor.sourceMode,onselect:()=>{editor.sourceMode=true;editor.selected=[];editor.additiveSelection=false;editor.layerPickerId="";}}]}>{#if viewportWidth<=760}{#if editor.sourceMode}<BookOpen size={16}/>{:else}<MousePointer2 size={16}/>{/if}{:else}<span>{editor.sourceMode ? "Source" : "Editable"}</span>{/if}</ActionMenu></div>{/if}
-            {#if !canvasFocus && !proposalDeck}<button class="text-btn" class:active={notesOpen} aria-label="Notes" title="Notes" aria-pressed={notesOpen} onclick={() => notesOpen = !notesOpen}><FileText size={14} /><span>Notes</span></button>{/if}
+            {#if !canvasFocus && !proposalDeck}<button class="text-btn" class:active={notesOpen} aria-label="Notes" title="Notes" aria-pressed={notesOpen} aria-controls={notesOpen?"workspace-notes":undefined} onclick={() => notesOpen = !notesOpen}><FileText size={14} /><span>Notes</span></button>{/if}
           {#if canvasFocus || slidesHidden}<div class="focus-page-controls" tabindex="-1" role="group" aria-label="Slide navigation"><button class="icon-btn small" aria-label="Previous slide" disabled={navigationIndex<=0} onclick={()=>nextSlide(-1)}><ArrowLeft/></button><span class="slide-count" aria-live="polite">{navigationIndex+1} / {navigationCount}</span><button class="icon-btn small" aria-label="Next slide" disabled={navigationIndex>=navigationCount-1} onclick={()=>nextSlide(1)}><ArrowRight/></button></div>{#if canvasFocus}<div class="divider"></div>{/if}{/if}
 
           </div>
@@ -1212,6 +1314,9 @@
           </details>
           </div>
           {/if}
+          <button type="button" class="canvas-tool-switch text-btn" hidden>
+            <Plus size={16}/><span>Insert</span><ArrowLeft size={16}/><span>Selection</span>
+          </button>
           <div class="canvas-utility-right">
           {#if viewportWidth <= 760 && !rightOpen && !canvasFocus}<button class="text-btn" aria-label="Open editing panel" onclick={()=>void openEditingPanel()}><PanelRight size={16}/><span>Edit</span></button>{/if}
           <div class="zoom-controls"><AsyncFeature feature="canvas-zoom" props={{scale:currentScale,fit:zoomMode==='fit',zoom:setZoom,stage,blocked:Boolean(proposalDeck||presenting||modal||editor.sourceMode||editor.editingId||insertingText||insertTool)}}/></div>
@@ -1221,14 +1326,14 @@
           </div>
         </footer>
         {/if}
-        {#if notesOpen && !canvasFocus && !proposalDeck && editor.slide}<div class="notes-panel" transition:uiCollapse><label for="slide-notes">Speaker notes</label><textarea id="slide-notes" aria-label="Speaker notes" value={editor.slide.notes} oninput={(e) => editor.commit([{op: 'update_slide', slideId: editor.slide!.id, patch: {notes: e.currentTarget.value}}], 'notes')} placeholder="Add talking points, sources, or questions to resolve…"></textarea></div>{/if}
+        {#if notesOpen && !canvasFocus && !proposalDeck && editor.slide}<div class="notes-panel" id="workspace-notes" transition:uiCollapse><AsyncFeature feature="speaker-notes" props={{close:()=>notesOpen=false}}/></div>{/if}
       </main>
-      <aside id="editing-panel" class="property-panel" tabindex="-1" data-panel={panel} aria-label="Editing panel" inert={!editor.deck || !rightOpen || canvasFocus}><div class="property-content">{#if viewportWidth<=760}<div class="editing-panel-header">{@render editingPanelPicker()}<button class="icon-btn editing-panel-size" aria-label="Focus on editing panel" aria-pressed={phoneInspectorExpanded} onclick={()=>phoneInspectorExpanded=!phoneInspectorExpanded}><Maximize2/></button><Button class="editing-panel-close" kind="icon" aria-label="Close editing panel" title="Return to canvas" onclick={closeEditingPanel}><X/></Button></div>{/if}{#each panelOptions as tab (tab.id)}{@const panelView = tab.id}<div id="editor-panel-{panelView}" class="panel-swap" role="region" aria-label={tab.label} hidden={panel !== panelView} inert={panel !== panelView} in:uiPresence={{x: 4, y: 0}}>{#if editor.deck && visitedPanels.includes(panelView)}{#if panelView === 'design'}<AsyncFeature feature="inspector" props={{ondraw:()=>{if(viewportWidth<=760)closeEditingPanel();if(insertTool!=='draw')insert('draw');},active:panel==='design'&&rightOpen&&!canvasFocus&&!presenting,view:inspectorView,onviewchange:(value:'properties'|'layers')=>inspectorView=value,ondeckstyles:openDocumentStyles,onpageelements:openPageElements,onreference:()=>modal='fidelity',onlayout:()=>modal='auto-layout',layoutDisabled:Boolean(proposalDeck),onresources:openResources,onfonts:()=>openFonts(),onprototype:openPrototype}} />{:else if panelView === 'motion'}<AsyncFeature feature="motion" props={{disabled:Boolean(proposalDeck),onexitpreview:returnCurrentVersion,active: panel === 'motion' && rightOpen && !canvasFocus && !presenting && !modal, onpreview: (fromId?: string) => startPresentation(fromId, true)}} />{:else}<AsyncFeature feature="ai" props={{workflow:workflowRequest,workflowBusy,onworkflow:receiveWorkflow,onrunworkflow:runWorkflow,ondismissworkflow:dismissWorkflow,active:panel==='ai'&&rightOpen&&!canvasFocus&&!presenting&&!modal,settings: aiSettings, sessionVersion:aiSessionVersion, serverConfigured: Boolean(health?.ai?.configured), onpreview: toggleProposalPreview, preview: previewProposal, onsettings: () => void openSettingsTab('ai')}} />{/if}{/if}</div>{/each}</div><!-- Keyboard adjustable split-pane separator. -->
+      <aside id="editing-panel" class="property-panel" tabindex="-1" data-panel={panel} aria-label="Editing panel" inert={!editor.deck || !rightOpen || canvasFocus}><div class="property-content">{#if viewportWidth<=760}<div class="editing-panel-header">{@render editingPanelPicker()}<button class="icon-btn editing-panel-size" aria-label="Focus on editing panel" aria-pressed={phoneInspectorExpanded} onclick={()=>phoneInspectorExpanded=!phoneInspectorExpanded}><Maximize2/></button><Button class="editing-panel-close" kind="icon" aria-label="Close editing panel" title="Return to canvas" onclick={closeEditingPanel}><X/></Button></div>{/if}{#each panelOptions as tab (tab.id)}{@const panelView = tab.id}<div id="editor-panel-{panelView}" class="panel-swap" role="region" aria-label={tab.label} hidden={panel !== panelView} inert={panel !== panelView} in:uiPresence={{x: 4, y: 0}}>{#if editor.deck && visitedPanels.includes(panelView)}{#if panelView === 'design'}<AsyncFeature feature="inspector" props={{ondraw:()=>{if(viewportWidth<=760)closeEditingPanel();if(insertTool!=='draw')insert('draw');},active:panel==='design'&&rightOpen&&!canvasFocus&&!presenting,view:inspectorView,onviewchange:(value:'properties'|'layers')=>inspectorView=value,ondeckstyles:openDocumentStyles,onpageelements:openPageElements,onreference:()=>modal='fidelity',onlayout:()=>modal='auto-layout',layoutDisabled:Boolean(proposalDeck),onresources:openResources,onfonts:()=>openFonts(),onprototype:openPrototype}} />{:else if panelView === 'motion'}<AsyncFeature feature="motion" props={{disabled:Boolean(proposalDeck),onexitpreview:returnCurrentVersion,active: panel === 'motion' && rightOpen && !canvasFocus && !presenting && !modal, onpreview: (fromId?: string) => startPresentation(fromId, true)}} />{:else}<AsyncFeature feature="ai" props={{workflow:workflowRequest,workflowBusy,onworkflow:receiveWorkflow,onrunworkflow:runWorkflow,ondismissworkflow:dismissWorkflow,active:panel==='ai'&&rightOpen&&!canvasFocus&&!presenting&&!modal,settings: aiSettings, sessionVersion:aiSessionVersion, serverConfigured: Boolean(health?.ai?.configured), onpreview: toggleProposalPreview, previewId: proposalDeck ? previewActiveId : '', onsettings: () => void openSettingsTab('ai')}} />{/if}{/if}</div>{/each}</div><!-- Keyboard adjustable split-pane separator. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="pane-resizer right-resizer" class:gesture-pane={resizing&&paneGesture?.side==='right'} role="separator" tabindex="0" aria-label="Resize editing panel" aria-orientation="vertical" aria-valuemin="260" aria-valuemax={viewportWidth<=760?Math.min(304,Math.max(0,viewportWidth-24)):viewportWidth<=1100?320:440} aria-valuenow={displayedRightWidth()} onpointerdown={event=>resizePane(event,'right')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'right')}></div></aside>
+<div class="pane-resizer right-resizer" class:gesture-pane={resizing&&paneGesture?.side==='right'} role="separator" tabindex="0" aria-label="Resize editing panel" aria-orientation="vertical" aria-valuemin={panes.rightMin} aria-valuemax={panes.rightMax} aria-valuenow={panes.right} onpointerdown={event=>resizePane(event,'right')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'right')}></div></aside>
 {#if !presenting}
   <PopoverPanel onerror={popoverError} bind:this={resourcePanel} bind:open={resourceOpen} anchor={resourceContextAnchor??resourceTrigger} avoid={() => resourceReplaceId ? stage?.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(resourceReplaceId)}"]`) : undefined} returnFocus={() => resourceReplaceId ? document.querySelector<HTMLElement>('.selection-context [aria-label="Replace image"]') ?? stage : resourceContextAnchor ?? resourceTrigger} id="workspace-resource-popover" title={resourceReplaceId ? 'Replace image' : resourceTitle} class="resource-popover" width={400} height={800} minHeight={240} mobileSheet={Boolean(resourceReplaceId)} autoHeight>
-    {#snippet headerActions()}<Button kind="icon" size="sm" aria-label="Expand resource library" disabled={!resourceExpandControl || resourceExpandControl.disabled} onclick={() => resourceExpandControl?.run()}><Maximize2 size={16} /></Button>{/snippet}
+    {#snippet headerActions()}<Button kind="icon" size="sm" aria-label="Expand resource library" data-popover-autofocus={resourceView ? true : undefined} disabled={!resourceExpandControl || resourceExpandControl.disabled} onclick={() => resourceExpandControl?.run()}><Maximize2 size={16} /></Button>{/snippet}
     {@render resourceContent(true)}
   </PopoverPanel>
 {/if}
@@ -1262,8 +1367,12 @@
   <Dialog title="Settings" wide onclose={closeModal} returnFocus={() => document.querySelector<HTMLButtonElement>('.workspace-tools button[aria-label="Settings"]') ?? undefined}>
     {@render settingsContent(false)}
   </Dialog>
+{:else if modal === 'sorter'}
+  {#if editor.deck && !proposalDeck}
+    <AsyncFeature feature="slide-sorter" props={{onclose:closeModal}} onclose={closeModal} modalTitle="Slide sorter" />
+  {/if}
 {:else if modal && modal !== 'auto-layout' && modal !== 'deck-styles' && modal !== 'page-elements' && modal !== 'chart' && modal !== 'blocks'}
-  <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', rename:'Rename document', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
+  <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'templates' || modal === 'layout' ? 'template-picker-dialog' : modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} resourceDock={modal === 'resources' && resourceView && viewportWidth > 1100 ? resourceReturnControl : undefined} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
     {#if modal === 'prototype'}
       {#if prototypeTarget?.prototype}<div class="prototype-focus"><AsyncFeature feature="prototype-embed" props={{prototype:prototypeTarget.prototype,label:prototypeTarget.name,live:true,clientId:prototypeClientId,onexit:()=>modal=''}} /></div>
       {:else}<p class="dialog-intro">Embed a Figma or web prototype in a slide. Interact with it during a presentation or open a larger preview.</p><label class="field-label">Prototype link or embed code<textarea aria-label="Prototype link or embed code" bind:value={prototypeUrl} rows="3" placeholder="https://www.figma.com/proto/…"></textarea></label><p class="hint">Use a prototype share link with viewing access enabled. Web prototypes must allow iframe embedding.</p>{/if}
@@ -1275,12 +1384,10 @@
       <AsyncFeature feature="search" props={{actions: searchActions, initialQuery: searchQuery, initialScope: searchScope, onselect: runSearchAction}} />
     {:else if modal === 'fonts'}
       <AsyncFeature feature="fonts" props={{onclose: closeModal, initialTab: fontLibraryTab}} />
-    {:else if modal === 'rename'}
-      <AsyncFeature feature="document-rename" props={{target:renameTarget!,onclose:()=>void openLibrary(),onsaved:()=>void openLibrary()}} />
     {:else if modal === 'history'}
       <AsyncFeature feature="version-history" props={{deckId:historyDeckId,onclose:closeModal,onrestored:(id:string)=>{if(editor.deck?.id!==id)return;rememberDocument(id);if(modal==='history')modal='';editor.notify('Version restored as a new document');}}}/>
     {:else if modal === 'library'}
-      <AsyncFeature feature="document-library" props={{documents:library, loading:libraryLoading, loadError:libraryError, onretry:openLibrary, currentId:editor.deck?.id, busy, onopen:(id:string) => void openDeck(id), onrename:beginRename, onduplicate:(id:string) => void duplicateDocument(id), onimport:() => modal = 'import', oncreate:() => modal = 'templates'}} />
+      <AsyncFeature feature="document-library" props={{documents:library, skipped:skippedDocuments, loading:libraryLoading, loadError:libraryError, onretry:openLibrary, currentId:editor.deck?.id, busy, onopen:(id:string,active:()=>boolean,slide?:string) => openDeck(id,true,()=>modal==='library'&&active(),slide), onduplicate:(id:string) => void duplicateDocument(id), onimport:() => modal = 'import', oncreate:() => modal = 'templates'}} />
     {:else if modal === 'templates'||modal==='layout'}
       <AsyncFeature feature="templates" onclose={closeModal} props={{mode:modal==='templates'?'document':'slide',deck:editor.deck,initialCollection:templateStart,oncreate:create,onlayout:addLayout,onlibrary:openLibrary}}/>
     {:else if modal === 'import'}

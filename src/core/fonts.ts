@@ -15,6 +15,20 @@ export interface LibraryFont {
 }
 export type FontChoice = LibraryFont & {origin?: 'document' | 'system'};
 export const FONT_LIBRARY: LibraryFont[] = catalog;
+
+/** WebKit can finish a stylesheet before exposing its @font-face rules.
+ * A load() at that point resolves with no matching face and measures fallback
+ * text. Wait once per sheet, with a bound for unavailable fonts and hidden tabs. */
+export async function waitForLibraryFace(family:string) {
+  if(typeof document.fonts?.[Symbol.iterator]!=='function')return;
+  for(const delay of [0,16,32,64,128,256,512]){
+    for(const face of document.fonts){
+      if(sameFontFamily(face.family.replace(/^["']|["']$/g,''),family))return;
+    }
+    await new Promise<void>(resolve=>setTimeout(resolve,delay));
+  }
+}
+
 export const FONT_CATEGORIES: {id: FontCategory; label: string}[] = [
   {id: 'sans', label: 'Sans serif'}, {id: 'serif', label: 'Serif'}, {id: 'display', label: 'Display'},
   {id: 'mono', label: 'Monospace'}, {id: 'handwriting', label: 'Handwriting'},

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutNumberPresets,scrubNumber} from '../src/core/numeric-field';
+import {layoutNumberText,layoutNumberPresets,scrubNumber} from '../src/core/numeric-field';
 
 test('numeric scrubbing supports precision, snapping, negative values and bounds',()=>{
   assert.equal(scrubNumber(842.7,10,{step:1,fractional:true}),853);
@@ -74,4 +74,21 @@ test('numeric menus stay short without reducing drag magnets or allowing invalid
   assert.deepEqual(numberMenuPresets('dimension',{presets}),numberPresets('dimension',{presets}));
   const custom=numberMenuPresets('number',{presets:Array.from({length:20},(_,value)=>({value,label:`Value ${value}`}))});
   assert.equal(custom.length,6);assert.equal(custom[0].value,0);assert.equal(custom.at(-1)?.value,19);
+});
+
+test('rotation menus keep zero and one half-turn without changing scrub targets',async()=>{
+  const {numberMenuPresets,numberPresets}=await import('../src/core/numeric-field');
+  const presets=[-180,-90,-45,0,45,90,180],unit='°';
+  assert.deepEqual(numberMenuPresets('number',{presets,unit}).map(p=>p.value),[-90,-45,0,45,90,180]);
+  assert.deepEqual(numberPresets('number',{presets}).map(p=>p.value),presets);
+  assert.deepEqual(numberMenuPresets('number',{presets,unit,max:90}).map(p=>p.value),presets.slice(0,-1));
+  assert.deepEqual(numberMenuPresets('number',{presets:[-180,180],unit:'px'}).map(p=>p.value),[-180,180]);
+});
+
+test('layout labels suppress floating point noise and fit coordinate pairs',()=>{
+  assert.equal(layoutNumberText(242.39999999999998),'242.4');
+  assert.equal(layoutNumberText(555.4507348189723),'555.45');
+  assert.equal(layoutNumberText(-.00000000002),'0');
+  assert.equal(layoutNumberText(-1728.23000001),'-1728.2');
+  assert.equal(layoutNumberText(20000),'20000');
 });

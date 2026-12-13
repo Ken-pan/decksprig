@@ -23,7 +23,7 @@ export function bodyTextSchema(source:()=>SlideElement,scale=()=>1,stack=fontSta
   const {runStyle}=createTypography(stack);
   return new Schema({nodes:{
     doc:{content:'paragraph+'},
-    paragraph:{content:'inline*',group:'block',whitespace:'pre',attrs:{format:{default:null}},
+    paragraph:{content:'inline*',group:'block',whitespace:'pre',attrs:{format:{default:null},emptyRuns:{default:null}},
       parseDOM:[{tag:'div[data-text-paragraph]',getAttrs:node=>({format:parseAttribute(node.getAttribute('data-text-paragraph'),true)})},{tag:'div'},{tag:'p'}],
       toDOM:node=>{const format=node.attrs.format as ParagraphFormat|null;return ['div',{'data-text-paragraph':format?JSON.stringify(format):'',class:format?'text-paragraph':undefined,'data-bullet':format?.bullet,style:bodyParagraphStyle(node,source(),scale(),0,1,stack)},0];}},
     text:{group:'inline'},
@@ -46,7 +46,12 @@ function inlineNodes(schema:Schema,runs:TextRun[]){return runs.filter(r=>r.text)
 export function bodyDocument(schema:Schema,e:Pick<SlideElement,'text'|'runs'|'paragraphs'>){
   if(e.text.length>50000)throw Error('Keep each text object under 50,000 characters.');
   if((e.runs?.length??0)>5000||(e.paragraphs?.length??0)>5000||e.paragraphs?.some(p=>p.runs.length>5000))throw Error('Use up to 5,000 paragraphs and 5,000 text styles per paragraph.');
-  const paragraphs=e.paragraphs?.length?e.paragraphs.map(({runs,...format})=>schema.nodes.paragraph.create({format},inlineNodes(schema,runs))):[schema.nodes.paragraph.create(null,inlineNodes(schema,e.runs?.length?e.runs:[{text:e.text}]))];
+  const paragraphs=e.paragraphs?.length?e.paragraphs.map(({runs,...format})=>{
+    const content=inlineNodes(schema,runs);
+    // ProseMirror disallows empty text nodes. Carry the authored run metadata
+    // with its paragraph so inserting text elsewhere does not discard it.
+    return schema.nodes.paragraph.create({format,emptyRuns:content.length?null:runs},content);
+  }):[schema.nodes.paragraph.create(null,inlineNodes(schema,e.runs?.length?e.runs:[{text:e.text}]))];
   return schema.nodes.doc.create(null,paragraphs);
 }
 export function bodyRuns(paragraph:RichNode):TextRun[]{
@@ -54,7 +59,7 @@ export function bodyRuns(paragraph:RichNode):TextRun[]{
   paragraph.forEach(node=>{const text=node.isText?node.text!:'\n',format=node.marks.find(m=>m.type.name==='style')?.attrs.format??{},previous=runs.at(-1);
     if(previous){const {text:_old,...old}=previous;if(JSON.stringify(old)===JSON.stringify(format)){previous.text+=text;return;}}
     runs.push({text,...format});
-  });return runs.length?runs:[{text:''}];
+  });return runs.length?runs:paragraph.attrs.emptyRuns??[{text:''}];
 }
 export function bodyElement(doc:RichNode,source:SlideElement,baseline:RichNode|null=bodyDocument(doc.type.schema,source)):SlideElement{
   if(baseline&&doc.eq(baseline))return source;
@@ -71,14 +76,32 @@ export function bodyPosition(doc:RichNode,offset:number){
 function bodyOffset(doc:RichNode,position:number){let text=0,result=0;doc.forEach((p,pos)=>{const length=textOf(p).length;if(position>=pos+1)result=text+Math.min(length,position-pos-1);text+=length+1;});return result;}
 export function bodySelection(state:EditorState):TextRange{return {start:bodyOffset(state.doc,state.selection.from),end:bodyOffset(state.doc,state.selection.to)};}
 export function selectBodyText(state:EditorState,range:TextRange){
-  const text=textOf(state.doc),selected=boundedTextRange(text,range);if(selected.start===selected.end&&selected.start>0&&/[\uD800-\uDBFF]/.test(text[selected.start-1])&&/[\uDC00-\uDFFF]/.test(text[selected.start]??''))selected.start=++selected.end;
+  const selected=boundedTextRange(textOf(state.doc),range);
   return state.tr.setSelection(TextSelection.create(state.doc,bodyPosition(state.doc,selected.start),bodyPosition(state.doc,selected.end)));
 }
 export function bodyFormat(state:EditorState,patch:TextFormatPatch,range=bodySelection(state)){
   const tr=selectBodyText(state,range),{from,to,$from}=tr.selection,{align,fill,fontWeight,...rest}=patch,characters:RunStyle={...rest,...(fill!==undefined?{color:fill}:{}),...(fontWeight!==undefined?{fontWeight}:{})};
   const patched=(marks:readonly Mark[])=>{const before=marks.find(m=>m.type.name==='style')?.attrs.format??{},next={...before,...characters};if(fontWeight!==undefined)delete next.bold;return state.schema.marks.style.create({format:next});};
-  if(Object.keys(characters).length){if(from===to)tr.setStoredMarks([patched(state.storedMarks??$from.marks())]);else state.doc.nodesBetween(from,to,(node,pos)=>{if(node.isInline)tr.addMark(Math.max(from,pos),Math.min(to,pos+node.nodeSize),patched(node.marks));});}
-  if(align!==undefined)state.doc.nodesBetween(from,to,(node,pos)=>{if(node.type.name==='paragraph')tr.setNodeMarkup(pos,undefined,{...node.attrs,format:{...node.attrs.format??{spaceBefore:0,spaceAfter:0,indent:0,firstLineIndent:0},align}});});
+  const hasCharacters=Object.keys(characters).length>0;
+  if(hasCharacters&&from!==to)state.doc.nodesBetween(from,to,(node,pos)=>{
+    if(node.isInline)tr.addMark(Math.max(from,pos),Math.min(to,pos+node.nodeSize),patched(node.marks));
+  });
+  if(align!==undefined)state.doc.nodesBetween(from,to,(node,pos)=>{
+    if(node.type.name!=='paragraph')return;
+    // Only the content inside a paragraph counts. A selection ending just
+    // inside its opening token (after the previous newline) excludes it.
+    const start=pos+1;
+    if(from!==to&&(to<=start||from>=start+node.content.size))return false;
+    tr.setNodeMarkup(pos,undefined,{...node.attrs,format:{...node.attrs.format??{spaceBefore:0,spaceAfter:0,indent:0,firstLineIndent:0},align}});
+    return false;
+  });
+  // Both setSelection and setNodeMarkup clear pending typing marks. Restore
+  // them after the paragraph changes, only when staying at the same caret.
+  if(from===to){
+    const pending=state.selection.empty&&state.selection.from===from?state.storedMarks:null;
+    if(hasCharacters)tr.setStoredMarks([patched(pending??$from.marks())]);
+    else if(pending)tr.setStoredMarks(pending);
+  }
   return tr;
 }
 export function bodyTextContent(doc:RichNode){return textOf(doc);}

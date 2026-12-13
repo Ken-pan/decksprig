@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { documentSearchActions, blockSearchActions, findSearchActions, type SearchAction } from '../src/search-actions';
+import { documentSearchActions, blockSearchActions, findSearchActions, selectionSearchActions, workspaceSearchActions, workspaceCommandBlocked, type SearchAction } from '../src/search-actions';
 import { templateDeck } from '../src/core/templates';
+import { blankSlide, element, newDeck } from '../src/core/model';
 const action = (id: string, label: string, extra: Partial<SearchAction> = {}): SearchAction => ({id, label, kind: 'command', disabled: false, run() {}, ...extra});
 
 test('search accepts Unicode and spaced queries and prioritizes exact labels over content matches', () => {
@@ -72,4 +73,99 @@ test('slide results show a visible heading and hidden status without changing pa
   assert.equal(JSON.stringify(deck), before);
   assert.equal(findSearchActions(actions, 'Private heading', 'slide').length, 1);
   assert.equal(result.detail?.includes('Private'), false);
+});
+
+
+test('workspace aliases preserve quick suggestions, disabled state and the selected destination', () => {
+  const calls: string[] = [];
+  const commands = ['Slide sorter', 'Undo', 'Redo', 'Open layers', 'Open document library', 'Hide current slide', 'Exit AI preview', 'Import report']
+    .map(label => ({label, key: '', run: () => calls.push(label)}));
+  const actions = workspaceSearchActions(commands, {
+    preview: false, hasImportReport: false, multiple: true, hidden: true,
+    blocked: command => command.label === 'Undo', run: command => command.run(),
+  });
+  assert.deepEqual(findSearchActions(actions, '', 'all', true).map(a => a.label), ['Document library']);
+  assert.deepEqual(findSearchActions(actions, 'preview'), []);
+  assert.deepEqual(findSearchActions(actions, 'import'), []);
+  assert.equal(findSearchActions(actions, 'skip')[0].label, 'Unhide selected slides');
+  assert.equal(findSearchActions(actions, '撤销')[0].disabled, true);
+  assert.equal(findSearchActions(actions, 'redo')[0].disabled, false);
+  for (const query of ['grid', 'overview', 'organize', 'reorder slides', '幻灯片排序', '总览']) {
+    assert.equal(findSearchActions(actions, query)[0].label, 'Slide sorter');
+  }
+  findSearchActions(actions, 'search layers')[0].run();
+  findSearchActions(actions, '图层')[0].run();
+  assert.deepEqual(calls, ['Open layers', 'Open layers']);
+});
+
+function selectionFixture() {
+  const slide = blankSlide(), calls: string[] = [];
+  slide.elements = [element('text', {id:'a'}), element('text', {id:'b'}), element('text', {id:'c'})];
+  const editor = {slide, selected: ['a','b'], selectedContainer:'', selectionScope:'',
+    commandContext() { return this.selected.join(',') + this.selectedContainer; }};
+  let blocked = false;
+  const actions = () => selectionSearchActions(editor, {
+    blocked: () => blocked,
+    group: ungroup => calls.push(ungroup ? 'ungroup' : 'group'),
+    lock: locked => calls.push(locked ? 'lock' : 'unlock'),
+  });
+  return {editor, calls, actions, block: () => { blocked = true; }};
+}
+
+test('selection commands use eligible roots, skip opposite verbs and verify the original selection on dispatch', () => {
+  const {editor, calls, actions, block} = selectionFixture();
+  const [group] = findSearchActions(actions(), 'group objects');
+  assert.equal(group.key, '⌘G');
+  group.run();
+  const [lock] = findSearchActions(actions(), '锁定');
+  lock.run();
+  editor.selected = ['a'];
+  assert.deepEqual(actions().map(a => a.label), ['Lock selection']);
+  group.run();
+  editor.selected = [];
+  assert.deepEqual(actions(), []);
+  editor.selected = ['a', 'b'];
+  block();
+  assert.deepEqual(actions(), []);
+  lock.run();
+  assert.deepEqual(calls, ['group', 'lock']);
+});
+
+test('a hidden locked group member prevents grouping and ungrouping until explicitly unlocked', () => {
+  const {editor, calls, actions} = selectionFixture();
+  const [a, b] = editor.slide.elements;
+  a.group = b.group = 'pair';
+  b.hidden = true;
+  b.locked = true;
+  editor.selected = ['a', 'c'];
+  assert.deepEqual(findSearchActions(actions(), 'group'), []);
+  editor.selected = ['a'];
+  editor.selectionScope = editor.selectedContainer = 'pair';
+  assert.deepEqual(actions().map(a => a.label), ['Unlock selection']);
+  const results = [...actions(), action('insert', 'Insert blocks'), ...blockSearchActions(() => {}),
+    action('shape', 'Block frame', {kind:'object'})];
+  assert.deepEqual(findSearchActions(results, 'lock', 'command'), []);
+  assert.equal(findSearchActions(results, 'lock', 'object')[0].label, 'Block frame');
+  assert.equal(findSearchActions(results, 'blocks', 'command')[0].label, 'Insert blocks');
+  findSearchActions(actions(), 'unlock')[0].run();
+  b.locked = false;
+  assert.deepEqual(findSearchActions(actions(), 'group'), []);
+  findSearchActions(actions(), 'ungroup')[0].run();
+  assert.deepEqual(calls, ['unlock', 'ungroup']);
+});
+
+test('editor-only commands require an open document and respect history, source and proposal state', () => {
+  const deck = newDeck('Review',[blankSlide()]);
+  const empty = {deck:null, sourceMode:false, past:[], future:[]};
+  const editing = {...empty,deck,past:[deck]};
+  for (const label of ['Slide sorter','Open layers','Undo','Redo']) {
+    assert.equal(workspaceCommandBlocked(label,empty,false),true);
+    assert.equal(workspaceCommandBlocked(label,{...editing,future:[deck]},true),true);
+  }
+  assert.equal(workspaceCommandBlocked('Open layers',editing,false),false);
+  assert.equal(workspaceCommandBlocked('Open layers',{...editing,sourceMode:true},false),true);
+  assert.equal(workspaceCommandBlocked('Slide sorter',editing,false),false);
+  assert.equal(workspaceCommandBlocked('Undo',editing,false),false);
+  assert.equal(workspaceCommandBlocked('Redo',editing,false),true);
+  assert.equal(workspaceCommandBlocked('Redo',{...editing,future:[deck]},false),false);
 });

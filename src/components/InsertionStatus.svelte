@@ -14,12 +14,12 @@
   const label=$derived(areaFill?'Area fill':image?.resource?.kind==='icon'?'Icon':
     image?.resource?.kind==='illustration'?'Illustration':block?.name??insertLabels[tool]);
   const instruction=$derived(areaFill?'Drag to fill an area · Click for default size':
-    tool==='text'?'Click to type · Drag a text box':'Click to place · Drag to size');
+    tool==='text'?'Click to type · Drag to set width':'Click to place · Drag to size');
   const nominal=$derived(insertionSizeLabel(tool,deck,block??image??undefined).split(' · '));
   const detail=$derived(adjusted?'Kept inside page':nominal[1]);
 </script>
 
-<div class="insertion-status">
+<div class="insertion-status" class:text-placement={tool==='text'}>
   <div class="insertion-context" role="status">
     {#if image}<img class="insertion-thumbnail" src={image.src} alt=""/>{/if}
     <div class="insertion-copy">
@@ -55,6 +55,20 @@
     .insertion-adjustment{grid-area:2/2}
     .insertion-guidance{display:contents}
     .insertion-guidance>span{grid-area:3/1/3/-1}
+  }
+  /* Fit already reserves 32px below the page. Keep the placement hint in
+     that space so the click target and the first typed glyph stay aligned. */
+  @media(min-width:1101px) and (min-height:760px) and (hover:hover) and (pointer:fine){
+    @container (min-width:42rem){
+      :global(.editor-app:not(.canvas-focused,.short-workspace) .stage-column:not(:has(.manual-zoom,.notes-panel,[data-dock-stacked]))) > .text-placement{
+        position:absolute;inset-inline:0;bottom:calc(var(--workspace-footer,80px) - 4px);z-index:34;
+        grid-template-columns:auto auto auto auto;gap:12px;width:max-content;max-width:calc(100% - 32px);
+        padding:0 4px 0 12px;border-color:var(--border-subtle);background:var(--surface-overlay);box-shadow:var(--shadow-floating);
+        & .insertion-guidance{grid-area:1/2;gap:12px}
+        & .insertion-readout{grid-area:1/3;width:12ch;text-align:end}
+        & :global(button){grid-area:1/4;min-height:var(--control-sm);height:var(--control-sm)}
+      }
+    }
   }
   @media (forced-colors:active){
     .insertion-status{border-color:CanvasText}

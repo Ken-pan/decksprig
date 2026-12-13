@@ -1,6 +1,6 @@
 {
   "name": "decksprig",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "private": true,
   "type": "module",
   "engines": {
@@ -82,7 +82,6 @@
     "esbuild": "0.28.2",
     "image-size": "^2.0.4",
     "svelte-check": "^4.4.6",
-    "svgo": "^4.1.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.3",
     "vite": "^8.3.4"

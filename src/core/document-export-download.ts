@@ -6,7 +6,7 @@ import {resourceCredits} from './resource-credits';
 
 // Format dispatch belongs to the export flow, rather than the startup shell.
 // Each converter retains its own deferred loading boundary.
-export async function downloadDocument(deck: Deck, kind: string, original: boolean,signal?:AbortSignal): Promise<string> {
+export async function downloadDocument(deck: Deck, kind: string, original: boolean,signal?:AbortSignal,excludeHtmlDetails = false): Promise<string> {
   signal?.throwIfAborted();
   const download=(...args:Parameters<typeof downloadFile>)=>{signal?.throwIfAborted();downloadFile(...args);};
   const name = deckFilename(deck);
@@ -27,7 +27,12 @@ export async function downloadDocument(deck: Deck, kind: string, original: boole
     else if (kind === 'potx') await exporter.exportPptx(deck, false, true,signal);
     else if (kind === 'pptx-source') await exporter.exportPptx(deck, true,false,signal);
     else if (kind === 'keynote') return await exporter.exportKeynote(deck, original,signal) || 'Download started';
-    else if (kind === 'html') await exporter.exportHtml(deck, original,signal);
+    else if (kind === 'html' && excludeHtmlDetails) {
+      const {filteredHtmlDocument} = await import('./publication');
+      signal?.throwIfAborted();
+      const copy = filteredHtmlDocument(deck,original);
+      download(await exporter.buildHtml(copy,original,signal), `${name}-filtered.html`, 'text/html');
+    } else if (kind === 'html') await exporter.exportHtml(deck, original,signal);
     else if (kind === 'broadser') download(JSON.stringify(exporter.exportBroadser(deck), null, 2), `${name}.broadser.json`);
   }
   return 'Download started';

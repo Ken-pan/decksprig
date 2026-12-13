@@ -37,7 +37,7 @@ function actionFixture({zeroSlot=false,height=65,viewportBottom=568}: {zeroSlot?
  const slotNode={getBoundingClientRect:()=>box(zeroSlot?{left:0,top:0,right:0,bottom:0}:slot)};
  const footerRect=zeroSlot?{left:0,top:210,right:700,bottom:290}:footer;
  const tools=zeroSlot?[{left:0,top:230,right:100,bottom:274},{left:600,top:230,right:700,bottom:274}]:utilities;
- const footerNode={getBoundingClientRect:()=>box(footerRect),querySelector:(s:string)=>s==='.canvas-dock-slot'?slotNode:{getBoundingClientRect:()=>box(s==='.canvas-utility-left'?tools[0]:tools[1])}};
+ const footerNode={getBoundingClientRect:()=>box(footerRect),querySelector:(s:string)=>s==='.canvas-dock-slot'?slotNode:s.startsWith('.canvas-utility-')?{getBoundingClientRect:()=>box(s==='.canvas-utility-left'?tools[0]:tools[1])}:null};
  const column={querySelector:()=>footerNode},workspace={querySelector:()=>null},surface={querySelector:()=>null,querySelectorAll:()=>[]};
  const render={classList:{contains:()=>false},querySelectorAll:()=>[{dataset:{elementId:'selected'},getBoundingClientRect:()=>box({left:40,top:70,right:240,bottom:170})}]};
  const stage={parentElement:surface,clientLeft:0,clientTop:0,clientWidth:700,clientHeight:210,focus:noop,getBoundingClientRect:()=>box({left:0,top:0,right:700,bottom:210}),closest:(s:string)=>s==='.stage-column'?column:workspace,querySelector:(s:string)=>s==='.slide-render.editable'?render:null,querySelectorAll:()=>[]};

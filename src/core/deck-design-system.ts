@@ -97,9 +97,17 @@ export function applyDeckDesignSystem(deck:Deck,system:DesignSystem,adopt=false)
 /** Local changes override only the fields edited; geometry and content do not detach styles. */
 export function styleOverrides(e:SlideElement,patch:Partial<SlideElement>):StyleBinding|undefined {
   if(!e.design||patch.design!==undefined)return patch.design;
-  const b=cloneDocumentData(e.design);b.overrides=[...new Set([...(b.overrides??[]),...TYPE_PROPERTIES.filter(key=>patch[key]!==undefined&&patch[key]!==e[key])])];
-  if(patch.fontFamily!==undefined&&patch.fontFamily!==e.fontFamily)delete b.font;
-  if(patch.fill!==undefined&&patch.fill.toLowerCase()!==e.fill.toLowerCase())delete b.fill;if(patch.stroke!==undefined&&patch.stroke.toLowerCase()!==e.stroke.toLowerCase())delete b.stroke;return b;
+  const changed=TYPE_PROPERTIES.filter(key=>patch[key]!==undefined&&patch[key]!==e[key]);
+  const fill=patch.fill!==undefined&&patch.fill.toLowerCase()!==e.fill.toLowerCase();
+  const stroke=patch.stroke!==undefined&&patch.stroke.toLowerCase()!==e.stroke.toLowerCase();
+  // A non-style edit should keep the original binding, including missing optional fields.
+  if(!changed.length&&!fill&&!stroke)return e.design;
+  const b=cloneDocumentData(e.design);
+  if(changed.length)b.overrides=[...new Set([...(b.overrides??[]),...changed])];
+  if(changed.includes('fontFamily'))delete b.font;
+  if(fill)delete b.fill;
+  if(stroke)delete b.stroke;
+  return b;
 }
 export function designSystemCoverage(deck:Deck):{objects:number;slides:number;overrides:number} {
   const elements=deck.slides.flatMap(s=>s.elements);return {objects:elements.filter(e=>e.design&&!e.locked).length,slides:deck.slides.filter(s=>s.backgroundStyle).length,overrides:elements.filter(e=>e.design?.overrides?.length).length};

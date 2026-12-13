@@ -27,7 +27,7 @@
 .ui-color-popover.minimal .picker-modes { margin: 0 8px; padding: 0; }
 .ui-color-popover.minimal:has([aria-invalid='true']) .picker-format-row { display: none; }
 .picker-token-select { grid-column: 1 / -1; }
-.picker-result { width: 28px; height: 28px; border: 1px solid var(--border-default); border-radius: var(--r-item); background: linear-gradient(var(--property-color),var(--property-color)),repeating-conic-gradient(var(--border-default) 0% 25%,var(--surface-chrome) 0% 50%) 50%/8px 8px; forced-color-adjust: none; }
+.picker-result { width: 28px; height: 28px; border: 1px solid var(--border-default); border-radius: var(--r-item); background: var(--property-paint,linear-gradient(var(--property-color),var(--property-color))),repeating-conic-gradient(var(--border-default) 0% 25%,var(--surface-chrome) 0% 50%) 50%/8px 8px; forced-color-adjust: none; }
 .picker-error { margin: 0; font-size: var(--ui-meta); color: var(--danger-text); }
 @media (max-width: 760px), (pointer: coarse) {
   .picker-slider, .ui-color-popover input[type='range'], .ui-color-popover .ui-button, .ui-color-popover .picker-hex-input { min-height: 44px; }

@@ -46,3 +46,60 @@ test('empty text reports pending caret style without authoring placeholder conte
 test('a styled 2,000-cell table retains every row and style inside body text within the original paragraph schema',()=>{
  const rows=Array.from({length:100},(_,r)=>Array.from({length:20},(_,c)=>`A${r*20+c}B`)),html='<style>td{font:16px Arial}</style><table>'+rows.map(row=>'<tr>'+row.map(s=>'<td><b>'+s.slice(0,-1)+'</b><i>B</i></td>').join('')+'</tr>').join('')+'</table>',parsed=readHtmlClipboard(html)!;assert.equal(parsed.kind,'table');const payload=externalBodyClipboard(parsed);assert.equal(payload.text,rows.map(row=>row.join('\t')).join('\n'));assert.equal(payload.paragraphs?.length,100);assert(payload.paragraphs!.flatMap(p=>p.runs).length>5000);const x=editor(element('text',{text:''}));x.apply(pasteBodyText(x.state,payload));const result=bodyElement(x.state.doc,x.source);assert.equal(result.text,payload.text);assert.equal(result.paragraphs?.length,100);assert(result.paragraphs?.[99].runs.some(r=>r.text==='B'&&r.italic));
 });
+
+test('a paragraph alignment change retains pending caret marks in either order and in one transaction',()=>{
+ const style={fontWeight:700,fill:'#a13f72'},align={align:'right' as const};
+ for(const actions of [[style,align],[align,style],[{...style,...align}]]){
+  const e=element('text',{text:'A中文🙂',link:'https://example.com/',runs:[{text:'A中',italic:true},{text:'文🙂',color:'#123456'}]});
+  const x=editor(e);
+  x.apply(selectBodyText(x.state,{start:2,end:2}));
+  for(const action of actions)x.apply(bodyFormat(x.state,action));
+  const caret=bodyCaretContext(x.state,e);
+  assert.equal(caret.align,'right');assert.equal(caret.fontWeight,700);assert.equal(caret.fill,style.fill);
+  const aligned=bodyElement(x.state.doc,e);
+  x.apply(closeHistory(x.state.tr.insertText('输入')));
+  const typed=bodyElement(x.state.doc,e);
+  assert.equal(typed.link,e.link);
+  assert.deepEqual(typed.paragraphs![0].runs,[e.runs![0],{text:'输入',italic:true,fontWeight:700,color:style.fill},e.runs![1]]);
+  assert(undo(x.state,x.apply));assert.deepEqual(bodyElement(x.state.doc,e),aligned);
+  assert(redo(x.state,x.apply));assert.deepEqual(bodyElement(x.state.doc,e),typed);
+ }
+});
+
+test('a selection ending at the next paragraph start does not realign that paragraph',()=>{
+ const e=element('text',{text:'中\n甲🙂',paragraphs:[
+  {runs:[{text:'中'}],align:'left',indent:0,firstLineIndent:0,spaceBefore:0,spaceAfter:8},
+  {runs:[{text:'甲🙂',italic:true}],align:'right',indent:4,firstLineIndent:0,spaceBefore:2,spaceAfter:0,bullet:'•'}
+ ]});
+ const x=editor(e);x.apply(bodyFormat(x.state,{align:'center'},{start:0,end:2}));
+ const p=bodyElement(x.state.doc,e).paragraphs!;
+ assert.equal(p[0].align,'center');assert.deepEqual(p[1],e.paragraphs![1]);
+ assert(undo(x.state,x.apply));assert.deepEqual(bodyElement(x.state.doc,e),e);
+ x.apply(bodyFormat(x.state,{align:'center'},{start:0,end:3}));
+ assert.deepEqual(bodyElement(x.state.doc,e).paragraphs!.map(p=>p.align),['center','center']);
+});
+
+test('mixed graphemes survive selection formatting, a paragraph split, typing and local history',()=>{
+ const e=element('text',{text:'中👩‍💻A',runs:[{text:'中',italic:true},{text:'👩‍💻',color:'#123456'},{text:'A',underline:true}]});
+ const x=editor(e);x.apply(selectBodyText(x.state,{start:2,end:3}));
+ assert.deepEqual(bodySelection(x.state),{start:1,end:6});
+ x.apply(closeHistory(bodyFormat(x.state,{fontWeight:700})));
+ const formatted=bodyElement(x.state.doc,e);
+ assert.deepEqual(formatted.runs,[e.runs![0],{...e.runs![1],fontWeight:700},e.runs![2]]);
+ x.apply(selectBodyText(x.state,{start:3,end:3}));assert.deepEqual(bodySelection(x.state),{start:6,end:6});
+ x.apply(closeHistory(x.state.tr.split(x.state.selection.from)));
+ const split=bodyElement(x.state.doc,e);assert.equal(split.text,'中👩‍💻\nA');
+ x.apply(closeHistory(x.state.tr.insertText('新🙂')));
+ const typed=bodyElement(x.state.doc,e);assert.equal(typed.text,'中👩‍💻\n新🙂A');
+ for(const previous of [split,formatted,e]){assert(undo(x.state,x.apply));assert.deepEqual(bodyElement(x.state.doc,e),previous);}
+ for(const next of [formatted,split,typed]){assert(redo(x.state,x.apply));assert.deepEqual(bodyElement(x.state.doc,e),next);}
+});
+
+test('an untouched empty paragraph retains its explicit run when a different paragraph changes',()=>{
+ const e=element('text',{text:'\nEnd',paragraphs:[
+  {runs:[{text:'',fontWeight:700,color:'#a13f72'}],align:'center',indent:0,firstLineIndent:0,spaceBefore:0,spaceAfter:0},
+  {runs:[{text:'End'}],align:'left',indent:0,firstLineIndent:0,spaceBefore:0,spaceAfter:0}
+ ]});
+ const x=editor(e);x.apply(selectBodyText(x.state,{start:4,end:4}));x.apply(x.state.tr.insertText('中'));
+ assert.deepEqual(bodyElement(x.state.doc,e).paragraphs![0],e.paragraphs![0]);
+});

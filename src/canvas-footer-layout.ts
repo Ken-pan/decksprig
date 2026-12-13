@@ -10,14 +10,17 @@ export function canvasFooterLayout(footer: HTMLElement) {
     const left = footer.querySelector<HTMLElement>('.canvas-utility-left');
     const right = footer.querySelector<HTMLElement>('.canvas-utility-right');
     let stacked = false;
-    if (desktop.matches && dock && left && right && getComputedStyle(dock).visibility !== 'hidden') {
+    if (desktop.matches && dock && left && right && (footer.hasAttribute('data-canvas-tools') || getComputedStyle(dock).visibility !== 'hidden')) {
       const style = getComputedStyle(footer);
       const width = (node: HTMLElement) => Math.max(node.getBoundingClientRect().width, node.scrollWidth);
       const available = footer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       // A small release margin prevents fit-zoom digit changes from oscillating
       // between rows as the available canvas height changes.
       const margin = footer.hasAttribute('data-dock-stacked') ? 2 * parseFloat(style.fontSize) : 0;
-      stacked = width(dock) + 2 * Math.max(width(left), width(right)) + 2 * parseFloat(style.columnGap) + margin > available;
+      // Keep the same horizontal clearance before and after the first
+      // selection, including the 36px tool switch and its two 8px gaps.
+      const side = Math.max(width(left)+52,width(right)+12);
+      stacked = width(dock) + 2 * side + margin > available;
     }
     footer.toggleAttribute('data-dock-stacked', stacked);
   }

@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 import type {ViewportOptions} from '../src/canvas-viewport-controller';
 
 const code=buildSync({entryPoints:['src/canvas-viewport-controller.ts'],bundle:true,format:'cjs',platform:'node',external:['svelte'],write:false}).outputFiles[0].text;
-function harness(){
+function harness(desktop=true){
   class ElementNode{
     listeners=new Map<string,Set<(event:any)=>void>>();attributes=new Set<string>();style={setProperty(){},removeProperty(){}};kind='canvas';isConnected=true;clientWidth=900;clientHeight=600;clientLeft=0;clientTop=0;scrollLeft=0;scrollTop=0;offsetLeft=0;offsetTop=0;offsetWidth=900;offsetHeight=540;
     closest(selector:string):any{if(selector==='.editor-app')return scope;if(this.kind==='canvas'||this.kind==='object')return null;return selector.includes(this.kind==='editable'?'[contenteditable="true"]':this.kind==='popover'?'[popover]':this.kind==='prototype'?'.prototype-shell':this.kind)?this:null;}
@@ -20,7 +20,7 @@ function harness(){
   const node=new ElementNode(),scope=new ElementNode(),art=new ElementNode(),selected:{getBoundingClientRect:()=>unknown}[]=[];let surface='';const pages:number[]=[],zooms:any[]=[];let cancels=0;
   const document={body:new ElementNode(),activeElement:node,hasFocus:()=>true,querySelector(selector:string){return surface==='dialog'||surface==='popover'?{}:null;}};
   const window={addEventListener(){},removeEventListener(){}};const frames=new Map<number,()=>void>();let serial=0;
-  const context={module:{exports:{}},require(name:string){if(name==='svelte')return{tick:()=>Promise.resolve()};throw Error('Unexpected dependency '+name);},document,window,Element:ElementNode,HTMLElement:ElementNode,ResizeObserver:class{observe(){}disconnect(){}},getComputedStyle:()=>({visibility:'visible'}),innerWidth:1280,innerHeight:900,requestAnimationFrame(fn:()=>void){frames.set(++serial,fn);return serial;},cancelAnimationFrame(id:number){frames.delete(id);}};
+  const context={module:{exports:{}},require(name:string){if(name==='svelte')return{tick:()=>Promise.resolve()};throw Error('Unexpected dependency '+name);},document,window,matchMedia:()=>({matches:desktop}),Element:ElementNode,HTMLElement:ElementNode,ResizeObserver:class{observe(){}disconnect(){}},getComputedStyle:()=>({visibility:'visible'}),innerWidth:1280,innerHeight:900,requestAnimationFrame(fn:()=>void){frames.set(++serial,fn);return serial;},cancelAnimationFrame(id:number){frames.delete(id);}};
   runInNewContext(code,context);const api=context.module.exports as {canvasViewport:(node:unknown,options:ViewportOptions)=>{update:(next:ViewportOptions)=>void;destroy:()=>void}};
   let options:ViewportOptions={scale:1,fit:true,key:'document',slideKey:'one',pageBlocked:false,page:direction=>pages.push(direction),zoom:value=>zooms.push(value),cancel:()=>cancels++};
   const action=api.canvasViewport(node,options);
@@ -62,6 +62,46 @@ test('active object pointers and touch navigation block page keys until their re
 test('existing modified zoom shortcuts remain intact and disposal removes page handling',()=>{
   const h=harness();h.key('+',{ctrlKey:true});h.key('0',{metaKey:true});h.key('+');h.key('PageUp',{ctrlKey:true});assert.deepEqual(h.zooms,[1.1,'fit']);assert.deepEqual(h.pages,[]);
   h.action.destroy();assert.equal(h.key('PageDown').prevented,0);assert.deepEqual(h.pages,[]);
+});
+
+test('leaving fit by percentage centers the artwork, then follows manual pans and pane changes',async()=>{
+  // The 900 × 540 artwork sits at the top of a 900 × 600 stage.
+  const h=harness();try{
+    h.update({fit:false,scale:2});await Promise.resolve();h.frames();
+    assert.equal(h.node.scrollLeft,450);
+    assert.equal(h.node.scrollTop,240);
+    h.node.scrollTop=480;h.node.dispatch('scroll',{});
+    h.node.clientHeight=480;
+    h.update({scale:1.5});await Promise.resolve();h.frames();
+    assert.equal(h.node.scrollTop,345);
+  }finally{h.action.destroy();}
+});
+
+test('desktop percentage zoom keeps a previously visible object clear of the viewport edges',async()=>{
+  for(const desktop of [true,false]){
+    const h=harness(desktop);
+    try{
+      h.update({fit:false,scale:2});
+      // The frame callback sees the newly rendered box at 2x.
+      h.select([{left:100,top:100,width:160,height:160}]);
+      await Promise.resolve();h.frames();
+      assert.equal(h.node.scrollLeft,desktop?84:450);
+      assert.equal(h.node.scrollTop,desktop?84:240);
+    }finally{h.action.destroy();}
+  }
+});
+
+test('fit keeps an explicit pointer anchor even at the viewport center and preserves the first pan',async()=>{
+  for(const pointer of [true,false]){
+    const h=harness();try{
+      h.node.dispatch('wheel',{target:h.node,clientX:450,clientY:300,ctrlKey:pointer,
+        deltaX:pointer?0:18,deltaY:pointer?-80:0,deltaMode:0,preventDefault(){}});
+      const scale=h.zooms.at(-1);
+      assert.equal(typeof scale,'number');
+      h.update({fit:false,scale});await Promise.resolve();h.frames();
+      assert.equal(h.node.scrollTop,300*scale-300);
+    }finally{h.action.destroy();}
+  }
 });
 
 

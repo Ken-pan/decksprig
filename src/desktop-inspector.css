@@ -1,0 +1,163 @@
+/* Only independently scrolling regions have a full-width edge. Separate
+   top-level Design sections within the gutter, and group rows by space. */
+@media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+  .inspector-content .inspector-properties {
+    scrollbar-gutter:stable both-edges;
+    --inspector-title-weight:550;
+    --properties-inset:max(4px,calc(50% - 50cqi + var(--workspace-inset,16px)));
+  }
+  .inspector-content .inspector-properties > .panel-section,
+  .inspector-content .inspector-properties > .group-membership > .panel-section,
+  .inspector-content .inspector-properties > .object-properties > .panel-section,
+  .inspector-content .inspector-properties > .object-properties > .inline-type > .panel-section {
+    padding-inline:var(--properties-inset);
+    border-bottom:0;
+  }
+  .inspector-properties .panel-section h3,
+  .inspector-content .inspector-layers .layers-disclosure > span {font-weight:var(--ui-weight-medium)}
+  /* Keep the identity of the current selection just above the section titles. */
+  .inspector-properties .slide-properties .section-label h3,
+  .inspector-properties .object-heading .object-heading-copy > :is(.object-name,strong) {font-weight:var(--inspector-title-weight)}
+  /* Keep slide and object titles centred opposite the slide counter. */
+  .inspector-properties .panel-section.slide-properties {padding-top:12px}
+  .inspector-properties .slide-properties > .section-label {min-height:calc(var(--workspace-heading) - 24px)}
+  .inspector-properties :is(.slide-layout-section,.slide-properties) > button:is(.ui-button,.page-layout-trigger) {
+    margin-inline:-4px;
+    width:calc(100% + 8px);
+    gap:12px;
+    padding-inline:4px;
+  }
+  .inspector-content .inspector-layers .layers-heading {padding-right:12px}
+  .inspector-content .inspector-layers:not(.expanded) .layers-heading {min-height:calc(var(--workspace-footer,45px) - 1px)}
+  .inspector-content .inspector-layers .layers-disclosure {padding-inline-start:var(--workspace-inset,16px);gap:8px}
+  .inspector-content .layers-disclosure > svg:first-child,
+  .inspector-properties :is(.object-type-icon,h3) > svg,
+  .inspector-properties :is(.slide-layout-section,.slide-properties) > button > svg:first-child {
+    width:var(--workspace-icon);height:var(--workspace-icon)
+  }
+  .inspector-content .inspector-layers.layersOnly .layers-disclosure {min-height:56px}
+  .inspector-content .inspector-layers .layer-browser-header {margin-inline:calc(var(--workspace-inset,16px) - 4px)}
+  /* Keyboard entry into properties should highlight the selected object's
+     heading, keeping the workspace divider independent of focus. */
+  .property-panel:focus-visible:has(.object-heading) {outline:none}
+  .property-panel:focus-visible .object-heading {
+    outline:2px solid var(--accent-line);outline-offset:4px;border-radius:var(--r-control)
+  }
+  .inspector-content .inspector-properties .object-summary {padding-block:10px}
+  .inspector-properties .object-summary .object-heading {gap:8px;min-height:calc(var(--workspace-heading) - 20px)}
+  .inspector-properties .object-summary .object-heading .object-name {min-height:calc(var(--workspace-heading) - 20px);padding-block:2px;line-height:1.35}
+  .inspector-properties .object-summary .object-type-icon {width:var(--workspace-icon);color:inherit}
+  .inspector-properties .container-name > svg {width:var(--workspace-icon);height:var(--workspace-icon)}
+  /* The transparent input border occupies 1px of the 8px title gap. */
+  @container (width > 14rem) {
+    .inspector-properties .object-heading-copy .object-name {padding-inline-start:7px}
+  }
+  .inspector-content .inspector-properties > .auto-layout-properties.panel-section:not(.has-layout) {padding-inline:var(--properties-inset)}
+  .inspector-content .inspector-properties > .inspector-lock-state {margin-inline:var(--properties-inset);padding:4px 0 12px}
+  .inspector-content .inspector-properties .group-membership .compact {padding-block:0 8px}
+  .inspector-properties .inspector-section h3 {gap:8px}
+  /* A leading glyph belongs to the heading. Counts and disclosure arrows
+     remain secondary, as do the names of locked objects. */
+  .inspector-properties .inspector-section h3 > svg.lucide,
+  .inspector-content .layers-disclosure > svg:first-child {color:inherit}
+  .inspector-properties .object-heading:has(.object-name:disabled) .object-type-icon,
+  .inspector-properties .container-name:has(input:disabled) > svg {color:var(--text-secondary)}
+
+  /* Match select insets without taking space from very short numeric fields.
+     Keep the draggable label's hit area against the left edge. */
+  @container (min-width:6.5rem) {
+    .inspector-properties .number-property:not(.compact) .number-field {padding-inline:3px 9px}
+    .inspector-properties .number-property:not(.compact) .field-prefix {
+      padding-inline-start:6px;
+      gap:4px;
+      max-width:50%;
+    }
+  }
+
+  .inspector-content .inspector-properties :is(.object-properties,.inline-type) > .inspector-section,
+  .inspector-content .inspector-properties > .inspector-section {padding-block:8px}
+  .inspector-content .inspector-properties .object-properties > .inspector-section.layout-section {padding-top:4px}
+  .inspector-content .inspector-properties > .inspector-lock-state ~ .object-properties > .inspector-section.layout-section {padding-top:12px}
+
+  /* 8px after the previous section and 16px before the next one. The
+     inset rule sits halfway across that space without changing box sizes.
+     Never put a rule at the top of the scroller or inside a disclosure. */
+  .inspector-content :is(.inspector-properties,.object-properties,.inline-type) > .inspector-section + .inspector-section,
+  .inspector-content .inspector-properties > :is(.slide-layout-section,.document-style-section) {
+    padding-top:16px;
+    background:linear-gradient(var(--border-subtle) 0 0) center 4px / calc(100% - 2 * var(--properties-inset)) 1px no-repeat;
+  }
+  .inspector-properties .layout-section > .section-heading {min-height:20px}
+  .inspector-properties .inspector-section > summary + .section-body {padding-top:4px}
+
+  /* Keep the final opacity control clear of Layers on 900px desktops.
+     Tighten related inputs, keeping their hit areas and section gaps. */
+  @media(max-height:959px) {
+    .inspector-properties .layout-section .layout-fields,
+    .inspector-properties .inspector-section > .section-body:has(> .font-properties) {gap:4px}
+    .inspector-properties .inspector-section .inspector-format-row {margin-top:4px}
+    .inspector-properties .inspector-section > .section-body > .trailing-options {margin-top:0}
+  }
+
+  /* Keep action glyphs optically distinct from the small disclosure marks. */
+  .inspector-properties :is(.object-type-icon,.container-name,h3) > svg.lucide {stroke-width:1.5}
+  .inspector-properties :is(.inspector-disclosure, .inspector-section, .alignment-options) > summary > svg.lucide,
+  .inspector-properties :is(.property-link,.page-layout-trigger,.current-style) > svg.lucide-chevron-right,
+  .inspector-properties :is(.font-trigger,.inline-type .choice) > svg.lucide-chevron-down,
+  .inspector-content .layers-disclosure > svg.lucide-chevron-down {
+    width:14px;height:14px;stroke-width:2;color:var(--text-secondary)
+  }
+  .inspector-properties .font-trigger {padding-inline:9px 10px}
+  .inspector-properties .inline-type .choice > svg.lucide-chevron-down {inset-inline-end:11px}
+  .inspector-properties .layout-property-row .ratio-toggle {color:var(--text-secondary)}
+  .inspector-properties .layout-property-row .ratio-toggle[aria-pressed=true] {color:var(--text-primary)}
+  .inspector-properties .layout-property-row .ratio-toggle > svg,
+  .inspector-properties .field-prefix:has(.icon-label) > svg {
+    width:var(--workspace-icon);height:var(--workspace-icon);flex:none
+  }
+  .inspector-properties .number-property .number-field .field-prefix:has(.icon-label) {
+    gap:8px;max-width:65%
+  }
+  .inspector-properties .object-properties :is(.alignment-buttons,.inspector-actions) button:enabled:not([aria-pressed]) {
+    color:var(--text-primary)
+  }
+  /* Match the label rail of PropertyRow and the value type of the font picker. */
+  @container (min-width:13.5rem) {
+    .inspector-properties :is(.alignment-inline .quick-reference,.image-position-controls) {
+      grid-template-columns:minmax(3rem,max-content) minmax(0,1fr)
+    }
+  }
+  .inspector-properties .object-properties :is(select.ui-property-input, .color-hex),
+  .inspector-properties .slide-properties .color-hex {font-size:var(--ui-text)}
+  @container (min-width:6.5rem) {
+    .inspector-properties .number-property:not(.compact) .number-field input {font-size:var(--ui-text)}
+  }
+  /* Give independent text styles and exclusive alignment choices the same
+     inset and surface so their selected tiles match in both appearances. */
+  .inspector-properties .object-properties :is(.decoration-buttons,.emphasis) {
+    padding:2px;gap:0;background:var(--field-surface)
+  }
+  .inspector-properties .object-properties :is(.decoration-buttons,.emphasis) button {
+    height:auto;min-height:var(--property-choice-height,32px)
+  }
+  /* Concentric corners around the 2px inset. Single flip buttons have
+     the same outside contour as the grouped controls beside them. */
+  .inspector-content .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis),
+  .inspector-properties .inspector-actions button[aria-pressed] {border-radius:calc(var(--r-item) + 2px)}
+  .inspector-content .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis) > button {
+    border-radius:var(--r-item)
+  }
+  @media (forced-colors:none) {
+    .inspector-properties :is(.decoration-buttons,.emphasis,.inspector-actions) > button[aria-pressed=false]:enabled {
+      color:var(--text-secondary)
+    }
+    .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis,.inspector-actions) > button:is([aria-checked=true],[aria-pressed=true]):enabled > svg {
+      color:var(--control-selected-text)
+    }
+    /* Disabled choices retain the value with a quieter fill than live ones. */
+    :root .editor-app .inspector-properties :is(.property-choice,.decoration-buttons,.emphasis,.inspector-actions) > button:is([aria-checked=true],[aria-pressed=true]):disabled {
+      background:color-mix(in srgb,var(--field-surface),var(--text-primary) 7%);
+      color:var(--text-secondary)
+    }
+  }
+}

@@ -85,11 +85,3 @@ export function canvasPastePoint(clientX:number,clientY:number){
   const rect=page?.getBoundingClientRect();
   return rect&&rect.width&&rect.height&&editor.deck?{x:(clientX-rect.left)*editor.deck.width/rect.width,y:(clientY-rect.top)*editor.deck.height/rect.height}:undefined;
 }
-
-export function slideClipboardActions(slideId:string){
-  return [
-    {label:'Cut slide',shortcut:'⌘X',disabled:(editor.deck?.slides.length??0)<2,onselect:()=>copySelection({cut:true,slideId})},
-    {label:'Copy slide',shortcut:'⌘C',onselect:()=>copySelection({slideId})},
-    {label:'Paste',shortcut:'⌘V',onselect:()=>{editor.chooseSlide(slideId);return pasteFromClipboard({slidesOnly:editor.sourceMode});}},
-  ];
-}

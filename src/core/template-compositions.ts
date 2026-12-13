@@ -62,7 +62,7 @@ export function composeInterior(c:TemplateCollection,p:TemplatePage,id:LayoutId,
         body(a,x,y+128,392,36,'ink').group=group;body(b,x,y+190,392,27).group=group;
       });
     }else if(id==='evidence'){
-      heading('The work,\nin detail.',80,192,420,72);body('Give the finished work\nroom to be read.',84,460,340,30);
+      heading('The work,\nin detail.',80,192,420,72);body('Give the finished work\nroom to be read.',84,460,352,30);
       mockup(500,116,940,354);
       const detail=templatePageGrid(c.id,id).span(4,8);
       rule(detail.x,510,detail.w);

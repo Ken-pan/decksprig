@@ -4,7 +4,7 @@ import { applyImmutableOperations, type Operation, type Proposal, type Alignment
 import { uid, type Deck, type SlideElement, type Slide, type GroupLayout, type SlideGroup } from './model';
 import { selectedLayout,dragLayoutMember } from './object-layout';
 import { draftRecord, readDraft, saveImmutableDraft } from './drafts';
-import {slideGroups,descendants,ancestorIds,treeSelection,selectionRoots,selectionTarget,editingSelectionScope,individualSelectionScope,createContainerTree,type ContainerTree} from './container-tree';
+import {slideGroups,descendants,ancestorIds,treeSelection,selectionRoots,canGroupRoots,selectionTarget,editingSelectionScope,individualSelectionScope,createContainerTree,type ContainerTree} from './container-tree';
 import { resolveDeckTextSizing, resolveDeckTextSizingAsync, resolveSlideTextSizing,textSizeEpoch } from './text-layout';
 import { cloneDocumentData as clone } from './document-data';
 import {adoptDeckRevision,takeDeckRevision,validateDeckRevision} from './document-revision';
@@ -118,6 +118,10 @@ export class Editor {
   get selectedContainer():string {const id=this.selectedGroup;if(!id)return '';const es=this.containerTree?.descendants(id)??[],visible=es.filter(e=>!e.hidden),leaves=visible.length?visible:es;return leaves.length&&leaves.length===this.selected.length&&leaves.every(e=>this.selectedIds.has(e.id))?id:'';}
   get editingGroup():string {const id=this.editingGroupId;return id&&this.containerTree?.groupById.has(id)?id:'';}
   get selectionScope():string {return this.selectedContainer||(this.individualSelection?individualSelectionScope:this.selected.length===1?this.selected[0]:this.editingGroup?editingSelectionScope(this.editingGroup):'');}
+  get canGroupSelection():boolean {
+    const tree=this.containerTree;
+    return Boolean(tree&&this.slide&&this.selected.length>1&&canGroupRoots(tree,selectionRoots(this.slide,this.selected,this.selectionScope,tree)));
+  }
   get selection(): SlideElement[] { const ids=this.selectedIds;return this.slide?.elements.filter(e => ids.has(e.id)) ?? []; }
   get dirty(): boolean { return Boolean(this.deck && this.deck.revision > this.savedRevision); }
   get recovery(): Deck | undefined { return this.recoveries[this.recoveryIndex]; }
@@ -471,10 +475,13 @@ export class Editor {
     if(blocked)this.notify(this.deck?.revision!==revision?'Unlocked objects deleted. Locked objects were kept.':'Unlock the selection before deleting.','warning');
   }
   private redoContext(before:Deck,context:EditorContext):EditorContext {
-    if(this.deck&&(before.slides.some(slide=>!this.deck!.slides.some(value=>value.id===slide.id))||this.deck.slides.some(slide=>!before.slides.some(value=>value.id===slide.id))))return this.context();
-    if(this.activeId===context.activeId)return this.context();
-    if(this.deck?.slides.some(s=>s.id===this.activeId)&&!before.slides.some(s=>s.id===this.activeId))return this.context();
-    const slide=this.deck!.slides.find(s=>s.id===context.activeId),old=before.slides.find(s=>s.id===context.activeId);
+    const current=this.deck;
+    if(!current||this.activeId===context.activeId||current.slides.length!==before.slides.length)return this.context();
+    // Reordering preserves slide identity. Additions and removals preserve the
+    // current context, even when a replacement keeps the page count unchanged.
+    const originals=new Map(before.slides.map(s=>[s.id,s]));
+    if(current.slides.some(s=>!originals.has(s.id)))return this.context();
+    const slide=current.slides.find(s=>s.id===context.activeId),old=originals.get(context.activeId);
     if(!slide)return context;
     const added=slide.elements.filter(e=>!e.hidden&&!old?.elements.some(v=>v.id===e.id)).map(e=>e.id),selected=added.length?added:context.selected.filter(id=>slide.elements.some(e=>e.id===id));
     const group=added.length?slideGroups(slide).filter(g=>descendants(slide,g.id).filter(e=>!e.hidden).length===selected.length&&descendants(slide,g.id).filter(e=>!e.hidden).every(e=>selected.includes(e.id))).find(g=>!g.parent||!added.some(id=>ancestorIds(slide,id).includes(g.parent!)))?.id:context.selectedGroup;

@@ -147,9 +147,20 @@
 /* The dimension link uses glyph contrast and keyboard focus, without a button tile. */
 :root .ui-button.icon-btn.ratio-toggle[aria-pressed]:not(:disabled):not([aria-disabled='true']):is(:hover,:active) { background: transparent; color: var(--text-primary); }
 
-/* Property choices stay neutral; their inset edge distinguishes selection
-   without a bright inverse block or a change to the control's dimensions. */
-:root :is(.text-btn,.icon-btn,.property-choice button,.picker-modes button,.font-dropdown-sources button,.settings-layout nav button):is([aria-pressed='true'],[aria-checked='true'],[aria-selected='true']):not(:disabled):not(.ratio-toggle) {
+/* Selected controls share one neutral fill. Keep object and slide outlines,
+   keyboard focus and the extra edge in high contrast independent. */
+@media (min-width:1101px) and (pointer:fine) and (forced-colors:none) and (prefers-contrast:no-preference) {
+  :root[data-palette] {
+    --control-selected-surface:var(--state-selected);
+    --control-selected-hover:var(--state-selected-hover);
+    --control-selected-active:var(--state-selected-active);
+    --toggle-edge:transparent;
+  }
+  .seg[data-ui-indicator]::before {box-shadow:none}
+  .seg button[aria-checked=true] {font-weight:var(--ui-weight-medium)}
+  :root button:is([aria-checked=true],[aria-pressed=true]):enabled:not(.ratio-toggle) > svg.lucide {stroke-width:2}
+}
+:root :is(.text-btn,.icon-btn,.picker-modes button,.font-dropdown-sources button,.settings-layout nav button):is([aria-pressed='true'],[aria-checked='true'],[aria-selected='true']):not(:disabled):not(.ratio-toggle) {
   --state-selected:var(--control-selected-surface);
   --state-selected-hover:var(--control-selected-hover);
   --state-selected-active:var(--control-selected-active);
@@ -159,7 +170,7 @@
   font-weight:var(--ui-weight-medium);
 }
 :root :is(.seg button,.text-btn,.icon-btn,.property-choice button,.picker-modes button,.font-dropdown-sources button,.settings-layout nav button):is([aria-pressed='true'],[aria-checked='true'],[aria-selected='true']):not(:disabled):not(:focus-visible):not(.ratio-toggle) {
-  outline:1px solid var(--control-selected-border); outline-offset:-1px;
+  outline:1px solid var(--toggle-edge,var(--control-selected-border)); outline-offset:-1px;
 }
 /* A persistent canvas tool is the emphasized selection. Use the user's
    palette only here; popover choices and document properties remain neutral. */

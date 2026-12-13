@@ -8,7 +8,7 @@ const stylesheets = new Map<string, Promise<void>>();
 export async function loadLibraryFont(family: string, imported: Deck['fonts'] = []): Promise<void> {
   if (imported?.some(font => sameFontFamily(font.family,family))) return Promise.resolve();
   if(typeof document==='undefined')return;
-  const {findFont}=await import('./fonts');
+  const {findFont,waitForLibraryFace}=await import('./fonts');
   const font=findFont(family);
   if(!font)return;
   let request = stylesheets.get(font.css);
@@ -16,7 +16,7 @@ export async function loadLibraryFont(family: string, imported: Deck['fonts'] = 
     request = new Promise<void>((resolve, reject) => {
       const link = document.createElement('link');
       link.rel = 'stylesheet'; link.href = font.css;
-      link.onload = () => resolve();
+      link.onload = () => resolve(waitForLibraryFace(font.family));
       link.onerror = () => {
         link.remove(); stylesheets.delete(font.css);
         reject(new Error(`Cannot load font: ${family}`));

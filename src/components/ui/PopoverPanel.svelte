@@ -5,8 +5,8 @@
   import { positionFloating, visualBounds } from '../../ui-viewport';
   import { availableFocus, restoreFocus, popoverFocus } from '../../ui-focus';
   const generatedId = $props.id();
-  let {title, triggerLabel, children, headerActions, trigger, anchor, avoid, returnFocus, id = generatedId, open = $bindable(false), width = 420, height = 580, minHeight = 160, autoHeight = false, mobileSheet = false, viewportOnly = false, iconOnly = false, disabled = false, onopen, onkeydown, class: className = ''}: {
-    title: string; triggerLabel?: string; children: Snippet; headerActions?: Snippet; trigger?: Snippet; anchor?: HTMLElement; avoid?: () => HTMLElement | null | undefined; returnFocus?: () => HTMLElement | undefined; id?: string;
+  let {title, triggerLabel, children, headerActions, trigger, anchor, place, avoid, returnFocus, id = generatedId, open = $bindable(false), width = 420, height = 580, minHeight = 160, autoHeight = false, mobileSheet = false, viewportOnly = false, iconOnly = false, disabled = false, onopen, onkeydown, class: className = ''}: {
+    title: string; triggerLabel?: string; children: Snippet; headerActions?: Snippet; trigger?: Snippet; anchor?: HTMLElement; place?: (panel: HTMLElement, anchor: DOMRect, preferredHeight: number, width: number) => void; avoid?: () => HTMLElement | null | undefined; returnFocus?: () => HTMLElement | undefined; id?: string;
     open?: boolean; width?: number; height?: number; minHeight?: number; autoHeight?: boolean; mobileSheet?: boolean; viewportOnly?:boolean; iconOnly?: boolean; disabled?: boolean; onopen?: () => void; onkeydown?: (event: KeyboardEvent) => void; class?: string;
   } = $props();
   let panel = $state<HTMLDivElement>(), origin = $state<HTMLDivElement>(), heading = $state<HTMLHeadingElement>();
@@ -23,6 +23,7 @@
     panel.style.height = sheet ? `${height}px` : autoHeight ? 'auto' : `${height}px`;
     const body = panel.querySelector<HTMLElement>('.ui-popover-body'), head = panel.querySelector<HTMLElement>('.ui-popover-head');
     const preferredHeight = autoHeight ? Math.min(height, (head?.offsetHeight ?? 0) + (body?.scrollHeight ?? 0) + 2) : height;
+    if (place && !sheet) return place(panel, bounds, preferredHeight, width);
     const toolbar = viewportOnly ? null : document.querySelector<HTMLElement>('.topbar');
     const topBoundary = toolbar && !toolbar.inert && toolbar.getClientRects().length ? toolbar.getBoundingClientRect().bottom + 8 : undefined;
     const dock = viewportOnly ? null : document.querySelector<HTMLElement>('.canvas-insert-dock'), dockBounds = dock?.getBoundingClientRect();
@@ -37,7 +38,7 @@
     open = event.newState === 'open';
     if (!panel) return;
     panel.inert = !open;
-    if (open) { invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null; onopen?.(); const display = panel.style.display; panel.style.display = 'flex'; position(); panel.style.display = display; }
+    if (open) { invoker = origin?.querySelector('button') ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null); onopen?.(); const display = panel.style.display; panel.style.display = 'flex'; position(); panel.style.display = display; }
   }
   async function toggled(event: ToggleEvent) {
     if (event.newState !== 'open') {

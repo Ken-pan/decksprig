@@ -84,3 +84,40 @@ dialog.presentation{top:var(--ui-workspace-top,0px);bottom:auto;height:var(--ui-
 @media(max-width:580px){
   .presentation.speaker .presentation-workspace{grid-template-columns:1fr;grid-template-rows:minmax(200px,42%) minmax(0,1fr);}
 }
+
+.player-panel.speaker-options { width:min(100%, max(440px, 27.5rem)); }
+.speaker-choices { display:grid; gap:10px; }
+.speaker-option {
+  position:relative;
+  display:grid;
+  grid-template-columns:18px minmax(0,1fr);
+  gap:4px 12px;
+  padding:16px;
+  border:1px solid var(--player-border);
+  border-radius:var(--r-control);
+  line-height:var(--ui-line-body);
+}
+.speaker-option > svg { margin-top:2px; }
+.speaker-option p { grid-column:2; margin:0; color:var(--player-muted); font-size:var(--ui-text); }
+.speaker-choice {
+  position:static;
+  justify-content:flex-start;
+  padding:0;
+  border:0;
+  background:none;
+  color:inherit;
+  font:inherit;
+  font-size:var(--ui-body);
+  font-weight:600;
+  text-align:left;
+}
+/* Keep the hint separate from the button name, with one click target for the entire choice. */
+.speaker-choice::after { content:''; position:absolute; inset:0; border-radius:var(--r-control); cursor:pointer; }
+.speaker-option:has(.speaker-choice:is(:disabled,[aria-disabled='true'])) { opacity:.65; }
+.speaker-choice:is(:disabled,[aria-disabled='true'])::after { cursor:default; }
+.presentation .speaker-option .speaker-choice:focus-visible { outline:0; }
+.speaker-option:has(:focus-visible) { outline:2px solid var(--player-focus); outline-offset:-2px; }
+@media (hover:hover) {
+  .speaker-option:has(.speaker-choice:hover:not(:disabled,[aria-disabled='true'])) { background:var(--player-raised); }
+}
+.speaker-error { margin:0 4px 4px; font-size:var(--ui-text); line-height:var(--ui-line-body); color:var(--player-text); }

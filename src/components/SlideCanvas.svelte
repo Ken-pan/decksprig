@@ -9,6 +9,7 @@
   import {isBlockSizingFrame} from '../core/block-frame';
   import {observeFontLoading} from '../core/font-events';
   import {hitElements} from '../core/hit-testing';
+  import {canvasLayerPick,registerCanvasPicker,routeUnlockPick} from '../canvas-layer-picker';
   import CanvasLineHandles from './CanvasLineHandles.svelte';
   import {lineGeometry} from '../core/line-path';
   import {lineLabelElement,lineLabelStyle,lineLabelTransform} from '../core/line-label';
@@ -21,6 +22,7 @@
   import type { DeckBlock } from '../core/deck-blocks';
   import DeckBlockPreview from './DeckBlockPreview.svelte';
   import type {BodyTextEditor} from '../body-text-editor';
+  import {textFlowTop} from '../text-editing-viewport';
   let RichTextEditor=$state<typeof import('./CanvasRichText.svelte').default>(),bodyEditor=$state<BodyTextEditor|null>(null);
   let richTextRequest:Promise<void>|undefined;
   function loadRichText(){return richTextRequest??=import('./CanvasRichText.svelte').then(module=>{RichTextEditor=module.default;}).catch(()=>{throw Error('Text editing tools could not load. Refresh the app to retry.');});}
@@ -190,7 +192,7 @@
   });
   function renderedImage(e: SlideElement) {return regionRenderer && isRegionFill(e) ? regionRenderer(e) : themedImagePreview(e);}
   let adjustedClick = $derived(Boolean(insertPreview && insertPoint && !insertion?.active && (Math.abs(insertPreview.x - (insertion?.start ?? insertPoint).x) > .01 || Math.abs(insertPreview.y - (insertion?.start ?? insertPoint).y) > .01)));
-  const previewSize=$derived(!insertPreview?'':insertTool==='text'&&!insertion?.active?'Auto width':
+  const previewSize=$derived(!insertPreview?'':insertTool==='text'?(insertion?.active?`${Math.round(insertPreview.w)} px wide`:'Auto width'):
     insertTool==='line'?`${Math.round(Math.hypot(insertPreview.w,insertPreview.h))} px long`:
     `${Math.round(insertPreview.w)} × ${Math.round(insertPreview.h)} px`);
   $effect(()=>oninsertpreview?.(previewSize,adjustedClick));
@@ -205,7 +207,10 @@
     let current = text?textDraft.element:{...textDraft.element,text:'Type here…',runs:undefined,paragraphs:undefined};
     let size = browserTextSize(current, deck);
     if (!size) return;
-    if (current.textSizing === 'auto-width' && size.w > deck.width) {
+    // The placeholder must not move the caret away from a click near the right edge.
+    if (!text && current.textSizing === 'auto-width' && current.x + size.w > deck.width) {
+      size = {...size,w:1};
+    } else if (current.textSizing === 'auto-width' && size.w > deck.width) {
       current = {...current, w: deck.width, textSizing: 'auto-height'};
       size = browserTextSize(current, deck) ?? size;
     }
@@ -238,14 +243,76 @@
     insertPoint=canvasPoint(event.clientX,event.clientY);
     if(insertion)insertion={...insertion,end:insertPoint,active:insertion.active||passedDragThreshold(event.clientX-insertion.client.x,event.clientY-insertion.client.y,event.pointerType),constrained:event.shiftKey};
   }
+  // While the lazy editor loads, the actual input target owns typing, paste
+  // and composition. Never let a printable key fall through to a canvas tool.
+  let pendingText=$state.raw<SlideElement>();
+  let pendingField:HTMLTextAreaElement|undefined;
+  let pendingComposition=false,finishPending=false;
+  let resumePlacement:(()=>void)|undefined;
+  let initialInput:{text:string;range:TextRange;finish:boolean}|undefined;
+  function focusPending(node:HTMLTextAreaElement){
+    pendingField=node;
+    node.focus({preventScroll:true});
+    return {destroy(){if(pendingField===node)pendingField=undefined;}};
+  }
+  function pendingKey(event:KeyboardEvent){
+    event.stopPropagation();
+    if(event.isComposing||event.keyCode===229)return;
+    if(event.key==='Escape'){event.preventDefault();oninsertcancel?.();void focusCanvasSelection();}
+    if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();finishPending=true;}
+  }
+  function draftReady(value:BodyTextEditor|null){
+    setBodyEditor(value);
+    if(!value)return;
+    const input=initialInput;
+    initialInput=undefined;
+    if(input?.text)value.resumeInput(input.text,input.range);
+    value.focus();
+    if(input?.finish)finishTextDraft();
+  }
   let textInsertionRequest=0;
+  let textPreparation:{ready:boolean;loading:Promise<unknown>}|undefined;
+  function prepareInsertion(element:SlideElement,document:Deck){
+    return Promise.all([loadRichText(),import('../core/text-editing-fonts').then(module=>module.prepareTextEditingFonts(element,document))]);
+  }
+  // The body style is independent of placement. Prepare it while the user
+  // moves to the page so a ready editor mounts in the placement event's turn.
+  $effect(()=>{
+    if(insertTool!=='text'||!interactive||original||!editor.deck)return;
+    const sample=insertedElement('text',deck,insertionGeometry('text',deck,{x:0,y:0}),'',sourceSlide);
+    const prep={ready:false,loading:prepareInsertion(sample,editor.deck)};
+    textPreparation=prep;
+    void prep.loading.then(()=>{prep.ready=true;},()=>{/* Report an error only if the user places text. */});
+    return ()=>{textPreparation=undefined;pendingText=undefined;resumePlacement=undefined;textInsertionRequest++;};
+  });
   async function completeInsertion(type:InsertTool,geometry:InsertGeometry,revision:number,slideId:string) {
     if(!interactive||original||editor.deck?.revision!==revision||slide.id!==slideId)return;
     if(type==='text'){
       const request=++textInsertionRequest,document=editor.deck!,deckId=document.id,element=insertedElement('text',deck,geometry,'',sourceSlide);
-      try{await Promise.all([loadRichText(),import('../core/text-editing-fonts').then(module=>module.prepareTextEditingFonts(element,document))]);}catch(error){if(request===textInsertionRequest&&editor.deck?.id===deckId){editor.notify((error as Error).message.startsWith('Text editing tools')?(error as Error).message:'The font is unavailable. Choose a font from the font library and retry.','warning');oninsertcancel?.();}return;}if(!interactive||original||insertTool!=='text'||request!==textInsertionRequest||editor.deck?.id!==deckId||editor.deck?.revision!==revision||slide.id!==slideId)return;
-      draftLayout=null;textDraft={element,revision,slideId,deckId};ontextdraft?.(true);
-      void tick().then(updateDraftLayout);
+      try{
+        if(!textPreparation?.ready){
+          pendingText=element;
+          pendingComposition=finishPending=false;
+          await (textPreparation?.loading??prepareInsertion(element,document));
+        }
+      }catch(error){
+        if(request===textInsertionRequest&&editor.deck?.id===deckId){
+          editor.notify((error as Error).message.startsWith('Text editing tools')?(error as Error).message:'The font is unavailable. Choose a font from the font library and retry.','warning');
+          oninsertcancel?.();
+        }
+        return;
+      }
+      const mount=()=>{
+        if(!interactive||original||insertTool!=='text'||request!==textInsertionRequest||editor.deck?.id!==deckId||editor.deck?.revision!==revision||slide.id!==slideId)return;
+        const field=pendingText===element&&pendingField;
+        initialInput=field?{text:field.value,range:{start:field.selectionStart,end:field.selectionEnd},finish:finishPending}:undefined;
+        pendingText=undefined;
+        draftLayout=null;textDraft={element,revision,slideId,deckId};ontextdraft?.(true);
+        void tick().then(updateDraftLayout);
+      };
+      if(request!==textInsertionRequest)return;
+      if(pendingComposition)resumePlacement=mount;
+      else mount();
     }else onplace?.(type,geometry,revision,slideId,'',type==='line'?{line:{...lineState.style}}:{});
     insertPoint=null;
   }
@@ -297,7 +364,8 @@
   let gestureCursor = $derived(gesture?.active ? gesture.mode === 'rotate' ? rotationTools?.cursor ?? 'crosshair' : gesture.mode !== 'move' ? resizeCursor(gesture.base, gesture.corner) : 'grabbing' : marquee?.active ? 'crosshair' : insertion?.active ? insertion.type === 'text' ? 'text' : 'crosshair' : null);
   $effect(() => { if (gestureCursor) return holdPointerCursor(gestureCursor); });
   let picker=$state<HTMLDivElement>();
-  let stack=$state<SlideElement[]>([]),pickerX=$state(0),pickerY=$state(0);
+  let stack=$state<SlideElement[]>([]);
+  let lastPick:{selection:string[];point:Point}|undefined;
   let pickerOrigin:HTMLElement|null=null;
   let pickerAnchor:Point={x:0,y:0};
   let pendingPicker:Point|null=null,pickerTimer:ReturnType<typeof setTimeout>|undefined;
@@ -504,7 +572,14 @@
     if(pointerCapture&&capturedViewport!==pointerViewport()){cancelPointer();return;}
     clearHold();
     if(insertion){finishInsertion(event);return;}
-    if(marquee&&event.pointerId===marquee.pointerId){move(event);const g=marquee;marquee=null;releasePointer();if(g&&!g.active&&g.clickId)editor.choose(g.clickId,event.shiftKey||editor.additiveSelection,event.metaKey||event.ctrlKey);return;}
+    if(marquee&&event.pointerId===marquee.pointerId){
+      move(event);const g=marquee;marquee=null;releasePointer();
+      if(g&&!g.active&&g.clickId){
+        editor.choose(g.clickId,event.shiftKey||editor.additiveSelection,event.metaKey||event.ctrlKey);
+        lastPick={selection:editor.selected,point:g.start};
+      }
+      return;
+    }
     if (gesture && event.pointerId !== gesture.pointerId) return;
     if (!gesture) return;
     if(gesture.active)updatePreview(event.clientX,event.clientY,event.shiftKey,event.altKey);
@@ -512,7 +587,13 @@
     const settle=g.active&&g.mode==='move'&&scene?.flowInteraction?captureCanvasLayout(host):undefined;
     pendingDrag=undefined;gesture = null;canvasScene=null;canvasDrop=null; snapGuides=[];snapScene=null;cancelAnimationFrame(panFrame);panFrame=0;
     releasePointer();
-    if (!g.active) { if(g.tapTarget){editor.choose(g.tapTarget);return;}if (g.toggleSelection) editor.choose(g.targetId??g.id, true);else if(g.mode==='move'&&g.ids.length>1&&!g.shift&&!g.altPick&&!editor.additiveSelection&&!editor.selectedContainer)editor.choose(g.targetId??g.id);return; }
+    if (!g.active) {
+      if(g.tapTarget){editor.choose(g.tapTarget);return;}
+      if(g.toggleSelection)editor.choose(g.targetId??g.id,true);
+      else if(g.mode==='move'&&g.ids.length>1&&!g.shift&&!g.altPick&&!editor.additiveSelection&&!editor.selectedContainer)editor.choose(g.targetId??g.id);
+      if(g.mode==='move'&&!g.altPick)lastPick={selection:editor.selected,point:g.startPoint};
+      return;
+    }
     if(editor.deck?.id!==g.deckId||editor.deck.revision!==g.revision||slide.id!==g.slideId){cancelCanvasLayoutMotion(host);return;}
     if(drop?.reason){void settle?.();editor.notify(drop.reason, 'warning');return;}
     if(g.mode==='move'&&scene&&drop){const ops=scene.operations(drop,g.dx,g.dy);if(ops.length){editor.commit(ops,'','manual',g.revision);if(editor.deck.revision!==g.revision)selectMovedLayers(editor,scene.roots,drop.parent);}void settle?.();return;}
@@ -533,7 +614,7 @@
   }
   let textFontRequest = 0;
   let loadingTextId = $state('');
-  let preparedText:{deck:string;revision:number;id:string}|undefined;
+  let preparedText:{deck:string;revision:number;id:string;point?:{left:number;top:number;flowTop?:number}}|undefined;
   $effect(()=>{const id=editing;if(!id||bodyEditor?.dom.isConnected&&bodyEditor.element().id===id||preparedText&&preparedText.deck===editor.deck?.id&&preparedText.revision===editor.deck?.revision&&preparedText.id===id)return;const target=sourceSlide.elements.find(e=>e.id===id);if(target)untrack(()=>{editor.editingId='';void edit(target);});});
   let readyTextFonts = $state(new Map<string,string>());
   $effect(() => {
@@ -546,7 +627,7 @@
   $effect(() => {
     if (loadingTextId && (editor.selected.length !== 1 || editor.selected[0] !== loadingTextId)) {textFontRequest++; loadingTextId = '';}
   });
-  async function edit(e: SlideElement) {
+  async function edit(e: SlideElement, point?:{left:number;top:number}) {
     if (!interactive || original || e.locked || !canEditText(e)) return;
     const document = editor.deck!, slideId = sourceSlide.id, request = ++textFontRequest;
     editor.choose(e.id,false,true); editor.additiveSelection=false;
@@ -557,7 +638,10 @@
       if (request !== textFontRequest || editor.deck?.id !== document.id || editor.deck.revision !== document.revision || sourceSlide.id !== slideId || editor.selected.length !== 1 || editor.selected[0] !== e.id || !interactive || original) return;
       const native=nativeTextSpans(e);if(native)readyTextFonts=new Map(readyTextFonts).set(e.id,native.fingerprint);
       mobileTextEditing=canEditText(e)&&matchMedia('(max-width:760px), (pointer:coarse)').matches;
-      preparedText={deck:document.id,revision:document.revision,id:e.id};editor.editingId=e.id;
+      // Capture the displayed flow before swapping the clipped box for the editor.
+      const flow=point&&!mobileTextEditing&&host?.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(e.id)}"] .text-content > .text-flow`);
+      preparedText={deck:document.id,revision:document.revision,id:e.id,point:flow&&point?{...point,flowTop:textFlowTop(flow,flow.parentElement!)}:point};
+      editor.editingId=e.id;
     } catch(error) {
       if (request === textFontRequest && editor.deck?.id === document.id && editor.deck.revision === document.revision && editor.selected[0] === e.id) editor.notify((error as Error).message.startsWith('Text editing tools')?(error as Error).message:'The original font is unavailable. Import the font file or choose a font from the font library.', 'warning');
     } finally {
@@ -624,8 +708,9 @@
     if (!id || !host) return;
     void tick().then(() => {
       if (editing !== id) return;
-      const target = editableText();
-      if (target) { target.focus({preventScroll: true}); const range = document.createRange(); range.selectNodeContents(target); const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range); }
+      const point=preparedText?.id===id?preparedText.point:undefined;
+      if(preparedText)preparedText.point=undefined;
+      bodyEditor?.enter(mobileTextEditing?undefined:point);
     });
   });
   function canvasPoint(x:number,y:number):Point{const r=host.getBoundingClientRect();return {x:(x-r.left)/scale,y:(y-r.top)/scale};}
@@ -662,20 +747,41 @@
     clearHold();
     if(!pendingPicker)return;
     const point=pendingPicker;pendingPicker=null;
-    pickerTimer=setTimeout(()=>void openPicker(point.x,point.y),0);
+    pickerTimer=setTimeout(()=>void openPicker(resolvePick(canvasPoint(point.x,point.y))),0);
   }
-  async function openPicker(x:number,y:number){
-    if(!interactive||original)return;
-    cancelPointer();stack=hitElements(slide.elements,canvasPoint(x,y),6/scale);if(!stack.length)return;
+  function resolvePick(target:Point|SlideElement){
+    const previous=lastPick?.selection===editor.selected?lastPick.point:undefined;
+    return canvasLayerPick(slide.elements,scale,sizingFrames,target,previous);
+  }
+  function contextPick(client:Point|undefined,id?:string){
+    if(editor.croppingId||editing)return;
+    const target=client?canvasPoint(client.x,client.y):slide.elements.find(e=>e.id===id);
+    if(!target)return;
+    const pick=resolvePick(target);
+    // A dismissed context menu may be reopened from the keyboard on the same selection.
+    if(client)lastPick={selection:editor.selected,point:pick.point};
+    if(pick.stack.length>1)return ()=>openPicker(pick);
+  }
+  async function openPicker(pick:ReturnType<typeof canvasLayerPick>){
+    if(!interactive||original||!pick.stack.length)return;
+    cancelPointer();stack=pick.stack;
     pickerOrigin=document.activeElement as HTMLElement|null;
-    pickerAnchor={x,y};pickerX=x;pickerY=y;
+    pickerAnchor=pick.point;
     await tick();if(!picker?.isConnected)return;picker.showPopover();await tick();
     positionPicker();
+    picker.scrollTop=0;
     picker.querySelector<HTMLElement>('button')?.focus({preventScroll:true});
   }
-  function positionPicker(){if(picker?.matches(':popover-open'))positionFloating(picker,new DOMRect(pickerAnchor.x,pickerAnchor.y,0,0));}
-  async function pickerForElement(e:SlideElement){const r=host.getBoundingClientRect();await openPicker(r.left+(e.x+e.w/2)*scale,r.top+(e.y+e.h/2)*scale);}
-  async function pickLayer(e:SlideElement){picker?.hidePopover();editor.choose(e.id,editor.additiveSelection,true);await tick();host.querySelector<HTMLElement>(`[data-element-id="${e.id}"]`)?.focus({preventScroll:true});}
+  function positionPicker(){
+    if(!picker?.matches(':popover-open'))return;
+    const r=host.getBoundingClientRect();
+    positionFloating(picker,new DOMRect(r.left+pickerAnchor.x*scale,r.top+pickerAnchor.y*scale,0,0),{maxHeight:360});
+  }
+  async function pickLayer(e:SlideElement){
+    picker?.hidePopover();editor.choose(e.id,editor.additiveSelection,true);
+    lastPick={selection:editor.selected,point:pickerAnchor};
+    await tick();host.querySelector<HTMLElement>(`[data-element-id="${e.id}"]`)?.focus({preventScroll:true});
+  }
   function pickerKey(event:KeyboardEvent){
     if(!picker||event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.metaKey||event.ctrlKey)return;
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();picker.hidePopover();restoreFocus(pickerOrigin);return;}
@@ -684,7 +790,7 @@
       buttons[event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();
     }
   }
-  $effect(()=>{const id=editor.layerPickerId;if(interactive&&id){editor.layerPickerId='';const e=slide.elements.find(e=>e.id===id);if(e)void pickerForElement(e);}});
+  $effect(()=>{const id=editor.layerPickerId;if(interactive&&id){editor.layerPickerId='';const e=slide.elements.find(e=>e.id===id);if(e)void openPicker(resolvePick(e));}});
   $effect(() => { if (!interactive || original || gesture&&(gesture.deckId!==editor.deck?.id||gesture.context!==editor.selectionScope) || marquee&&(marquee.deckId!==editor.deck?.id||marquee.scope!==editor.editingGroup) || [gesture, marquee, insertion].some(g => g && (g.slideId !== slide.id || g.revision !== editor.deck?.revision))) { cancelPointer(); } });
   function cancelGesture(event: KeyboardEvent) {
     if (!interactive || original || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
@@ -731,6 +837,7 @@
     return untrack(installInteractionListeners);
   });
   function installInteractionListeners() {
+    const unregisterPicker=registerCanvasPicker(host,contextPick);
     const stopLayoutMotion=()=>cancelCanvasLayoutMotion(host);
     host.addEventListener('pointerdown',stopLayoutMotion,true);
     window.addEventListener('keydown',stopLayoutMotion,true);
@@ -750,6 +857,14 @@
     window.addEventListener('pointermove',outsideMove,true);window.addEventListener('pointerup',outsideFinish,true);window.addEventListener('lostpointercapture',outsideLoss,true);
     const visibility=()=>{if(document.visibilityState==='hidden')cancelPointer();};document.addEventListener('visibilitychange',visibility);
     const scrollHost=host.closest<HTMLElement>('.canvas-stage');
+    const stopUnlockPick=scrollHost&&routeUnlockPick(scrollHost,(x,y)=>{
+      const point=canvasPoint(x,y);
+      if(point.x<0||point.y<0||point.x>deck.width||point.y>deck.height)return false;
+      if(!hitElements(slide.elements,point).some(e=>!sizingFrames.has(e.id)))return false;
+      // Escape should return to the canvas, not leave Enter poised over Unlock.
+      void focusCanvasSelection().then(()=>openPicker(resolvePick(point)));
+      return true;
+    });
     const scrollDrag=()=>{
       if(gesture?.active){
         pendingDrag??={x:gesture.clientX,y:gesture.clientY,shift:gesture.shift,alt:gesture.alt};
@@ -757,7 +872,7 @@
       }
     };
     scrollHost?.addEventListener('scroll',scrollDrag);
-    return () => { document.removeEventListener('pointerdown',additionalPointer,true);window.visualViewport?.removeEventListener('resize',cancelPointer);stopLayoutMotion();host.removeEventListener('pointerdown',stopLayoutMotion,true);window.removeEventListener('keydown',stopLayoutMotion,true);window.removeEventListener('resize',stopLayoutMotion);scrollHost?.removeEventListener('scroll',scrollDrag); cancelAnimationFrame(panFrame);clearTimeout(pickerTimer);clearHold(); window.removeEventListener('keydown', cancelGesture, true);
+    return () => { stopUnlockPick?.();unregisterPicker();document.removeEventListener('pointerdown',additionalPointer,true);window.visualViewport?.removeEventListener('resize',cancelPointer);stopLayoutMotion();host.removeEventListener('pointerdown',stopLayoutMotion,true);window.removeEventListener('keydown',stopLayoutMotion,true);window.removeEventListener('resize',stopLayoutMotion);scrollHost?.removeEventListener('scroll',scrollDrag); cancelAnimationFrame(panFrame);clearTimeout(pickerTimer);clearHold(); window.removeEventListener('keydown', cancelGesture, true);
       window.removeEventListener('keyup', cancelGesture, true);
       window.removeEventListener('resize', cancelPointer);window.removeEventListener('blur',cancelPointer);window.removeEventListener('blur',resetIndividual);window.removeEventListener('resize',positionPicker);window.visualViewport?.removeEventListener('resize',positionPicker);window.visualViewport?.removeEventListener('scroll',positionPicker);window.removeEventListener('pointerup',deferredPicker,true);window.removeEventListener('pointermove',outsideMove,true);window.removeEventListener('pointerup',outsideFinish,true);window.removeEventListener('lostpointercapture',outsideLoss,true);document.removeEventListener('visibilitychange',visibility); };
   }
@@ -793,7 +908,7 @@
 {/snippet}
 
 
-<div class="canvas-wrap" class:editable-wrap={interactive&&!original} bind:this={host} style:aspect-ratio="{deck.width} / {deck.height}" style:visibility={thumbnail && measuredWidth === undefined ? 'hidden' : undefined}>
+<div class="canvas-wrap" class:editable-wrap={interactive&&!original} bind:this={host} style:aspect-ratio="{deck.width} / {deck.height}" style:visibility={thumbnail && layoutWidth === undefined && measuredWidth === undefined ? 'hidden' : undefined}>
   {#if mobileTextEditing&&editing&&MobileTextEditor}{@const raw=slide.elements.find(e=>e.id===editing)}{#if raw}{@const text=isTextShape(raw)?shapeTextElement(raw):raw}<MobileTextEditor fontSize={text.fontSize} readInline={getTextFormatState} onformat={formatText} oncommit={()=>{finishTextEditing();void focusCanvasSelection();}} onclose={()=>{finishTextEditing(true);void focusCanvasSelection();}}>{@render elementText(text,isTextShape(raw),true)}</MobileTextEditor>{/if}{/if}
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
   <div class="slide-render" class:editable={interactive && !original} class:gesturing={gesture?.active||marquee?.active} style:--canvas-scale={scale} style:width={fmt(deck.width)} style:height={fmt(deck.height)} style:transform="scale({scale})" style:background={pageBackground(slide.background)} role={interactive?'group':undefined} aria-label={interactive?'Editable slide':undefined}
@@ -814,7 +929,7 @@
           onpointerenter={ev=>hoverCanvas(ev,e.id)} onpointermove={ev=>hoverCanvas(ev,e.id)} onpointerleave={()=>leaveCanvas(e.id)}
           onfocus={(ev) => { if (interactive && ev.target === ev.currentTarget && !editing && ev.currentTarget.matches(':focus-visible')) editor.hovered = ''; }} onblur={(ev) => { if (interactive && ev.target === ev.currentTarget && editor.hovered === e.id) editor.hovered = ''; }}
           onpointerdown={(event) => {const cell=e.type==='table'?(event.target as Element).closest<HTMLElement>('[data-table-row]'):null;tablePointerCell=cell?{id:e.id,row:Number(cell.dataset.tableRow),column:Number(cell.dataset.tableColumn)}:null;start(event,e);}}
-          ondblclick={(event) => { if(!interactive||original||e.designPattern)return;event.stopPropagation();if(editor.drillInto(e.id))return;if(canEditText(e))edit(e);else {editor.choose(e.id,false,true);if(!e.locked&&e.type==='table'){const cell=(event.target as Element).closest<HTMLElement>('[data-table-row]');const hit=tablePointerCell?.id===e.id?tablePointerCell:null;openCell(e.id,Number(cell?.dataset.tableRow??hit?.row??0),Number(cell?.dataset.tableColumn??hit?.column??0));}else if(!e.locked&&e.type==='chart')openChartPoint(e.id);else if(!e.locked&&e.type==='image'&&!e.sourceRegion&&!isDrawingElement(e))editor.croppingId=e.id;} }}>
+          ondblclick={(event) => { if(!interactive||original||e.designPattern)return;event.stopPropagation();if(editing===e.id||editor.drillInto(e.id))return;if(canEditText(e))edit(e,{left:event.clientX,top:event.clientY});else {editor.choose(e.id,false,true);if(!e.locked&&e.type==='table'){const cell=(event.target as Element).closest<HTMLElement>('[data-table-row]');const hit=tablePointerCell?.id===e.id?tablePointerCell:null;openCell(e.id,Number(cell?.dataset.tableRow??hit?.row??0),Number(cell?.dataset.tableColumn??hit?.column??0));}else if(!e.locked&&e.type==='chart')openChartPoint(e.id);else if(!e.locked&&e.type==='image'&&!e.sourceRegion&&!isDrawingElement(e))editor.croppingId=e.id;} }}>
           <div class="element-motion" use:lazyElementPlayback={{slide,elementId:e.id,animation:e.animation,enabled:playback,step,replay,reduced,paused,entering,restored,shared:sharedIds.includes(e.id)}}>
           <div class="element-visual" style:visibility={interactive&&editor.croppingId===e.id?'hidden':undefined} style:opacity={e.opacity} style:filter={shadowFilter(e)}>
           {#if e.type === 'prototype' && e.prototype}
@@ -859,7 +974,14 @@
         {:else}
         <div class="insertion-surface" class:inserting-text={insertTool==='text'} aria-hidden="true" onpointerdown={beginInsertion} onpointerleave={()=>{if(!insertion)insertPoint=null;}}></div>
         {/if}
-        {#if insertPreview}
+        {#if pendingText}
+          {#key pendingText.id}
+            <textarea class="insertion-text-draft pending-input" aria-label="New text" rows="1" maxlength="50000" use:focusPending
+              style="left:{fmt(pendingText.x)};top:{fmt(pendingText.y)};width:{fmt(pendingText.textSizing==='auto-width'?deck.width-pendingText.x:pendingText.w)};{visual(pendingText)}"
+              onkeydown={pendingKey} oncompositionstart={()=>pendingComposition=true}
+              oncompositionend={()=>{pendingComposition=false;resumePlacement?.();resumePlacement=undefined;}}></textarea>
+          {/key}
+        {:else if insertPreview}
           <div class="insertion-preview" class:ellipse-preview={insertTool==='ellipse'} class:line-preview={insertTool==='line'} class:shape-preview={isShapeTool(insertTool)&&!['rect','ellipse','line'].includes(insertTool)} class:image-preview={insertTool==='image'||insertTool==='block'} class:region-preview={isRegionFill(insertImage)} class:text-preview={insertTool==='text'&&!insertion?.active} style:left={fmt(insertPreview.x)} style:top={fmt(insertPreview.y)} style:width={fmt(insertPreview.w)} style:height={fmt(insertPreview.h)}>
             {#if insertTool==='block' && insertBlock}<DeckBlockPreview block={insertBlock} {slide}/>{/if}
             {#if insertTool==='image' && insertImage}<img src={renderedImage({...insertImage,...insertPreview})} alt="" draggable="false" />{/if}
@@ -871,8 +993,13 @@
       {#if textDraft}
         {#key textDraft.element.id}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div bind:this={draftInput} class="insertion-text-draft" style="left:{fmt(draftBounds!.x)};top:{fmt(draftBounds!.y)};width:{draftBounds!.textSizing === 'auto-width' ? 'max-content' : fmt(draftBounds!.w)};min-height:{fmt(draftBounds!.h)};{visual(textDraft.element)};white-space:{draftBounds!.textSizing === 'auto-width' ? 'pre' : 'pre-wrap'}" onkeydown={event=>textKey(event,true)}>
-          {#if RichTextEditor}<RichTextEditor element={textDraft.element} label="New text" placeholder="Type here…" current={()=>Boolean(textDraft)} onchange={bodyChanged} onready={value=>{setBodyEditor(value);value?.focus();}} onblur={event=>{if(!(event.relatedTarget instanceof Element&&event.relatedTarget.closest('[data-text-formatting],.selection-context,.ui-context-menu')))finishTextDraft();}} onerror={()=>finishTextDraft(true)}/>{/if}
+        <div bind:this={draftInput} class="insertion-text-draft"
+          class:caret-only={draftLayout?.w===1&&draftLayout.textSizing==='auto-width'}
+          class:scroll-draft={draftBounds!.h>deck.height}
+          style="left:{fmt(draftBounds!.x)};top:{fmt(draftBounds!.y)};width:{draftBounds!.textSizing === 'auto-width' ? 'max-content' : fmt(draftBounds!.w)};min-height:{fmt(Math.min(draftBounds!.h,deck.height))};{visual(textDraft.element)};white-space:{draftBounds!.textSizing === 'auto-width' ? 'pre' : 'pre-wrap'}"
+          onwheel={event=>{if(!event.ctrlKey&&!event.metaKey&&event.currentTarget.scrollHeight>event.currentTarget.clientHeight)event.stopPropagation();}}
+          onkeydown={event=>textKey(event,true)}>
+          {#if RichTextEditor}<RichTextEditor element={textDraft.element} label="New text" placeholder="Type here…" current={()=>Boolean(textDraft)} onchange={bodyChanged} onready={draftReady} onblur={event=>{if(!(event.relatedTarget instanceof Element&&event.relatedTarget.closest('[data-text-formatting],.selection-context,.ui-context-menu')))finishTextDraft();}} onerror={()=>finishTextDraft(true)}/>{/if}
         </div>
         {/key}
       {/if}
@@ -917,9 +1044,9 @@
   {#if interactive}<p class="sr-only" role="status">{canvasDrop?.reason??canvasDrop?.label??''}</p>{/if}
   {#if interactive}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div bind:this={picker} use:popoverFocus={{close:()=>picker?.hidePopover(),origin:()=>pickerOrigin}} popover="auto" class="canvas-layer-picker" role="dialog" tabindex="-1" aria-label="Select an object here" style:left="{pickerX}px" style:top="{pickerY}px" onkeydown={pickerKey}>
-      <p>Objects at this position <small>Front to back</small></p>
-      {#each stack as e(e.id)}<button aria-pressed={selectedIds.has(e.id)} onclick={()=>pickLayer(e)}><span>{e.name}</span><small>{e.locked?'Locked':elementLabel(e)}</small></button>{/each}
+    <div bind:this={picker} use:popoverFocus={{close:()=>picker?.hidePopover(),origin:()=>pickerOrigin}} popover="auto" class="canvas-layer-picker" role="dialog" tabindex="-1" aria-label="Select an object here" onkeydown={pickerKey}>
+      <p>Objects here <small>Front to back</small></p>
+      {#each stack as e(e.id)}<button aria-pressed={selectedIds.has(e.id)} onclick={()=>pickLayer(e)}><span title={e.name}>{e.name}</span><small>{e.locked?'Locked':elementLabel(e)}</small></button>{/each}
     </div>
   {/if}
 </div>
@@ -959,7 +1086,12 @@
   .insertion-preview.shape-preview path{fill:color-mix(in srgb,var(--canvas-selection) 9%,transparent);stroke:var(--canvas-selection);stroke-width:calc(2px / var(--canvas-scale))}
   .insertion-preview svg{width:100%;height:100%;overflow:visible}
   .insertion-text-draft{position:absolute;z-index:62;white-space:pre-wrap;overflow-wrap:break-word;outline:calc(1.5px / var(--canvas-scale)) solid var(--canvas-selection);outline-offset:calc(2px / var(--canvas-scale));cursor:text;user-select:text}
-  .insertion-text-draft:empty::before{content:attr(data-placeholder);opacity:.45;pointer-events:none}
+  .insertion-text-draft :global(.body-text-editor[data-empty=true] > :first-child)::before{opacity:.62}
+  .pending-input{resize:none;border:0;padding:0;margin:0;background:transparent;border-radius:0;min-height:0;box-shadow:none;outline:none}
+  .insertion-text-draft.caret-only{min-width:1px}
+  .insertion-text-draft.caret-only :global(.body-text-editor[data-empty=true] > :first-child)::before{content:none}
+  /* Only the editing surface scrolls. The draft retains its full measured height for placement. */
+  .insertion-text-draft.scroll-draft{max-height:100%;overflow:auto;overscroll-behavior:contain}
   .slide-render{isolation:isolate;position:absolute;inset:0 auto auto 0;transform-origin:top left;color-scheme:light;overflow:hidden;letter-spacing:0}
   .slide-element.decorative-pattern,.slide-element.block-sizing-frame{pointer-events:none}
   .slide-element{position:absolute;transform-origin:center;outline:none;}
@@ -974,12 +1106,24 @@
   .marquee{position:absolute;z-index:40;border:calc(1px / var(--canvas-scale)) solid var(--canvas-selection);background:color-mix(in srgb,var(--canvas-selection) 9%,transparent);pointer-events:none}
   .marquee-readout{position:absolute;z-index:42;padding:calc(4px / var(--canvas-scale)) calc(8px / var(--canvas-scale));background:var(--surface-overlay);color:var(--text-primary);border-radius:calc(4px / var(--canvas-scale));font:calc(var(--ui-meta) / var(--canvas-scale))/1.4 var(--font-ui);white-space:nowrap;pointer-events:none}
   .canvas-layer-picker{position:fixed;margin:0;width:min(248px,calc(100vw - 24px));max-height:min(360px,calc(100dvh - 24px));overflow:auto;border:1px solid var(--overlay-border);border-radius:var(--r-popover);padding:8px;background:var(--surface-overlay);color:var(--text-primary);box-shadow:var(--shadow-popover);font:var(--ui-label)/var(--ui-line-body) var(--font-ui)}
-  .canvas-layer-picker p{padding:5px 8px 8px;display:flex;justify-content:space-between;color:var(--text-secondary)}
+  .canvas-layer-picker p{padding:4px 8px 8px;display:flex;align-items:baseline;justify-content:space-between;font-size:var(--ui-body);font-weight:600}
+  .canvas-layer-picker small{flex:none;font-size:var(--ui-meta);font-weight:400;color:var(--text-secondary)}
   .canvas-layer-picker button{display:flex;justify-content:space-between;width:100%;gap:12px;min-height:36px;padding:7px 8px;border-radius:var(--r-sm);text-align:left}
   .canvas-layer-picker button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .canvas-layer-picker button[aria-pressed=true]{background:var(--state-selected)}
   @media(hover:hover) and (pointer:fine){.canvas-layer-picker button:not([aria-pressed=true]):hover{background:var(--state-hover)}}
   .canvas-layer-picker button:focus-visible{outline:2px solid var(--accent-line);outline-offset:-2px}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    .canvas-layer-picker{
+      width:max(280px,17.5rem);padding:0 4px 4px;scrollbar-gutter:auto;
+      scroll-padding-block:calc(1.5rem + 20px) 4px;font-size:var(--ui-text)
+    }
+    .canvas-layer-picker p{
+      position:sticky;top:0;z-index:1;gap:12px;padding:12px 12px 8px;
+      font-size:var(--ui-text);font-weight:var(--ui-weight-semibold);background:var(--surface-overlay)
+    }
+    .canvas-layer-picker button{padding-inline:12px;border-radius:var(--r-control);align-items:baseline}
+  }
   .element-motion,.element-visual{width:100%;height:100%;transform-origin:center}
   .slide-render{cursor:default}
   .editable .slide-element{cursor:default;touch-action:none}

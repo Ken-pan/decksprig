@@ -109,5 +109,15 @@
   .container-actions{display:flex;align-items:center;gap:2px;flex:none}.container-transform .container-transform{margin-top:8px;border-top:0;padding-top:0}
   .container-path{display:flex;flex-wrap:wrap;align-items:center;gap:2px;font-size:var(--ui-meta);overflow-wrap:anywhere}.container-path button{font-size:inherit;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .container-transform{border-top:1px solid var(--border-subtle);padding-top:4px}.container-transform summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;font-size:var(--ui-label);list-style:none;color:var(--text-secondary);border-radius:var(--r-sm)}.container-transform summary::-webkit-details-marker{display:none}.container-transform summary>span{flex:1;min-width:0}.container-transform summary :global(svg){flex:none}.container-transform[open]>summary :global(svg){rotate:180deg}.container-transform summary:focus-visible{outline:2px solid var(--accent-line);outline-offset:0}.container-transform[open]>.field-label{margin-top:8px;margin-bottom:4px}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine) {
+    .container-heading{align-items:flex-start;padding-top:2px}
+    .container-name{min-height:36px}
+    .container-identity .container-name input[type="text"]{
+      font-size:var(--ui-text);font-weight:var(--inspector-title-weight);
+      margin-inline-start:-4px;padding-inline-start:3px
+    }
+    .container-geometry > .hint{margin-top:8px}
+    .container-transform{border-top:0;padding-top:0}
+  }
   @media(max-width:760px),(pointer:coarse){.container-actions :global(.icon-btn){min-width:44px;min-height:44px}.container-path button{min-height:44px;min-width:44px}.container-transform summary,.container-identity .container-name input[type='text']{min-height:44px}}
 </style>

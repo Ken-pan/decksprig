@@ -106,28 +106,30 @@
   --popover-gutter: var(--space-4);
   --overlay-viewport-margin: var(--space-3);
   --overlay-anchor-gap: var(--space-2);
-  --shadow-floating: var(--elev-2);
+  --shadow-floating: 0 1px 3px light-dark(rgb(0 0 0 / 7%), rgb(0 0 0 / 22%)),
+    0 6px 18px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 26%));
   --shadow-popover: var(--elev-3);
   --shadow-modal: var(--elev-5);
   /* Recessed canvas desk, continuous chrome, and discrete raised surfaces. */
-  --surface-chrome: light-dark(#fafafa, #242424);
-  --surface-sunken: light-dark(#eaeaea, #181818);
-  --surface-navigation: var(--surface-chrome);
+  --surface-chrome: light-dark(#fff, #232323);
+  --surface-sunken: light-dark(#efefef, #161616);
+  --surface-start: light-dark(#fafafa, #1d1d1d);
+  --surface-navigation: light-dark(#fcfcfc, #212121);
   --surface-raised: light-dark(#fff, #2b2b2b);
-  --surface-overlay: light-dark(#fff, #323232);
+  --surface-overlay: light-dark(#fff, #303030);
   --surface-top: light-dark(#fff, #2d2d2d);
-  --fill-subtle: light-dark(#efefef, rgb(255 255 255 / 7%));
+  --fill-subtle: light-dark(#f3f3f3, rgb(255 255 255 / 7%));
   --fill-strong: light-dark(#e5e5e5, rgb(255 255 255 / 13%));
   --field-surface: var(--fill-subtle);
   --field-surface-hover: light-dark(#e8e8e8, rgb(255 255 255 / 11%));
   /* Filled controls need no resting outline; retain the inset for stable geometry. */
   --field-border: transparent;
   --palette-swatch-edge: light-dark(#00000018, #888);
-  --control-selected-surface: light-dark(#e2e2e2, #474747);
-  --control-selected-hover: light-dark(#dadada, #515151);
-  --control-selected-active: light-dark(#cfcfcf, #414141);
+  --control-selected-surface: light-dark(#fff, #494949);
+  --control-selected-hover: light-dark(#fafafa, #525252);
+  --control-selected-active: light-dark(#e7e7e7, #424242);
   --control-selected-text: var(--text-primary);
-  --control-selected-border: light-dark(#757575, #999999);
+  --control-selected-border: light-dark(#8a8a8a, #a2a2a2);
   --tooltip-surface: light-dark(#202020, #fafafa);
   --tooltip-text: light-dark(#fafafa, #202020);
   --tooltip-border: light-dark(rgb(255 255 255 / 12%), rgb(0 0 0 / 12%));
@@ -139,7 +141,7 @@
   --success-text: light-dark(#16673c, var(--g-11));
   --warning-text: light-dark(#805300, var(--y-11));
   /* Use shadow, rather than inverted text ink, to avoid a pale halo in dark UI. */
-  --slide-shadow: 0 2px 6px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 28%)), 0 10px 28px light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 32%));
+  --slide-shadow: 0 1px 4px light-dark(rgb(0 0 0 / 9%), rgb(0 0 0 / 32%)), 0 12px 32px -8px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 42%));
   /* Canvas feedback has fixed semantic colors, independent of the UI palette. */
   --canvas-selection: #0c8ce9;
   --canvas-snap: #e5484d;
@@ -189,9 +191,9 @@ input[type='color'] { height: 32px; border-radius: var(--r-field); }
 .brand-button { font-size: var(--ui-body); letter-spacing: -.02em; }
 .brand-mark { width: 28px; height: 28px; }
 /* Panel widths and visibility are owned by app-motion.css and responsive.css. */
-.slide-rail, .property-panel { border-color: transparent; }
-.rail-head { height: 52px; padding: 0 16px; font-size: var(--ui-label); }
-.rail-head small { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.slide-rail, .property-panel { border-color: var(--border-subtle); }
+.rail-head { min-height: 52px; height: auto; flex-wrap: wrap; gap: 4px 8px; padding: 8px 12px; font-size: var(--ui-text); }
+.rail-head small { padding: 0; color: var(--text-secondary); font-size: var(--ui-meta); font-variant-numeric: tabular-nums; }
 .slide-list { padding: 0 16px 12px; gap: 12px; }
 .slide-thumb.slide-selected { background: var(--state-selected); border-radius: var(--r-item); }
 .slide-thumb.slide-selected .thumb-image { border-color: var(--border-strong); }
@@ -213,8 +215,8 @@ input[type='color'] { height: 32px; border-radius: var(--r-field); }
 .rail-head .rail-hidden-count { padding-left: 0; font-size: var(--ui-meta); font-weight: var(--ui-weight-normal); white-space: nowrap; }
 .thumb-number { font-size: var(--ui-meta); line-height: var(--ui-line-body); }
 .thumb-image { border-radius: var(--r-item); border-color: var(--border-subtle); }
-.rail-foot { padding: 12px 16px; gap: 8px; border-color: var(--border-subtle); }
-.rail-foot > .text-btn { justify-content: flex-start; }
+.rail-foot { padding: 10px 16px; gap: 8px; border-color: var(--border-subtle); }
+.rail-foot > .text-btn { justify-content: center; }
 .canvas-stage { padding: 64px 40px; }
 .canvas-meta { top: 22px; left: 28px; right: 28px; font-size: var(--ui-label); }
 .canvas-meta button { font-size: var(--ui-label); }

@@ -9,7 +9,7 @@
   import {ActionMenu,Button} from './ui';
   import AsyncFeature from './AsyncFeature.svelte';
   import AlignmentControls from './AlignmentControls.svelte';
-  import {selectedLayout} from '../core/object-layout';
+  import {groupMembers,selectedLayout} from '../core/object-layout';
   import {EnterGroupIcon} from './icons/workspace-icons';
   import {layoutIcons} from './icons/layout-icons';
   import BringForward from './icons/BringForward.svelte';
@@ -21,17 +21,17 @@
   const single=$derived(editor.selection.length===1), first=$derived(editor.selection[0]);
   const allLocked=$derived(editor.selection.length>0&&editor.selection.every(e=>e.locked));
   const blockedGroup=$derived(Boolean(editor.selectedContainer&&editor.slide&&selectionMembers(editor.slide,editor.selected,true,editor.selectedContainer).some(e=>e.locked)));
-  const unlockable=$derived(allLocked||blockedGroup);
-  const editable=$derived(editor.selection.filter(e=>!e.locked));
+  const unlockable=$derived(editor.selection.some(e=>e.locked)||blockedGroup);
   const grouped=$derived(Boolean(editor.selectedContainer));
   const block=$derived(editor.slide?.groups?.find(group=>group.id===editor.selectedContainer)?.block);
   const layout=$derived(editor.slide&&selectedLayout(editor.slide,editor.selected,editor.selectedContainer||(!editor.selectedContainer&&editor.selected.length>1?editor.editingGroup:'')));
+  const layoutBlocked=$derived(!layout&&!!editor.slide&&groupMembers(editor.slide,editor.selected,editor.selectedContainer).some(e=>e.locked));
 
 </script>
 {#if mode!=='more'&&editor.selection.length>1&&!allLocked}
   <AlignmentControls compact />
   {#if block}<Button disabled={blockedGroup} onclick={()=>editingBlock=editor.selectedContainer}>Edit block</Button>{:else if grouped}<button class="icon-btn" aria-label="Enter group" title="Enter group · Enter" onclick={event=>void objectAction(()=>editor.enterGroup(),event)}><EnterGroupIcon size={16}/></button>{/if}
-  <button class="icon-btn" class:compact-group-utility={grouped} class:compact-block-utility={Boolean(block)} aria-label={grouped?'Ungroup selection':'Group selection'} title={grouped?'Ungroup selection':'Group selection'} disabled={blockedGroup||!grouped&&editable.length<2} onclick={()=>editor.group(grouped)}>{#if grouped}<Ungroup size={16}/>{:else}<Group size={16}/>{/if}</button>
+  <button class="icon-btn" class:compact-group-utility={grouped} class:compact-block-utility={Boolean(block)} aria-label={grouped?'Ungroup selection':'Group selection'} title={grouped?'Ungroup selection':'Group selection'} disabled={grouped?blockedGroup:!editor.canGroupSelection} onclick={()=>editor.group(grouped)}>{#if grouped}<Ungroup size={16}/>{:else}<Group size={16}/>{/if}</button>
 {/if}
 {#if mode!=='primary'}
 {#if !allLocked&&editor.selection.some(e=>e.type!=='text')&&!(single&&first?.type==='line')}<button class="icon-btn" class:compact-group-utility={grouped} class:compact-block-utility={Boolean(block)} aria-label="Duplicate selection" title="Duplicate selection" onclick={event=>void objectAction(()=>editor.duplicateSelection(),event)}><Copy size={16}/></button>{/if}
@@ -48,8 +48,8 @@
   {label:'Send backward',icon:SendBackward,disabled:!canReorderSelection(editor.slide,editor.selected,-1,editor.selectionScope),onselect:()=>editor.reorderSelection(-1)},
   {label:'Bring to front',icon:BringToFront,disabled:!canReorderSelection(editor.slide,editor.selected,'front',editor.selectionScope),onselect:()=>editor.reorderSelection('front')},
   {label:'Send to back',icon:SendToBack,disabled:!canReorderSelection(editor.slide,editor.selected,'back',editor.selectionScope),onselect:()=>editor.reorderSelection('back')},
-  ...(layout||canAddAutoLayout(editor.selected.length,editor.selectedContainer)?[{label:layout?single&&!grouped?'Member layout properties':'Auto layout properties':'Add auto layout',icon:layoutIcons[layout?.direction??'horizontal'],disabled:allLocked||blockedGroup,onselect:()=>{if(!layout)editor.autoLayout();onproperties();}}]:[]),
-  ...(editor.selection.length>1?[{label:'Group selection',icon:Group,disabled:blockedGroup||editable.length<2,onselect:()=>editor.group()}]:[]),
+  ...(layout||canAddAutoLayout(editor.selected.length,editor.selectedContainer)?[{label:layout?single&&!grouped?'Member layout properties':'Auto layout properties':'Add auto layout',icon:layoutIcons[layout?.direction??'horizontal'],disabled:allLocked||blockedGroup||layoutBlocked,onselect:()=>{if(!layout)editor.autoLayout();onproperties();}}]:[]),
+  ...(!grouped&&editor.selection.length>1?[{label:'Group selection',icon:Group,disabled:!editor.canGroupSelection,onselect:()=>editor.group()}]:[]),
   ...(editor.selectedContainer?[{label:'Ungroup selection',icon:Ungroup,disabled:allLocked||blockedGroup,onselect:()=>editor.group(true)}]:[]),
   ...(single?[{label:'Select overlapping objects',icon:Layers,divider:true,onselect:()=>editor.layerPickerId=first.id}]:[]),
   {label:editor.additiveSelection?'Finish multiple selection':'Select multiple objects',icon:SquareDashedMousePointer,onselect:()=>editor.additiveSelection=!editor.additiveSelection},

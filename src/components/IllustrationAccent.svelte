@@ -30,7 +30,7 @@
   }
 </script>
 <div class="panel-section illustration-accent">
-  <h3><Palette size={13} />Recolor illustrations</h3>
+  <h3><Palette size={16} />Recolor illustrations</h3>
   <AccentPicker value={color} onchange={value => color = value} disabled={busy} />
   <label class="field-label">Scope<select aria-label="Scope of illustrations to recolor" bind:value={scope} disabled={busy}><option value="selection">Selection</option><option value="slide">This slide</option><option value="deck">All slides</option></select></label>
   {#if preview}<div class="accent-preview"><ResourceImage src={'/api/resources/preview?'+new URLSearchParams({id:preview,color,...(targets[0]?.element.resource?.graphicRecipe?{recipe:JSON.stringify(targets[0].element.resource.graphicRecipe)}:{})})} alt="Accent color preview" /></div>{/if}
@@ -39,5 +39,13 @@
   <button class="text-btn primary full" disabled={busy || (!changes.length && !(scope === 'deck' && editor.deck?.illustrationAccent !== color))} onclick={apply}><Palette size={14} />{busy ? 'Recoloring…' : scope === 'deck' ? 'Apply to all slides' : 'Apply accent'}</button>
 </div>
 <style>.illustration-accent h3{display:flex;align-items:center;gap:8px}.accent-preview{height:116px;margin-top:12px;background:repeating-conic-gradient(var(--surface-base) 0 25%,color-mix(in srgb,var(--surface-base),var(--text-primary) 7%) 0 50%) 0 0/16px 16px var(--surface-base);border:1px solid var(--border-default);border-radius:var(--r-item);display:flex;justify-content:center}.accent-preview :global(img){width:100%;height:100%;object-fit:contain}
+@media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+  /* This dialog already provides a gutter around its only section. */
+  :global(.modal-body):has(.illustration-accent) {scrollbar-gutter:auto}
+  .illustration-accent.panel-section {padding:0;border-bottom:0}
+  .illustration-accent h3 {font-weight:var(--ui-weight-medium)}
+  .illustration-accent h3 > :global(svg) {width:var(--icon-md);height:var(--icon-md);color:inherit}
+  .accent-preview {margin-top:0}
+}
 @media(forced-colors:active){.accent-preview{border-color:CanvasText}}
 </style>

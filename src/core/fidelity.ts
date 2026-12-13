@@ -1,18 +1,54 @@
-import type { Deck } from './model';
-export type FontAudit = {family: string; pages: number[]; status: 'embedded'|'loaded'|'local'|'missing'|'partial'; weights: number[]; missingWeights?: number[]};
-export function fontInventory(deck: Deck) {
+import type {Deck, TextRun} from './model';
+
+export type FontAudit = {
+  family: string;
+  status: 'embedded'|'loaded'|'local'|'missing'|'partial';
+  pages: number[];
+  weights: number[];
+  pagesByWeight: Record<number, number[]>;
+  missingWeights?: number[];
+};
+
+export function fontInventory(deck: Deck): FontAudit[] {
   const fonts = new Map<string, FontAudit>();
-  deck.slides.forEach((s, i) => s.elements.filter(e=>!e.hidden && ['text','table'].includes(e.type)).forEach(e => {
-    for (const r of [{fontFamily:e.fontFamily,fontWeight:e.fontWeight}, ...(e.runs ?? []).filter(r=>r.text.length), ...(e.paragraphs?.flatMap(p=>p.runs) ?? []).filter(r=>r.text.length), ...(e.paragraphs?.flatMap(p=>p.endStyle?[p.endStyle]:[]) ?? [])]) {
-      const family = r.fontFamily ?? e.fontFamily, weight = r.fontWeight ?? ('bold' in r && r.bold ? 700 : e.fontWeight);
-      const record = fonts.get(family) ?? {family,pages:[],status:'missing' as const,weights:[]};
-      if (!record.pages.includes(i+1)) record.pages.push(i+1);
-      if (!record.weights.includes(weight)) record.weights.push(weight);
-      fonts.set(family, record);
+  deck.slides.forEach((slide, index) => {
+    const page = index + 1;
+    for (const element of slide.elements) {
+      if (element.hidden || !['text', 'table'].includes(element.type)) continue;
+      function record(run?: TextRun) {
+        const family = run?.fontFamily || element.fontFamily;
+        const weight = run?.fontWeight ?? (run?.bold === undefined ? element.fontWeight : run.bold ? 700 : 400);
+        let font = fonts.get(family);
+        if (!font) {
+          font = {family, pages: [], status: 'missing', weights: [], pagesByWeight: {}};
+          fonts.set(family, font);
+        }
+        // Pages are traversed in order. Count a repeated run on the same page once.
+        if (font.pages.at(-1) !== page) font.pages.push(page);
+        if (!font.pagesByWeight[weight]) {
+          font.weights.push(weight);
+          font.pagesByWeight[weight] = [];
+        }
+        const pages = font.pagesByWeight[weight];
+        if (pages.at(-1) !== page) pages.push(page);
+      }
+      record();
+      for (const run of element.runs ?? []) if (run.text.length) record(run);
+      for (const paragraph of element.paragraphs ?? []) {
+        for (const run of paragraph.runs) if (run.text.length) record(run);
+        if (paragraph.endStyle) record(paragraph.endStyle);
+      }
     }
-  }));
+  });
   return [...fonts.values()];
 }
+
+/** Page numbers are one-based, just like the document-level font inventory. */
+export function missingFontUsage(font: FontAudit) {
+  const issues = font.status === 'missing' ? font.weights : font.status === 'partial' ? font.missingWeights ?? [] : [];
+  return [...issues].sort((a, b) => a - b).map(weight => ({weight, pages: font.pagesByWeight[weight]}));
+}
+
 export async function auditFonts(deck: Deck): Promise<FontAudit[]> {
   await document.fonts.ready;
   return Promise.all(fontInventory(deck).map(async f => {

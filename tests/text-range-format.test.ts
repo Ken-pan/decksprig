@@ -34,3 +34,15 @@ test('Unicode range boundaries never split emoji and the operation remains atomi
   assert.equal(after.revision,deck.revision+1);assert.equal(deck.slides[0].elements[0].runs,undefined);assert.equal(after.slides[0].elements[0].text,'A😀B');
   assert.deepEqual(textRangeStylePatch({...e,locked:true},{italic:true}),{});
 });
+
+test('a caret projects a complete adjacent grapheme and a partial range expands to its edges',()=>{
+  for(const glyph of ['🙂','👩‍💻','🇨🇳','👍🏽','❤️','e\u0301','𠮷']){
+    const e=element('text',{text:'中'+glyph+'Z',runs:[{text:'中'},{text:glyph,color:'#123456'},{text:'Z',underline:true}]});
+    const end=1+glyph.length;
+    const target=textRangeTarget(e,{start:end,end});
+    assert.equal(target.text,glyph);assert.deepEqual(target.paragraphs![0].runs,[e.runs![1]]);
+    const patch=textRangeStylePatch(e,{fontWeight:700},{start:2,end:1});
+    assert.deepEqual(patch.runs,[e.runs![0],{...e.runs![1],fontWeight:700},e.runs![2]]);
+    assert.deepEqual(textRangeStylePatch(e,{fontWeight:700},{start:2,end:2}),{});
+  }
+});
