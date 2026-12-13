@@ -276,7 +276,11 @@
         {#if recolorable}{#key editor.selected.join(',')}<AsyncFeature feature="resource-appearance" props={{}} />{/key}{/if}
         {#if single&&!e.sourceRegion&&!region}{#if e.fit==='cover'&&!editor.croppingId}<ImagePositionControls value={e} onchange={(patch,merge)=>editor.patch(patch,merge)}/>{/if}{#if e.fit==='crop'&&!editor.croppingId}<Button variant="quiet" class="full" onclick={()=>editor.croppingId=e.id}><Crop size={16}/>Edit crop</Button><p class="compact-hint">Double-click the image to crop.</p>{/if}{/if}
         <div class="inspector-actions"><Button variant="quiet" aria-label="Flip image horizontally" aria-pressed={mixed('flipX')?'mixed':e.flipX} onclick={()=>flip('flipX')}><FlipLeftRight size={16}/>Horizontal</Button><Button variant="quiet" aria-label="Flip image vertically" aria-pressed={mixed('flipY')?'mixed':e.flipY} onclick={()=>flip('flipY')}><FlipUpDown size={16}/>Vertical</Button></div>
-        {#if single}<Button variant="secondary" class="full" onclick={()=>onresources?.(e.id)}><Replace size={16}/>Replace image</Button>
+        {#if single}<Button variant="secondary" class="full" onclick={event => {
+          // WebKit does not focus the opener on a pointer click.
+          if (innerWidth > 1100) event.currentTarget.focus({preventScroll:true});
+          onresources?.(e.id);
+        }}><Replace size={16}/>Replace image</Button>
         {#if e.sourceRegion}<p class="compact-hint">Replace this source region to adjust its crop.</p>{/if}
         {#if e.resource}<details class="inspector-disclosure resource-provenance" bind:open={sections.provenance} use:uiDisclosure={next=>sections.provenance=next}><summary><span>More information</span><ChevronDown size={14}/></summary><div class="inspector-disclosure-body"><p>{e.resource.provider} · {e.resource.license}</p>{#if e.resource.creator}<p>{e.resource.id.startsWith("unsplash:")?"Photo by":"By"} <a href={e.resource.creatorUrl||e.resource.sourceUrl} target="_blank" rel="noopener noreferrer">{e.resource.creator}</a></p>{/if}{#if e.resource.attribution&&(!e.resource.creator||!e.resource.attribution.includes(e.resource.creator))}<p>{e.resource.attribution}</p>{/if}<div><a href={e.resource.sourceUrl} target="_blank" rel="noopener noreferrer">Original source</a> · <a href={e.resource.licenseUrl} target="_blank" rel="noopener noreferrer">License</a></div>{#if e.resource.licenseNotice}<p>{e.resource.licenseNotice}</p>{/if}</div></details>{/if}{/if}
       </InspectorSection>

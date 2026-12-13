@@ -18,6 +18,7 @@
   import type {GraphicRecipe} from '../core/graphic-recipe';
   import { countLabel } from "../core/ui-copy";
   import '../resources.css';
+  import { MediaQuery } from 'svelte/reactivity';
   import { innerWidth as viewportWidth } from 'svelte/reactivity/window';
   import { onMount, untrack, tick } from 'svelte';
   import { uiPresence, uiCollapse, uiChange, uiIndicator, uiDisclosure } from '../ui-motion';
@@ -105,6 +106,12 @@
   let detailUrl = $derived(selected ? imageUrl(selected,true,true) : '');
   let replacementImage = $derived(target && selected ? {...target, ...resourceReplacementPatch({src: previewUrl, resource: resourceMetadata(styledItem(selected)), name: selected.title}, replacementOptions)} : undefined);
   let selectedIndex = $derived(selected ? items.findIndex(matchesSelection) : -1);
+  const desktop = new MediaQuery('(min-width:1101px) and (hover:hover) and (pointer:fine)');
+  const desktopReplace = $derived(replacing && desktop.current);
+  // Keep the native Tab sequence when each tile also contains attribution links.
+  const roving = $derived(desktopReplace && !items.some(hasPhotoCredit));
+  let focusedIndex = $state(-1);
+  const entryIndex = $derived(focusedIndex >= 0 && focusedIndex < items.length ? focusedIndex : Math.max(0, selectedIndex));
   let favoriteCount = $derived(favorites.filter(e => favoriteView || kind === 'used' || e.resource.kind === kind).length);
   let previewReady=$derived(previewState==='ready' && (!selected?.id.startsWith('deck-graphics:') || JSON.stringify(recipe)===JSON.stringify(renderedRecipe)));
   $effect(() => {
@@ -141,6 +148,7 @@
   });
   function recipeSummary(item:ResourceItem) { const settings=normalizeGraphicRecipe(item.graphicRecipe||{});return `Ink ${Math.round(settings.strength*100)}% · Size ${settings.scale}× · Angle ${settings.rotation}° · ${item.color||'#26362c'}`; }
   function isGraphic(item: ResourceAttribution) { return item.id.startsWith('deck-graphics:'); }
+  function hasPhotoCredit(item: ResourceItem) { return item.id.startsWith('unsplash:') || item.id.startsWith('pexels:'); }
   function viewKey(item: ResourceAttribution) { return isGraphic(item) ? shelfKey(item) : item.id; }
   // A catalog card keeps its identity when its live color or recipe changes.
   // Saved variants of the same graphic have distinct shelf keys.
@@ -204,7 +212,7 @@
   }
   async function search(nextPage = 1, append = false) {
     clearTimeout(searchTimer); controller?.abort(); controller = new AbortController(); const current = ++request;
-    loading = true; if (errorRecovery === 'search') error = ''; if (!append && !importing) selected = null;
+    loading = true; if (errorRecovery === 'search') error = ''; if (!append && !importing) { selected = null; focusedIndex = -1; }
     savePreferences();
     try {
       if (kind === 'used' || scope !== 'browse') { items = localItems(); page = 1; total = items.length; hasMore = false; return; }
@@ -295,7 +303,9 @@
   function pick(item: ResourceItem, currentOnOpen = false, reveal = currentOnOpen) {
     if (!currentOnOpen) selectCurrentOnOpen = false;
     const enteringDetail = !showDetail;
-    rememberDraft(); resultScroll = resultsNode?.scrollTop ?? 0; selected = item; previewAttempt = 0;
+    rememberDraft();
+    if (!compact || !replacementDetails) resultScroll = resultsNode?.scrollTop ?? 0;
+    selected = item; focusedIndex = -1; previewAttempt = 0;
     if(isGraphic(item)){const draft=graphicDrafts.get(viewKey(item));recipe=normalizeGraphicRecipe(draft?.recipe||item.graphicRecipe||{});renderedRecipe={...recipe};}
     const themed = isThemedIllustration(item);
     const remembered = (isGraphic(item)?graphicDrafts.get(viewKey(item))?.color: picked.find(p => p.id === item.id)?.color) || (themed && scope === 'browse' && !currentOnOpen ? undefined : item.color);
@@ -304,11 +314,13 @@
     void tick().then(() => {
       if (disposed || !matchesSelection(item)) return;
       const detail = libraryNode?.querySelector<HTMLElement>('.resource-detail'); if (detail) detail.scrollTop = 0;
-      // Reveal once on restore or explicit preview navigation. Later scrolls
-      // and edits to the current graphic must not pull the list back.
-      if (reveal && list && list === resultsNode && list.scrollTop === scroll) {
+      // Opening the side preview narrows the grid. Reveal the new row once,
+      // keeping the wider grid's scroll position for Escape.
+      const reflow = desktopReplace && !compact && enteringDetail;
+      // WebKit can clamp scrollTop during reflow before this tick.
+      if (list && list === resultsNode && (reflow || (reveal && list.scrollTop === scroll)) && list.clientHeight) {
         revealChoice(list, selectedIndex);
-        resultScroll = list.scrollTop;
+        if (reveal) resultScroll = list.scrollTop;
       }
       if (enteringDetail && showDetail && selected?.id === item.id &&
         (compact && !currentOnOpen || window.matchMedia('(max-width: 600px)').matches)) {
@@ -342,7 +354,38 @@
     if(!selected || !isGraphic(selected)) picked = picked.map(item => selected ? item.id === selected.id ? {...item, color: value} : item : isThemedIllustration(item) ? {...item, color: value} : item);
     savePreferences();
   }
-  async function back() { rememberDraft(); const id = selected?.id; selected = null; replacementDetails = false; await tick(); if (resultsNode) { resultsNode.scrollTop = resultScroll; if (id) Array.from(resultsNode.querySelectorAll<HTMLButtonElement>('[data-resource-card]')).find(button => button.dataset.resourceId === id)?.focus({preventScroll: true}); } }
+  async function toggleReplacementDetails() {
+    if (!replacementDetails) resultScroll = resultsNode?.scrollTop ?? 0;
+    replacementDetails = !replacementDetails;
+    if (!desktopReplace) return;
+    await tick();
+    if (replacementDetails) {
+      libraryNode?.querySelector<HTMLButtonElement>('.resource-replacement-fit [aria-pressed="true"]')?.focus();
+    } else {
+      restoreCard(selectedIndex);
+    }
+  }
+  function restoreCard(index: number) {
+    if (!resultsNode) return;
+    resultsNode.scrollTop = resultScroll;
+    if (index < 0) {
+      if (desktopReplace) searchInput?.focus({preventScroll:true});
+      return;
+    }
+    // Esc can leave focus on the same button, so no focus event is fired.
+    if (roving) focusedIndex = index;
+    if (desktopReplace) revealChoice(resultsNode, index);
+    resultsNode.querySelectorAll<HTMLButtonElement>('[data-resource-card]')[index]?.focus({preventScroll:true});
+  }
+  async function back() {
+    if (desktopReplace && compact && replacementDetails) return toggleReplacementDetails();
+    rememberDraft();
+    const index = selectedIndex;
+    selected = null;
+    replacementDetails = false;
+    await tick();
+    restoreCard(index);
+  }
   function isPicked(item:ResourceItem) { return picked.some(p=>viewKey(p)===viewKey(styledItem(item))); }
   function togglePick(item: ResourceItem) {
     const existing=picked.find(p=>p===item),variant=existing||styledItem(item),key=viewKey(variant);
@@ -620,19 +663,25 @@
           {:else if scope !== 'browse'}<Button variant="secondary" onclick={() => switchScope('browse')}>Browse resources</Button>
           {:else if kind === 'used'}<Button variant="secondary" onclick={() => switchKind('illustration')}>Browse illustrations</Button>{/if}
         </EmptyState>
-      {:else}<div class="resource-grid" class:icon-grid={kind === 'icon' && !favoriteView} aria-busy={loading || importing}>
+      {:else}<div class="resource-grid" class:icon-grid={kind === 'icon' && !favoriteView} aria-busy={loading || importing}
+        role={roving ? 'group' : undefined} aria-label={roving ? 'Replacement options. Use arrow keys to browse and Enter to preview.' : undefined}>
         {#each items as item, index (viewKey(item))}<div class="resource-tile" use:contextActions={()=>({label:item.title,items:[
           {label:'Preview',icon:Eye,disabled:importing||loading,onselect:()=>pick(item)},
           {label:replacing?'Replace image':'Place on canvas',icon:replacing?Replace:Plus,disabled:importing||loading||Boolean(replacing&&replaceDisabled),onselect:()=>importItems([item],replacing)},
           {label:isFavorite(item)?'Remove from favorites':'Add to favorites',icon:Star,checked:isFavorite(item),divider:true,disabled:importing,onselect:()=>favorite(item)},
           ...(!compact&&!replacing?[{label:isPicked(item)?'Remove from selection':'Add to selection',icon:CheckSquare,checked:isPicked(item),disabled:importing,onselect:()=>{batchMode=true;togglePick(item);}}]:[]),
         ]})} class:selected={index === selectedIndex} class:picked={isPicked(item)}>
-          <button class="resource-preview-button" data-resource-card data-resource-id={item.id} aria-pressed={batchMode ? isPicked(item) : selected ? index === selectedIndex : null} disabled={importing || loading} onclick={event => tileClick(item, event)} onkeydown={event => gridKey(event, index)}>
-            <span class="sr-only">{batchMode ? 'Select' : 'Preview'} </span><div class="resource-thumb" class:graphic-background={isGraphicBackground(item.id)} class:vector={item.kind !== 'photo'} class:icon-preview={item.kind === 'icon'} class:art-preview={item.kind === 'illustration' && !isGraphicBackground(item.id)} class:soft-preview={canSoftenPreview(item, itemColor(item))} class:dark-preview={resourcePreviewBackground(item, itemColor(item)) === 'dark'}><ResourceImage src={imageUrl(item,isGraphicBackground(item.id))} alt="" loading="lazy" decoding="async" onload={e => { (e.currentTarget as HTMLImageElement).style.visibility = ''; e.currentTarget.parentElement?.classList.remove('failed'); }} onerror={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; e.currentTarget.parentElement?.classList.add('failed'); }} />{#if batchMode}<span class="resource-check" class:checked={isPicked(item)}>{#if isPicked(item)}<Check size={12} />{/if}</span>{/if}</div>
-            <strong title={item.title}>{item.title}</strong>{#if replacing && item.id === target?.resource?.id}<span class="resource-current-label">Current</span>{/if}{#if !item.id.startsWith('unsplash:') && !item.id.startsWith('pexels:')}<small>{item.kind === 'icon' ? item.provider : item.kind === 'photo' ? item.creator || item.provider : item.id.startsWith('deck-graphics:') ? isGraphicBackground(item.id) ? `${graphicInfo(item).familyLabel} · Detail` : `${graphicInfo(item).familyLabel} · Accent` : item.collection === 'blue-black' ? 'Recolorable' : item.collection === 'doodles' ? 'Hand-drawn' : 'Recolorable'}</small>{/if}
+          <button class="resource-preview-button" data-resource-card data-resource-id={item.id} aria-pressed={batchMode ? isPicked(item) : selected || roving ? index === selectedIndex : null}
+            tabindex={roving ? (index === entryIndex ? 0 : -1) : undefined}
+            onfocus={() => { if (roving) focusedIndex = index; }}
+            disabled={importing || loading} onclick={event => tileClick(item, event)} onkeydown={event => gridKey(event, index)}>
+            <span class="sr-only">{batchMode ? 'Select' : 'Preview'} </span><div class="resource-thumb" class:graphic-background={isGraphicBackground(item.id)} class:vector={item.kind !== 'photo'} class:icon-preview={item.kind === 'icon'} class:art-preview={item.kind === 'illustration' && !isGraphicBackground(item.id)} class:soft-preview={canSoftenPreview(item, itemColor(item))} class:dark-preview={resourcePreviewBackground(item, itemColor(item)) === 'dark'}><ResourceImage src={imageUrl(item,isGraphicBackground(item.id))} alt="" loading="lazy" decoding="async" onload={e => { (e.currentTarget as HTMLImageElement).style.visibility = ''; e.currentTarget.parentElement?.classList.remove('failed'); }} onerror={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; e.currentTarget.parentElement?.classList.add('failed'); }} />
+              {#if desktopReplace && index === selectedIndex}<span class="resource-preview-mark" aria-hidden="true"><Check size={12} strokeWidth={2.25}/></span>
+              {:else if batchMode}<span class="resource-check" class:checked={isPicked(item)}>{#if isPicked(item)}<Check size={12} />{/if}</span>{/if}</div>
+            <strong title={item.title}>{item.title}</strong>{#if replacing && item.id === target?.resource?.id}<span class="resource-current-label">Current</span>{/if}{#if !hasPhotoCredit(item)}<small>{item.kind === 'icon' ? item.provider : item.kind === 'photo' ? item.creator || item.provider : item.id.startsWith('deck-graphics:') ? isGraphicBackground(item.id) ? `${graphicInfo(item).familyLabel} · Detail` : `${graphicInfo(item).familyLabel} · Accent` : item.collection === 'blue-black' ? 'Recolorable' : item.collection === 'doodles' ? 'Hand-drawn' : 'Recolorable'}</small>{/if}
             {#if item.graphicRecipe}<small class="variant-summary" title={recipeSummary(item)}>{Math.round(item.graphicRecipe.strength*100)}% · {item.graphicRecipe.scale}× · {item.graphicRecipe.rotation}°</small>{/if}
           </button>
-          {#if item.id.startsWith('unsplash:') || item.id.startsWith('pexels:')}<div class="resource-photo-credit"><a href={item.creatorUrl || item.sourceUrl} target="_blank" rel="noopener noreferrer">{item.creator}</a><span>·</span><a href={item.id.startsWith('unsplash:') ? 'https://unsplash.com/?utm_source=deck_studio&utm_medium=referral' : 'https://www.pexels.com/'} target="_blank" rel="noopener noreferrer">{item.provider}</a></div>{/if}
+          {#if hasPhotoCredit(item)}<div class="resource-photo-credit"><a href={item.creatorUrl || item.sourceUrl} target="_blank" rel="noopener noreferrer">{item.creator}</a><span>·</span><a href={item.id.startsWith('unsplash:') ? 'https://unsplash.com/?utm_source=deck_studio&utm_medium=referral' : 'https://www.pexels.com/'} target="_blank" rel="noopener noreferrer">{item.provider}</a></div>{/if}
           {#if !replacing}<div class="resource-tile-actions" class:has-place={!batchMode}>
             {#if !compact}<Button kind="icon" class={isFavorite(item) ? "resource-favorite on" : "resource-favorite"} data-tooltip={isFavorite(item) ? 'Remove from favorites' : 'Add to favorites'} aria-label="{isFavorite(item) ? 'Remove from favorites' : 'Add to favorites'} {item.title}" aria-pressed={isFavorite(item)} disabled={importing} onclick={() => favorite(item)}><Star size={16} fill={isFavorite(item) ? 'currentColor' : 'none'} /></Button>{/if}
             {#if batchMode}<button class="resource-quick" aria-label="Preview {item.title}" disabled={importing} onclick={() => pick(item)}><Search size={16} /><span>Preview</span></button>
@@ -677,7 +726,7 @@
   </div>
   {#if compact && replacing}<div class="resource-replacement-footer ui-popover-more">
     <div class="resource-replacement-choice" role="status">
-      {#if selected}<div class="resource-choice-thumb" class:repeatable={isGraphicBackground(selected.id) && graphicInfo(selected).repeatable}>{#key previewUrl}<ResourceImage src={previewUrl} alt="" onload={() => previewState = 'ready'} onerror={() => previewState = 'error'} />{/key}</div><div><strong title={selected.title}>{selected.title}</strong><small>{currentChoice ? 'Current image' : previewState === 'error' ? 'Preview unavailable' : !previewReady ? 'Loading preview…' : 'Preview only'}</small></div><Button variant="quiet" size="sm" disabled={importing} aria-label={replacementDetails ? 'Browse resources' : 'Details · Fit, crop and source'} aria-expanded={replacementDetails} onclick={() => {replacementDetails = !replacementDetails;}}> {replacementDetails ? 'Browse' : 'Details'}</Button>
+      {#if selected}<div class="resource-choice-thumb" class:repeatable={isGraphicBackground(selected.id) && graphicInfo(selected).repeatable}>{#key previewUrl}<ResourceImage src={previewUrl} alt="" onload={() => previewState = 'ready'} onerror={() => previewState = 'error'} />{/key}</div><div><strong title={selected.title}>{selected.title}</strong><small>{currentChoice ? 'Current image' : previewState === 'error' ? 'Preview unavailable' : !previewReady ? 'Loading preview…' : 'Preview only'}</small></div><Button variant="quiet" size="sm" disabled={importing} aria-label={replacementDetails ? 'Browse resources' : 'Details · Fit, crop and source'} aria-expanded={replacementDetails} onclick={toggleReplacementDetails}> {replacementDetails ? 'Browse' : 'Details'}</Button>
       {:else}<p>Choose a replacement.</p>{/if}
     </div>
     {#if selected && previewState === 'error'}<Button variant="quiet" onclick={() => previewAttempt++}><RefreshCw size={16} />Retry preview</Button>{/if}

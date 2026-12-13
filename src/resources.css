@@ -455,6 +455,36 @@
   }
   .resource-modal .resource-detail .resource-replacement-fit + .hint {margin-bottom:16px}
   .resource-modal .resource-grid .resource-tile {scroll-margin-block:4px}
+  /* A persistent check marks the preview. Only keyboard focus gets a ring. */
+  .resource-library.replacing .resource-tile.selected .resource-thumb {
+    outline:1px solid var(--border-strong);
+    outline-offset:-1px;
+  }
+  .resource-library.replacing .resource-preview-button {scroll-margin-block:4px}
+  .resource-library.replacing .resource-preview-button:focus-visible {outline:none}
+  .resource-library.replacing .resource-tile .resource-preview-button:focus-visible .resource-thumb {
+    outline:2px solid var(--accent-line);
+    outline-offset:0;
+  }
+  .resource-preview-mark {
+    position:absolute;
+    top:4px;
+    right:4px;
+    display:grid;
+    place-items:center;
+    width:16px;
+    height:16px;
+    border-radius:50%;
+    /* The art underneath does not invert when the editor theme changes. */
+    background:#242528;
+    color:var(--surface-white);
+    box-shadow:0 0 0 1px currentColor;
+    pointer-events:none;
+  }
+  .resource-preview-mark > svg {width:var(--icon-xs);height:var(--icon-xs)}
+  @media (forced-colors:active) {
+    .resource-preview-mark {border:1px solid CanvasText}
+  }
   .resource-modal .resource-detail {border-color:var(--border-subtle)}
   .resource-modal .resource-nav {border-color:var(--border-subtle)}
   .workspace:not(.right-hidden) > .resource-popover {
