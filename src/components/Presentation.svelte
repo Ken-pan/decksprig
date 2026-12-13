@@ -1,13 +1,11 @@
 <script lang="ts">
-  import {slideSearchText} from '../core/slide-label';
+  import PresentationOverview from './PresentationOverview.svelte';
   import '../presentation.css';
   import type {PresentationCommandEvent} from '../core/presentation-command';
   import { onMount, tick, mount, unmount } from 'svelte';
-  import {EmptyState} from './ui';
   import { uiPresence } from '../ui-motion';
-  import { ArrowLeft, ArrowRight, RotateCcw, Maximize2, Minimize2, X, PanelRight, ExternalLink, Pause, Play, Grid2X2, Ellipsis, Search, CircleHelp, EyeOff } from '@lucide/svelte';
+  import { ArrowLeft, ArrowRight, RotateCcw, Maximize2, Minimize2, X, PanelRight, ExternalLink, Pause, Play, Grid2X2, Ellipsis, CircleHelp, MonitorOff } from '@lucide/svelte';
   import SlideCanvas from './SlideCanvas.svelte';
-  import SlideThumbnail from './SlideThumbnail.svelte';
   import SpeakerPanel from './SpeakerPanel.svelte';
   import PhotoCredits from './PhotoCredits.svelte';
   import { editor } from '../core/editor.svelte';
@@ -46,9 +44,9 @@
   let stageSize = $state({width: 0, height: 0});
   let canvasWidth = $derived(Math.min(stageSize.width, stageSize.height * deck.width / deck.height));
   let chrome = $state(false), finePointer = $state(true), isFullscreen = $state(false);
-  let panel = $state<'overview' | 'tools' | 'speaker' | 'help' | null>(null), search = $state(''), numberBuffer = $state(''), status = $state('');
+  let panel = $state<'overview' | 'tools' | 'speaker' | 'help' | null>(null), numberBuffer = $state(''), status = $state('');
   let panelTitle = $derived(panel === 'speaker' ? 'Speaker view' : panel === 'overview' ? 'All slides' : panel === 'tools' ? 'Presentation tools' : 'Keyboard shortcuts');
-  let searchInput = $state<HTMLInputElement>(), panelNode = $state<HTMLElement>();
+  let panelNode = $state<HTMLElement>();
   let pointer = $state<'none' | 'laser' | 'spotlight'>('none'), point = $state<{x: number; y: number} | null>(null);
   let autoplay = $state(false), interval = $state(10), loop = $state(false);
   let nativeTiming=$derived(nativeSlideTransition(slide.transition??{effect:'none',duration:100,easing:'linear'})?.timing);
@@ -64,7 +62,6 @@
   // svelte-ignore state_referenced_locally
   const session: SpeakerSession = $state({deck, original, index: 0, step: 0, steps: 0, elapsed: '00:00', timerRunning: true, blackout: false, notesSize: 18});
   $effect(() => { Object.assign(session, {deck, original, index, step, steps: orders.length, elapsed, timerRunning, blackout, notesSize}); });
-  let filteredSlides = $derived(deck.slides.map((s,i) => ({slide:s,index:i})).filter(s => !search.trim() || slideSearchText(s.slide,s.index).toLowerCase().includes(search.trim().toLowerCase())));
   onMount(()=>{const listener=async(event:Event)=>{const {action,resolve,reject}=(event as PresentationCommandEvent).detail;try{
     if(action.command==='next')go(1);if(action.command==='previous')go(-1);
     if(action.command==='go_to'){const next=deck.slides.findIndex(s=>s.id===action.slideId);if(next<0)throw new Error('Slide no longer exists.');jump(next);}
@@ -118,17 +115,29 @@
       else reveal();
     }, 1600);
   }
-  async function openPanel(next: typeof panel, trigger?: Event) {
+  let fromTools = $state(false);
+  async function backToTools() {
+    const source = panel;
+    if (source==='speaker' && speakerOpening) disposeSpeakerWindow();
+    fromTools=false;
+    panel='tools';
+    await tick();
+    const name=source==='overview'?'.player-overview-action':source==='speaker'?'.player-speaker-action':'.player-help';
+    panelNode?.querySelector<HTMLButtonElement>(name)?.focus();
+  }
+  async function openPanel(next: NonNullable<typeof panel>, trigger?: Event) {
     if (panel === next) { closePanel(); return; }
     if (!panel) lastPanelTrigger = trigger?.currentTarget as HTMLElement ?? document.activeElement as HTMLElement;
-    panel = next; search = ''; reveal(); await tick();
+    fromTools = panel === 'tools';
+    panel = next; numberBuffer = ''; point = null; reveal(); await tick();
     if (panel!==next) return;
-    if (next === 'overview') searchInput?.focus();
-    else if (next === 'speaker') panelNode?.querySelector<HTMLButtonElement>('.speaker-choice')?.focus();
+    if (next === 'overview') return;
+    if (next === 'speaker') panelNode?.querySelector<HTMLButtonElement>('.speaker-choice')?.focus();
     else panelNode?.focus();
   }
   function closePanel() {
     if (panel==='speaker' && speakerOpening) disposeSpeakerWindow();
+    fromTools=false;
     const origin=lastPanelTrigger;
     lastPanelTrigger=null;
     panel=null;
@@ -182,7 +191,7 @@
     if (target?.closest?.('dialog') && target.closest('dialog') !== viewer) return;
     if (target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])') && event.key !== 'Escape') return;
     if (target?.closest?.('.speaker-notes') && ['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(event.key)) return;
-    if (event.key === 'Escape') { event.preventDefault(); if (panel) closePanel(); else if (numberBuffer) numberBuffer = ''; else if (blackout) toggleBlackout(); else void close(); return; }
+    if (event.key === 'Escape') { event.preventDefault(); if (panel && fromTools) void backToTools(); else if (panel) closePanel(); else if (numberBuffer) numberBuffer = ''; else if (blackout) toggleBlackout(); else void close(); return; }
     if (panel) return;
     if (!numberBuffer && target?.closest?.('button,a') && [' ', 'Enter'].includes(event.key)) return;
     if (event.key === 'Tab') reveal();
@@ -195,15 +204,16 @@
       if (destination !== null) { autoplay = false; jump(destination); } else status = `Choose a slide from 1 to ${deck.slides.length}.`;
       numberBuffer = ''; return;
     }
-    if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(event.key)) { event.preventDefault(); go(1); }
-    else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); go(-1); }
+    if (['ArrowRight', 'ArrowDown', ' ', 'PageDown','Enter'].includes(event.key)) { event.preventDefault(); go(1); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp','Backspace'].includes(event.key)) { event.preventDefault(); go(-1); }
     else if (event.key === 'Home') { event.preventDefault(); autoplay = false; jump(visibleIndices[0]??index,0,true); }
     else if (event.key === 'End') { event.preventDefault(); autoplay = false; const last=visibleIndices.at(-1)??index; jump(last,original ? 0 : clickOrders(deck.slides[last]).length,true); }
     else {
       const key = event.key.toLowerCase();
-      if (['r','b','f','p','g','n','l','s','?'].includes(key)) event.preventDefault();
+      if (['r','b','f','p','g','n','l','s','?','.'].includes(key))event.preventDefault();
+      if(event.repeat)return;
       if (key === 'r') restart();
-      if (key === 'b') toggleBlackout();
+      if (key === 'b'||key==='.') toggleBlackout();
       if (key === 'f') void fullscreen();
       if (key === 'p') pause();
       if (key === 'g') void openPanel('overview');
@@ -420,13 +430,12 @@
   </div>
   {#if panel}
     <div class="player-overlay">
-      <section bind:this={panelNode} data-modal-tabs tabindex="-1" class="player-panel" class:speaker-options={panel === 'speaker'} class:overview={panel === 'overview'} aria-label={panelTitle} transition:uiPresence>
-        <header><h2>{panelTitle}</h2><button class="player-button" onclick={closePanel} aria-label="Close panel"><X size={20}/></button></header>
+      <section bind:this={panelNode} data-modal-tabs tabindex="-1" class="player-panel" class:speaker-options={panel === 'speaker'} class:overview={panel === 'overview'} class:tools={panel === 'tools'} aria-label={panelTitle} transition:uiPresence>
+        <header>
+          {#if fromTools}<button class="player-button" onclick={backToTools} aria-label="Back to presentation tools"><ArrowLeft size={18}/></button>{/if}
+          <h2>{panelTitle}</h2><button class="player-button" onclick={closePanel} aria-label="Close panel"><X size={20}/></button></header>
         {#if panel === 'overview'}
-          {#if visibleIndices.length < deck.slides.length}<p class="player-panel-summary">{visibleIndices.length} visible · {deck.slides.length-visibleIndices.length} hidden</p>{/if}
-          <label class="player-search"><Search size={18}/><input bind:this={searchInput} bind:value={search} aria-label="Search slides" placeholder="Find slide or text"/></label>
-          <div class="player-slide-grid">{#each filteredSlides as item (item.slide.id)}<button class="player-slide-option" class:current={item.index === index} aria-current={item.index === index ? 'page' : undefined} onclick={() => selectSlide(item.index)}><SlideThumbnail {deck} slide={item.slide} {original} active={item.index === index}/><span><span class="sr-only">Slide </span><strong>{String(item.index + 1).padStart(2,'0')}</strong>{#if item.slide.hidden}<span class="player-hidden-label"><EyeOff size={14} aria-hidden="true"/>Hidden</span>{/if}</span></button>{:else}<div class="player-empty"><EmptyState icon={Search} title="No matching slides" description="Try slide text or a slide number."><button class="player-button" onclick={()=>{search='';searchInput?.focus();}}>Clear search</button></EmptyState></div>{/each}</div>
-          <p class="player-panel-hint">Hidden slides are skipped during navigation. Choose any slide to show it, or type its number during the presentation and press Enter.</p>
+          <PresentationOverview {deck} {index} {original} onselect={selectSlide}/>
         {:else if panel === 'speaker'}
           <div class="speaker-choices">
             <div class="speaker-option">
@@ -445,16 +454,16 @@
           </div>
         {:else if panel === 'tools'}
           <div class="player-tools-grid">
-            <button class="player-tool" onclick={() => openPanel('overview')}><Grid2X2 size={18}/><span>All slides</span><kbd>G</kbd></button>
-            <button class="player-tool" onclick={toggleSpeakerView}><PanelRight size={18}/><span>{speakerWindowOpen ? 'Focus speaker window' : speaker ? 'Close speaker view' : 'Speaker view'}</span><kbd>N</kbd></button>
-            <button class="player-tool" onclick={restart}><RotateCcw size={18}/><span>Replay this slide</span><kbd>R</kbd></button>
+            <button class="player-tool player-overview-action" onclick={() => openPanel('overview')}><Grid2X2 size={18}/><span>All slides</span><kbd>G</kbd></button>
+            <button class="player-tool player-speaker-action" onclick={toggleSpeakerView}><PanelRight size={18}/><span>{speakerWindowOpen ? 'Focus speaker window' : speaker ? 'Close speaker view' : 'Speaker view'}</span><kbd>N</kbd></button>
+            <button class="player-tool" onclick={() => { lastPanelTrigger=canvas; closePanel(); restart(); }}><RotateCcw size={18}/><span>Replay this slide</span><kbd>R</kbd></button>
             <button class="player-tool" onclick={pause} disabled={(reduced || quiet)&&nativeTiming?.type!=='AFTER_DELAY'} aria-pressed={paused}>{#if paused}<Play size={18}/>{:else}<Pause size={18}/>{/if}<span>{paused ? 'Resume motion' : 'Pause motion'}</span><kbd>P</kbd></button>
-            <button class="player-tool" onclick={() => { toggleBlackout(); closePanel(); }} aria-pressed={blackout}><span class="player-black-icon"></span><span>{blackout ? 'Show presentation' : 'Black screen'}</span><kbd>B</kbd></button>
+            <button class="player-tool" onclick={() => { toggleBlackout(); closePanel(); }} aria-pressed={blackout}><MonitorOff size={18}/><span>{blackout ? 'Show presentation' : 'Black screen'}</span><kbd>B</kbd></button>
           </div>
           <label class="player-setting"><span>Pointer</span><select bind:value={pointer} onchange={() => { point = null; }} aria-label="Pointer mode"><option value="none">Off</option><option value="laser">Laser pointer</option><option value="spotlight">Spotlight</option></select></label>
           <label class="player-check"><input type="checkbox" checked={quiet || reduced} onchange={e => quiet = e.currentTarget.checked} disabled={reduced}/><span>Reduce slide motion{#if reduced}<small>Enabled by your system preference</small>{/if}</span></label>
           <div class="player-autoplay-settings"><div class="speaker-section-heading"><h3>Autoplay</h3><button class="player-button" aria-label={autoplay ? 'Stop autoplay' : 'Start autoplay'} onclick={() => { autoplay = !autoplay; if (autoplay) { paused = false; if (lastCue) jump(visibleIndices[0]??index); closePanel(); } }}>{#if autoplay}<Pause size={18}/>{:else}<Play size={18}/>{/if}<span>{autoplay ? 'Stop' : 'Start'}</span></button></div><label class="player-setting"><span>Time per slide or step</span><select bind:value={interval} aria-label="Autoplay interval">{#each [5,10,15,30] as seconds}<option value={seconds}>{seconds} seconds</option>{/each}</select></label><label class="player-check"><input type="checkbox" bind:checked={loop}/><span>Loop presentation</span></label><p class="player-panel-hint">Pauses for tools, black screen and prototype interaction. Manual navigation stops autoplay.</p></div>
-          <button class="player-tool" onclick={() => openPanel('help')}><CircleHelp size={18}/><span>Keyboard shortcuts</span><kbd>?</kbd></button>
+          <button class="player-tool player-help" onclick={() => openPanel('help')}><CircleHelp size={18}/><span>Keyboard shortcuts</span><kbd>?</kbd></button>
         {:else}
           <dl class="player-shortcuts"><div><dt>Next slide or step</dt><dd><kbd>→</kbd><kbd>Space</kbd></dd></div><div><dt>Previous slide or step</dt><dd><kbd>←</kbd></dd></div><div><dt>First / last slide</dt><dd><kbd>Home</kbd><kbd>End</kbd></dd></div><div><dt>Jump to a slide</dt><dd><kbd>1–{deck.slides.length}</kbd><kbd>Enter</kbd></dd></div><div><dt>All slides</dt><dd><kbd>G</kbd></dd></div><div><dt>Speaker view</dt><dd><kbd>N</kbd></dd></div><div><dt>Laser / spotlight</dt><dd><kbd>L</kbd><kbd>S</kbd></dd></div><div><dt>Black screen</dt><dd><kbd>B</kbd></dd></div><div><dt>Replay / pause motion</dt><dd><kbd>R</kbd><kbd>P</kbd></dd></div><div><dt>Full screen</dt><dd><kbd>F</kbd></dd></div><div><dt>Close panel / exit</dt><dd><kbd>Esc</kbd></dd></div></dl><p class="player-panel-hint">Click the slide or swipe horizontally to advance. Embedded prototypes keep their own controls.</p>
         {/if}

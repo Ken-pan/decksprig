@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { ChevronDown, FileText, Presentation, Globe, EyeOff } from '@lucide/svelte';
-  import { Button, SegmentedControl } from './ui';
+  import { FileText, Presentation, Globe, EyeOff } from '@lucide/svelte';
+  import { Button, Checkbox, Disclosure, SegmentedControl } from './ui';
   import Notice from './ui/Notice.svelte';
   import { editor } from '../core/editor.svelte';
   import { htmlDownloadNotice } from './export-html-scope';
-  import {uiDisclosure} from '../ui-motion';
   let {exportView, hiddenCount = 0, slideCount, referenceComplete, hasGoogleSource, hasKeynote, hasNativeSource, busy, exportKind, onView, onExport, onAttachSource}: {
     exportView: 'editable' | 'reference'; hiddenCount?: number; slideCount?: number; referenceComplete: boolean; hasGoogleSource: boolean; hasKeynote: boolean; hasNativeSource: boolean;
     busy: string; exportKind: string; onView: (value: 'editable' | 'reference') => void; onExport: (kind: string, excludeHtmlDetails?: boolean) => void; onAttachSource: () => void;
@@ -67,8 +66,7 @@
   {@render formatGroup('Share or print', reference ? ['pptx','keynote','pdf','html'] : ['pdf','html'])}
   {@render formatGroup('Back up your work', ['json'])}
 
-  <details class="export-more ui-control-disclosure" use:uiDisclosure>
-    <summary><span>More options</span><ChevronDown size={14} aria-hidden="true" /></summary>
+  <Disclosure class="export-more" label="More options" divided>
     <div class="export-formats" role="group" aria-label="More export formats">
       {#each formats.filter(format => ['potx','figma'].includes(format.id)) as format (format.id)}{@render formatButton(format)}{/each}
       {#each moreFormats as format (format.id)}{@render formatButton(format)}{/each}
@@ -84,7 +82,7 @@
     <div class="export-guidance">
       {#if !reference}<p>Fonts and effects may look different after export. Embedded prototypes need internet access.</p>{/if}
     </div>
-  </details>
+  </Disclosure>
 </div>
 
 {#snippet formatGroup(title: string, ids: string[])}
@@ -94,10 +92,7 @@
       <div class="export-html-scope" id={htmlNoticeId}>
         <Notice tone={excludeHtmlDetails ? 'info' : 'warning'} live={false} title={excludeHtmlDetails ? 'Filtered web page' : 'Before sharing the web page'} message={htmlNotice} messageId={`${htmlNoticeId}-details`}>
           {#snippet actions()}
-            <label class="ui-property-check">
-              <input type="checkbox" aria-describedby={`${htmlNoticeId}-details`} bind:checked={excludeHtmlDetails} disabled={Boolean(busy)} />
-              <span>Exclude these details from HTML</span>
-            </label>
+            <Checkbox label="Exclude these details from HTML" aria-describedby={`${htmlNoticeId}-details`} bind:checked={excludeHtmlDetails} disabled={Boolean(busy)} />
           {/snippet}
         </Notice>
       </div>
@@ -133,7 +128,7 @@
   .export-group { min-width: 0; }
   .export-html-scope { margin-block: var(--space-2) var(--space-1); }
   .export-html-scope :global(.ui-notice-actions) { margin-top: 4px; }
-  .export-html-scope .ui-property-check { font-size: var(--ui-text); font-weight: var(--ui-weight-medium); }
+  .export-html-scope :global(.ui-property-check) { font-size: var(--ui-text); font-weight: var(--ui-weight-medium); }
   /* Keep the disclosure in view when a keyboard user enters the format row. */
   .export-html-scope + .export-formats :global(.export-format) { scroll-margin-block-start: min(12rem, 52dvh); }
   .export-group h3, .export-source h3 { margin: 0 0 4px; font-size: var(--ui-label); font-weight: var(--ui-weight-semibold); }
@@ -161,24 +156,14 @@
   .export-copy strong { display: block; font-size: var(--ui-text); font-weight: var(--ui-weight-medium); line-height: var(--ui-line-body); }
   .export-copy small { display: flex; flex-wrap: wrap; column-gap: 8px; margin-top: 2px; color: var(--text-secondary); font-size: var(--ui-meta); line-height: var(--ui-line-body); }
   .export-suffix { white-space: nowrap; }
-  .export-more { border-top: 1px solid var(--border-subtle); }
-  .export-more > .export-availability { margin: 0 12px 8px; }
   .export-guidance { display: flex; flex-direction: column; gap: 4px; margin: 8px 8px 0; }
   .export-guidance p { margin: 0; }
   @media(min-width:1101px) and (hover:hover) and (pointer:fine) {
-    /* Keep the formats aligned to the title when the body starts scrolling. */
-    :global(.modal:has(.export-options)) {container-type:inline-size}
-    :global(.modal .modal-body:has(.export-options)) {scrollbar-gutter:stable both-edges;padding-inline:0}
-    .export-options {
-      width:min(100%,calc(100cqi - 2 * var(--dialog-gutter)));
-      margin-inline:auto;
-      gap:20px;
-    }
+    .export-options {gap:var(--dialog-section-gap)}
     .export-options .export-group h3 {font-size:var(--ui-text);margin-bottom:8px}
     .export-options .export-html-scope {margin-bottom:8px}
     .export-options :global(.export-format) {padding:8px;min-height:56px}
     .export-copy small {row-gap:2px}
-    .export-options .export-more {border-top:0}
   }
   @media (max-width: 480px) { .export-formats { grid-template-columns: minmax(0,1fr); } }
 </style>

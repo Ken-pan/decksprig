@@ -1,4 +1,7 @@
 <script lang="ts">
+  import DialogHeader from './ui/DialogHeader.svelte';
+  import {MediaQuery} from 'svelte/reactivity';
+  const coarse=new MediaQuery('(pointer:coarse)');
   import CellTextDetails from './CellTextDetails.svelte';
   import {numericFieldValidity} from './ui/numeric-validity.svelte';
   const numericFields=numericFieldValidity();
@@ -20,7 +23,7 @@
   import {editor} from '../core/editor.svelte';
   import {textSelectionState} from '../core/text-properties';
   import {textRangeStylePatch, textRangeTarget, type TextFormatPatch, type TextFormatState, type TextRange} from '../core/text-range-format';
-  let {inline=false,allowCaret=false,characters=false,opaqueColor=false,alignmentLabel='Paragraph alignment',readInline,onformat}: {inline?:boolean;allowCaret?:boolean;characters?:boolean;opaqueColor?:boolean;alignmentLabel?:string; readInline: () => TextFormatState | null; onformat: (patch: TextFormatPatch, range?: TextRange) => Promise<void> | void} = $props();
+  let {inline=false,allowCaret=false,characters=false,opaqueColor=false,alignmentLabel='Paragraph alignment',readInline,onformat,onfinish}: {onfinish?:(cancel?:boolean)=>void;inline?:boolean;allowCaret?:boolean;characters?:boolean;opaqueColor?:boolean;alignmentLabel?:string; readInline: () => TextFormatState | null; onformat: (patch: TextFormatPatch, range?: TextRange) => Promise<void> | void} = $props();
   let context=$state<TextFormatState|null>(null), menu=$state<'size'|'color'|'style'|''>(''), opened=$state(false);
   let popup=$state<HTMLDivElement>(), sizeButton=$state<HTMLButtonElement>(), colorButton=$state<HTMLButtonElement>(), styleButton=$state<HTMLButtonElement>();
   let numeric=$state<number|string|undefined>(''), hex=$state(''), colorValid=$state(true),generation=$state(0), popupFrame=0;
@@ -86,11 +89,17 @@
   }
   function formatKey(event: KeyboardEvent) {
     const key = event.key.toLowerCase(), target = event.target;
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || !(event.metaKey || event.ctrlKey) || !(event.shiftKey?key==='x':['b','i','u'].includes(key))) return;
+    const sizeStep=event.shiftKey?(event.code==='Period'?1:event.code==='Comma'?-1:0):0;
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || !(event.metaKey || event.ctrlKey) || !(event.shiftKey?key==='x'||sizeStep:['b','i','u'].includes(key))) return;
     if (!(target instanceof HTMLElement) || !target.closest('.canvas-stage,.layer-browser,.object-properties') || target.closest('input,textarea,select') || target.closest('[contenteditable="true"]') && !inline || document.querySelector('dialog:modal,[popover]:popover-open:not([role="tooltip"])')) return;
     event.preventDefault(); event.stopImmediatePropagation();
     refresh();
     if (event.repeat || disabled) return;
+    if(sizeStep){
+      if(!size.mixed&&size.value!=null)void apply({fontSize:Math.max(4,Math.min(500,size.value+sizeStep))});
+      else editor.notify('Select text with one font size first.');
+      return;
+    }
     void apply(key === 'b' ? {fontWeight: bold === true ? 400 : 700} : key === 'i' ? {italic: italic !== true} : key==='x'?{strikethrough:strike!==true,...(strike!==true?{underline:false}:{})}:{underline: underline !== true,...(underline!==true?{strikethrough:false}:{})});
   }
   onMount(()=>{
@@ -114,7 +123,7 @@
   <button bind:this={styleButton} class="text-btn quick-style" aria-label="More text formatting" title="More text formatting" aria-haspopup="dialog" aria-controls={id} aria-expanded={opened&&menu==='style'} disabled={disabled} onclick={event=>open('style',event)}><SlidersHorizontal size={16} aria-hidden="true"/><ChevronDown class="quick-chevron" size={14}/></button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div bind:this={popup} id={id} use:popoverFocus={{close:()=>popup?.hidePopover(), origin:()=>origin()}} popover="auto" data-text-formatting class="text-format-popover selection-tools-popover ui-property-surface canvas-controls-popover" role="dialog" tabindex="-1" aria-label={menu==='size'?'Text style and size options':menu==='color'?'Text color options':'Text formatting options'} onbeforetoggle={event=>opened=event.newState==='open'} onkeydowncapture={key}>
-    <header><strong>{menu==='size'?'Text style and size':menu==='color'?'Text color':'Text style'}</strong><button class="icon-btn" aria-label="Close text formatting" onclick={close}><X size={16}/></button></header>
+    <DialogHeader compact title={menu==='size'?'Text style and size':menu==='color'?'Text color':'Text style'} closeLabel="Close text formatting" onclose={close} />
     <div class="selection-format-body">
       {#key generation}{#if menu==='size'}
         <p class="hint">{inline?scope:linkedRole?`${TEXT_LABELS[linkedRole]} · ${typeOverrides?'Custom formatting':'Follows document styles'}`:'Choose a style to follow the document.'}</p>
@@ -134,6 +143,9 @@
     </div>
   </div>
 </div>
+{#if inline&&coarse.current&&onfinish}
+  <div class="selection-completion-actions"><button class="text-btn" aria-label="Done editing text" title="Done editing text" onpointerdown={event => event.preventDefault()} onclick={() => onfinish?.()}><Check size={16} /><span class="selection-completion-label">Done</span></button><button class="text-btn" aria-label="Cancel text editing" title="Cancel text editing" onpointerdown={event => event.preventDefault()} onclick={() => onfinish?.(true)}><X size={16}/><span class="selection-completion-label">Cancel</span></button></div>
+{/if}
 
 <style>
   .text-quick-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;flex:0 1 auto;min-width:0}.quick-size>span{display:inline-flex;align-items:baseline;gap:4px}.quick-size small{font-size:var(--ui-meta);color:var(--text-secondary)}.quick-size{min-width:60px;font-variant-numeric:tabular-nums;gap:4px}.quick-style{gap:4px}.text-color-glyph{font-size:16px;font-weight:var(--ui-weight-semibold);line-height:1}.size-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(4.5em,1fr));gap:4px}.size-presets>button{padding-inline:4px}

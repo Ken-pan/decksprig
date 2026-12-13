@@ -19,3 +19,10 @@ export function templatePageGrid(collection:CollectionId,page:LayoutId){
   };
   return {layout,content,columns,span,full:span(0,12),bottom:content.y+content.h};
 }
+
+/** Long covers keep the collection's placement and leave room for editable metadata. */
+export function longCoverMedia(grid:TemplatePageGrid,collection:string|undefined) {
+  if(collection==='proposal')return {x:0,w:1440,y:433,h:377};
+  if(collection==='review')return {...grid.span(7,5),y:387,h:353};
+  return {...grid.span(9,3),y:490,h:186};
+}

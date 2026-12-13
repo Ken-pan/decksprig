@@ -60,7 +60,7 @@ test('active object pointers and touch navigation block page keys until their re
 });
 
 test('existing modified zoom shortcuts remain intact and disposal removes page handling',()=>{
-  const h=harness();h.key('+',{ctrlKey:true});h.key('0',{metaKey:true});h.key('+');h.key('PageUp',{ctrlKey:true});assert.deepEqual(h.zooms,[1.1,'fit']);assert.deepEqual(h.pages,[]);
+  const h=harness();h.key('+',{ctrlKey:true});h.key('0',{metaKey:true});h.key('PageUp',{ctrlKey:true});assert.deepEqual(h.zooms,[1.1,'fit']);assert.deepEqual(h.pages,[]);
   h.action.destroy();assert.equal(h.key('PageDown').prevented,0);assert.deepEqual(h.pages,[]);
 });
 
@@ -124,5 +124,17 @@ test('selection view shortcuts leave no selection, drafts, pointers, controls an
     h.update({pageBlocked:true});assert.equal(key().prevented,0);assert.equal(h.key('!',{shiftKey:true,code:'Digit1'}).prevented,0);h.update({pageBlocked:false});
     h.pointer('pointerdown');assert.equal(key().prevented,0);h.pointer('pointercancel');h.surface('dialog');assert.equal(key().prevented,0);h.surface('popover');assert.equal(key().prevented,0);
     assert.deepEqual(h.zooms,[]);
+  }finally{h.action.destroy();}
+});
+
+test('plain zoom keys only work on an available canvas and leave fields, popups and composition alone',()=>{
+  const h=harness();
+  try{
+    for(const key of ['+','=','-'])assert.equal(h.key(key).prevented,1);
+    for(const kind of ['input','textarea','editable','button','prototype'])assert.equal(h.key('+',{target:h.target(kind)}).prevented,0);
+    for(const patch of [{isComposing:true},{keyCode:229},{altKey:true}])assert.equal(h.key('-',patch).prevented,0);
+    h.update({pageBlocked:true});assert.equal(h.key('+').prevented,0);
+    h.update({pageBlocked:false});h.surface('dialog');assert.equal(h.key('+').prevented,0);
+    assert.deepEqual(h.zooms,[1.1,1.1,.9]);
   }finally{h.action.destroy();}
 });

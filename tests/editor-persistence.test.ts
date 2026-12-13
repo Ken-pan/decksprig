@@ -647,3 +647,53 @@ test('document open restores isolated workspace positions without changing data,
   const before=writes.length;removed.scheduleSave=()=>{};removed.commit([{op:'rename_deck',title:'Rename only'}]);assert.equal(writes.length,before,'Ordinary edits do not serialize unchanged position records');
  }finally{globalThis.fetch=oldFetch;if(descriptor)Object.defineProperty(globalThis,'localStorage',descriptor);else delete(globalThis as{localStorage?:unknown}).localStorage;clearTimeout(e.timer);}
 });
+
+test('canvas duplication at a drag offset remaps nested groups, retains hidden members and leaves the clipboard alone',()=>{
+  const e=editingFixture();
+  e.scheduleSave=()=>{};
+  e.choose('t',false,true);e.copy();e.chooseGroup('outer');
+  const original=structuredClone(e.slide!.elements);
+  e.duplicateAt(['a','b','t','hidden'],132,-48);
+  assert.equal(e.error,'');assert.equal(e.past.length,1);
+  const copy=e.selectedContainer;
+  assert(copy&&copy!=='outer');
+  const nested=e.slide!.groups!.find(g=>g.parent===copy)!;
+  assert(nested&&nested.id!=='child');
+  const members=e.slide!.elements.filter(v=>v.group===nested.id);
+  assert.deepEqual(members.map(v=>[v.x,v.y,Boolean(v.hidden)]),[[232,52,false],[372,52,false],[152,-28,true]]);
+  assert.equal(e.selected.length,3);assert.equal(e.clipboard[0].id,'t');
+  assert.deepEqual(e.slide!.elements.slice(0,4),original);
+  e.undo();assert.deepEqual(e.slide!.elements,original);assert.equal(e.selectedContainer,'outer');
+  e.redo();assert.equal(e.selectedContainer,copy);
+});
+
+test('dragging a copy out of auto layout keeps the source order and free placement',async()=>{
+  const e=new Editor(),s=blankSlide();
+  s.elements=[element('rect',{id:'x',x:10}),element('rect',{id:'y',x:250})];
+  e.deck=newDeck('Flow copy',[s]);e.activeId=s.id;e.scheduleSave=()=>{};
+  e.selectAll();await e.autoLayout();
+  const layout=structuredClone(e.slide!.autoLayouts![0]),x=e.slide!.elements[0].x;
+  e.choose('x',false,true);e.duplicateAt(['x'],300,0);
+  assert.equal(e.error,'');assert.equal(e.selection.length,1);
+  assert.equal(e.selection[0].x,x+300);assert.equal(e.selection[0].group,undefined);
+  assert.deepEqual(e.slide!.autoLayouts![0],layout);
+  e.undo();assert.equal(e.slide!.elements.length,2);
+});
+
+test('slide copy drop supports the first slot and rejects stale drags',()=>{
+  const e=editingFixture();e.scheduleSave=()=>{};
+  const [first,second]=e.deck!.slides,drop={target:first.id,after:false,revision:e.deck!.revision};
+  const copies=e.duplicateSlides([second.id,first.id],drop);
+  assert.equal(copies.length,2);assert.deepEqual(e.deck!.slides.map(s=>s.id),[...copies,first.id,second.id]);
+  assert.deepEqual(e.selectedSlides,copies);assert.deepEqual(e.duplicateSlides([first.id],drop),[]);
+  e.undo();assert.deepEqual(e.deck!.slides.map(s=>s.id),[first.id,second.id]);
+});
+
+test('Duplicate repeats a drag offset until selection changes',()=>{
+  const e=new Editor(),s=blankSlide();
+  s.elements=[element('rect',{id:'source',x:80,y:100})];
+  e.deck=newDeck('Repeat',[s]);e.activeId=s.id;e.scheduleSave=()=>{};
+  e.choose('source');e.duplicateAt(e.selected,100,0);e.duplicateSelection();e.duplicateSelection();
+  assert.deepEqual(e.slide!.elements.map(v=>[v.x,v.y]),[[80,100],[180,100],[280,100],[380,100]]);
+  e.choose('source');e.duplicateSelection();assert.equal(e.selection[0].x,104);assert.equal(e.selection[0].y,124);
+});

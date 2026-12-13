@@ -1,4 +1,5 @@
 <script module lang="ts">
+  export {insertedElement,placementHistoryMatch} from '../core/insertion';
   export {default as InsertionStatus} from './InsertionStatus.svelte';
 </script>
 
@@ -18,6 +19,9 @@
   import {isDrawingElement} from '../core/drawing-identity';
   import {shapePath,shapePreview,shadowFilter} from '../core/shape-geometry';
   import {canEditText, isTextShape, shapeTextElement, shapeTextPatch} from '../core/shape-text';
+  import {shapeFillStyle} from '../core/image-style';
+  import {shapeAtPoint} from '../core/shape-image';
+  import {cornerOffset,draggedRadius} from '../core/rectangle-corner';
   import {isShapeTool} from '../core/shapes';
   import type { DeckBlock } from '../core/deck-blocks';
   import DeckBlockPreview from './DeckBlockPreview.svelte';
@@ -40,7 +44,7 @@
   import {themedImagePreview} from '../core/theme-artwork';
   import {isRegionFill} from '../core/resource-purpose';
   import ResourceImage from './ResourceImage.svelte';
-  import {descendants,treeSelection,ancestorIds,groupBox,groupMarquee,selectionRoots,editingSelectionScope,individualSelectionScope} from '../core/container-tree';
+  import {descendants,ancestorIds,groupBox,groupMarquee,selectionRoots,editingSelectionScope,individualSelectionScope} from '../core/container-tree';
   import { onMount, tick, untrack } from 'svelte';
   import {observeCanvasWidth} from '../core/canvas-width';
   import type { Deck, Slide, SlideElement } from '../core/model';
@@ -93,7 +97,7 @@
   // Saved layout-guide preferences also load them when the canvas opens.
   $effect(()=>{if(interactive&&(editor.selected.length||editor.layoutGuides))loadCanvasGuides();});
   import { mobileTextPresentation } from '../core/text-editing';
-  let {deck, slide: sourceSlide, interactive = false, original = false, thumbnail = false, layoutWidth, playback = false, step = 0, replay = 0, reduced = false, paused = false, entering = false, restored = false, sharedIds = [], clientId = '', insertTool = null, insertImage = null, insertBlock = null, onplace, oninsertcancel, oninsertpreview, ontextdraft, oncellselection, onprototype, onprototypeinteraction}: {deck: Pick<Deck, 'width' | 'height'> & Partial<Pick<Deck, 'fonts' | 'onlineFonts' | 'designSystem'>>; slide: Slide; interactive?: boolean; original?: boolean; thumbnail?: boolean; layoutWidth?: number; playback?: boolean; step?: number; replay?: number; reduced?: boolean; paused?: boolean; entering?: boolean; restored?: boolean; sharedIds?: string[]; clientId?: string; insertTool?: CanvasTool|null; insertImage?: SlideElement|null; insertBlock?: DeckBlock|null; onplace?: (type:InsertTool, geometry:InsertGeometry, revision:number, slideId:string, text?:string, style?:Partial<SlideElement>) => void; oninsertcancel?: () => void; oninsertpreview?: (size:string, adjusted:boolean) => void; ontextdraft?: (active:boolean) => void; oncellselection?: (active:boolean) => void; onprototype?: (element: SlideElement) => void; onprototypeinteraction?: (id: string, active: boolean) => void} = $props();
+  let {deck, slide: sourceSlide, fillTarget='', interactive = false, original = false, thumbnail = false, layoutWidth, playback = false, step = 0, replay = 0, reduced = false, paused = false, entering = false, restored = false, sharedIds = [], clientId = '', insertTool = null, insertImage = null, insertBlock = null, onplace, oninsertcancel, oninsertpreview, ontextdraft, oncellselection, onprototype, onprototypeinteraction}: {deck: Pick<Deck, 'width' | 'height'> & Partial<Pick<Deck, 'fonts' | 'onlineFonts' | 'designSystem'>>; slide: Slide; fillTarget?:string; interactive?: boolean; original?: boolean; thumbnail?: boolean; layoutWidth?: number; playback?: boolean; step?: number; replay?: number; reduced?: boolean; paused?: boolean; entering?: boolean; restored?: boolean; sharedIds?: string[]; clientId?: string; insertTool?: CanvasTool|null; insertImage?: SlideElement|null; insertBlock?: DeckBlock|null; onplace?: (type:InsertTool, geometry:InsertGeometry, revision:number, slideId:string, text?:string, style?:Partial<SlideElement>) => void; oninsertcancel?: () => void; oninsertpreview?: (size:string, adjusted:boolean) => void; ontextdraft?: (active:boolean) => void; oncellselection?: (active:boolean) => void; onprototype?: (element: SlideElement) => void; onprototypeinteraction?: (id: string, active: boolean) => void} = $props();
   let fontEpoch = $state(0), dataEditorId = $state('');
   const dataElement = $derived(sourceSlide.elements.find(e=>e.id===dataEditorId));
   let chartTextEditor=$state<{id:string;target:ChartTextTarget}|null>(null);
@@ -136,6 +140,10 @@
       const g=gesture,to=resizedLayoutFrame(g.base,g.dx,g.dy,g.corner,g.proportional);
       return resolveSlideTextSizing(layoutResizePreview(source,g.layoutId!,to,layoutHandleAxes(g.corner,g.proportional)),deck);
     }
+    if(gesture?.mode==='radius'&&gesture.active){
+      const {id,radius}=gesture;
+      return {...source,elements:source.elements.map(e=>e.id===id?{...e,radius:radius??e.radius}:e)};
+    }
     if(gesture?.mode==='resize'&&gesture.active){
       const g=gesture,patch=manualTextSizing(g.base,manualLayoutSizing(g.base,resizeFromCorner(g.base,g.dx,g.dy,g.corner,g.proportional)));
       return resolveSlideTextSizing({...source,elements:source.elements.map(e=>e.id===g.id?{...e,...patch}:e)},deck);
@@ -158,6 +166,12 @@
       untrack(() => { if (gesture || marquee || insertion) cancelPointer(); });
     }
     lastScale = next;
+  });
+  import {canvasHand} from '../canvas-hand';
+  $effect(()=>{
+    if(!interactive||original||insertTool||editor.editingId||editor.croppingId||textDraft||cellEditor)return;
+    const stage=host?.closest<HTMLElement>('.canvas-stage');
+    if(stage)return canvasHand(stage,id=>editor.choose(id,editor.additiveSelection));
   });
   let editing = $derived(interactive && !original ? editor.editingId : '');
   const sizingFrames=$derived(new Set(sourceSlide.elements.filter(e=>e.group&&sourceSlide.groups?.some(g=>g.id===e.group&&g.block)&&isBlockSizingFrame(e)).map(e=>e.id)));
@@ -354,14 +368,16 @@
   $effect(()=>{
     if(textDraft&&(!interactive||original||textDraft.deckId!==editor.deck?.id||textDraft.slideId!==slide.id||textDraft.revision!==editor.deck?.revision)){textDraft=null;draftLayout=null;ontextdraft?.(false);}
   });
-  let gesture = $state<{id: string; targetId?:string; tapTarget?:string; layoutId?:string; ids: string[]; x: number; y: number; dx: number; dy: number; mode: 'move' | 'resize' | 'scale' | 'layout-resize' | 'rotate'; rotation?:RotationGesture; members?:SlideElement[]; context?:string; corner: ResizeHandle; base: SlideElement; pointerId: number; pointerType: string; active: boolean; proportional: boolean; revision:number; slideId:string;deckId:string;altPick:boolean;toggleSelection:boolean;axis?:Axis;clientX:number;clientY:number;startPoint:Point;shift:boolean;alt:boolean} | null>(null);
+  let gesture = $state<{id: string; targetId?:string; tapTarget?:string; layoutId?:string; ids: string[]; x: number; y: number; dx: number; dy: number; mode: 'move' | 'resize' | 'scale' | 'layout-resize' | 'rotate' | 'radius'; radius?:number; rotation?:RotationGesture; members?:SlideElement[]; context?:string; corner: ResizeHandle; base: SlideElement; pointerId: number; pointerType: string; active: boolean; proportional: boolean; revision:number; slideId:string;deckId:string;altPick:boolean;toggleSelection:boolean;axis?:Axis;clientX:number;clientY:number;startPoint:Point;shift:boolean;alt:boolean} | null>(null);
   let canvasScene:CanvasMoveScene|null=null;
   let canvasDrop=$state.raw<CanvasDrop|null>(null);
   let shownDrop=$derived(canvasDrop&&(canvasDrop.flow||canvasDrop.reparent||canvasDrop.reason)?canvasDrop:null);
   let marquee=$state<{pointerId:number;client:Point;start:Point;end:Point;base:string[];baseGroup:string;baseScope:string;baseIndividual:boolean;scope:string;individual:boolean;mode:'intersect'|'contain';additive:boolean;active:boolean;external:boolean;revision:number;slideId:string;deckId:string;clickId?:string}|null>(null);
   const selectedIds = $derived(new Set(editor.selected));
   const gestureIds = $derived(new Set(gesture?.ids ?? []));
-  let gestureCursor = $derived(gesture?.active ? gesture.mode === 'rotate' ? rotationTools?.cursor ?? 'crosshair' : gesture.mode !== 'move' ? resizeCursor(gesture.base, gesture.corner) : 'grabbing' : marquee?.active ? 'crosshair' : insertion?.active ? insertion.type === 'text' ? 'text' : 'crosshair' : null);
+  const copying=$derived(gesture?.mode==='move'&&gesture.active&&gesture.alt);
+  let freeMove=false;
+  let gestureCursor = $derived(gesture?.active ? gesture.mode==='radius' ? resizeCursor(gesture.base,'nw') : gesture.mode === 'rotate' ? rotationTools?.cursor ?? 'crosshair' : gesture.mode !== 'move' ? resizeCursor(gesture.base, gesture.corner) : copying ? 'copy' : 'grabbing' : marquee?.active ? 'crosshair' : insertion?.active ? insertion.type === 'text' ? 'text' : 'crosshair' : null);
   $effect(() => { if (gestureCursor) return holdPointerCursor(gestureCursor); });
   let picker=$state<HTMLDivElement>();
   let stack=$state<SlideElement[]>([]);
@@ -422,7 +438,7 @@
     }
     return {x,y,w,h};
   }
-  function position(e:SlideElement){const {x,y,w,h}=previewPosition(e);return `left:${fmt(x)};top:${fmt(y)};width:${fmt(w)};height:${fmt(h)};transform:rotate(${e.rotation}deg) scale(${e.flipX?-1:1},${e.flipY?-1:1});`;}
+  function position(e:SlideElement,stationary=false){const {x,y,w,h}=stationary?e:previewPosition(e);return `left:${fmt(x)};top:${fmt(y)};width:${fmt(w)};height:${fmt(h)};transform:rotate(${e.rotation}deg) scale(${e.flipX?-1:1},${e.flipY?-1:1});`;}
   function visual(e: SlideElement) {
     return `font-family:${fontStack(e.fontFamily, editor.deck?.onlineFonts?.find(f => sameFontFamily(f.family,e.fontFamily))?.category)};font-size:${e.fontSize}px;font-weight:${e.fontWeight};font-style:${e.italic ? 'italic' : 'normal'};text-decoration:${e.type==='text'||e.type==='table'?'none':e.underline?'underline':'none'};line-height:${e.lineHeight};letter-spacing:${e.letterSpacing}px;text-align:${e.align};color:${e.fill};`;
   }
@@ -439,7 +455,7 @@
     if(!(event.metaKey||event.ctrlKey||event.altKey&&(!anchor||Math.hypot(p.x-anchor.x,p.y-anchor.y)*scale>10)))return false;
     event.stopPropagation();beginMarquee(event);return true;
   }
-  function start(event: PointerEvent, e: SlideElement, mode: 'move' | 'resize' = 'move', corner: ResizeHandle = 'se', containerId='',captureTarget?:HTMLElement) {
+  function start(event: PointerEvent, e: SlideElement, mode: 'move' | 'resize' | 'radius' = 'move', corner: ResizeHandle = 'se', containerId='',captureTarget?:HTMLElement) {
     if (!interactive || original || e.designPattern || editor.croppingId || event.button !== 0) return;
     const control=(event.target as Element).closest('button,a,input,textarea,select,[contenteditable="true"]');
     if(mode==='move'&&control&&control!==event.currentTarget&&(event.currentTarget as Element).contains(control))return;
@@ -459,15 +475,14 @@
     (captureTarget??event.currentTarget as HTMLElement).focus({preventScroll: true});
     const current=slide.elements.find(item=>item.id===e.id);if(!current){cancelPointer();return;}e=current;
     if(mode==='move')holdToPick(event);
-    if(editor.selectedContainer&&descendants(slide,editor.selectedContainer).some(e=>e.locked))return;
+    if(!altPick&&editor.selectedContainer&&descendants(slide,editor.selectedContainer).some(e=>e.locked))return;
     if (e.locked || (!altPick&&!selectedIds.has(e.id))) return;
-    const targetIds=altPick&&!selectedIds.has(e.id)?treeSelection(slide,e.id):editor.selected;
-    const context=editor.selectionScope,ids = mode === 'resize' ? [e.id] : selectionMembers(slide,targetIds,false,context).map(e=>e.id);
-    if(!ids.includes(e.id))return;
+    const context=editor.selectionScope,ids = mode === 'resize' || altPick ? [e.id] : selectionMembers(slide,editor.selected,false,context).map(e=>e.id);
+    if(!altPick&&!ids.includes(e.id))return;
     event.preventDefault();
-    canvasScene=null;canvasDrop=null;
+    freeMove=false;canvasScene=null;canvasDrop=null;
     gesture = {id: e.id, targetId, tapTarget, ids, x: event.clientX, y: event.clientY, dx: 0, dy: 0, mode,context, corner, base: {...e}, pointerId: event.pointerId, pointerType: event.pointerType, active: false, proportional: keepsAspectRatio(e, event.shiftKey),revision:editor.deck!.revision,slideId:slide.id,deckId:editor.deck!.id,altPick,toggleSelection,clientX:event.clientX,clientY:event.clientY,startPoint:canvasPoint(event.clientX,event.clientY),shift:event.shiftKey,alt:event.altKey};
-    snapGuides=[];snapScene=createSnapScene(deck,slide,ids,editor.selected,context);
+    snapGuides=[];snapScene=mode==='move'||mode==='radius'?null:createSnapScene(deck,slide,ids,editor.selected,context);
     capturePointer(event,captureTarget);
   }
   function startScale(event:PointerEvent,corner:ResizeHandle){
@@ -500,7 +515,14 @@
     }
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     if (!gesture.active && !passedDragThreshold(event.clientX - gesture.x, event.clientY - gesture.y, gesture.pointerType)) return;
-    if(gesture.altPick&&!gesture.active){pendingPicker=null;if(!editor.selected.includes(gesture.id))editor.choose(gesture.id,event.shiftKey||editor.additiveSelection);if(!editor.selected.includes(gesture.id)){cancelPointer();return;}gesture={...gesture,context:editor.selectionScope,ids:selectionMembers(slide,editor.selected,false,editor.selectionScope).map(e=>e.id)};snapScene=createSnapScene(deck,slide,gesture.ids,editor.selected,gesture.context);}
+    if(gesture.altPick&&!gesture.active){
+      pendingPicker=null;
+      // Shift constrains a copy even when the pointer starts on an unselected object.
+      if(!editor.selected.includes(gesture.id))editor.choose(gesture.targetId??gesture.id);
+      const ids=selectionMembers(slide,editor.selected,false,editor.selectionScope).map(e=>e.id);
+      if(!ids.includes(gesture.id)){cancelPointer();return;}
+      gesture={...gesture,context:editor.selectionScope,ids};
+    }
     // Start the gesture and latch modifier changes synchronously. A burst of
     // steady movement needs only its newest position for the next paint.
     if(!gesture.active||gesture.shift!==event.shiftKey||gesture.alt!==event.altKey){
@@ -523,6 +545,10 @@
     editor.hovered='';
     if(gesture.mode==='rotate'&&gesture.rotation&&rotationTools){gesture={...gesture,rotation:rotationTools.update(gesture.rotation,canvasPoint(clientX,clientY),shift,{enabled:editor.snapping,alt,scale,pointerType:gesture.pointerType}),clientX,clientY,shift,alt,active:true};return;}
     const current=canvasPoint(clientX,clientY),rawX=current.x-gesture.startPoint.x,rawY=current.y-gesture.startPoint.y;
+    if(gesture.mode==='radius'){
+      gesture={...gesture,radius:draggedRadius(gesture.base,scale,rawX,rawY),clientX,clientY,active:true,shift,alt};
+      return;
+    }
     const axis=gesture.mode==='move'&&shift?(gesture.axis??(Math.abs(rawX)>=Math.abs(rawY)?'x':'y')):undefined;
     const proportional = gesture.mode==='layout-resize'?shift&&Boolean(layoutAxes?.h):gesture.mode==='scale'?resizingGroup||selectionKeepsRatio(gesture.members!,shift,Boolean(layoutSelection)):keepsAspectRatio(gesture.base, shift);
     const g=gesture;
@@ -531,13 +557,17 @@
       const preview=resolveSlideTextSizing(layoutResizePreview(sourceSlide,g.layoutId!,frame,layoutHandleAxes(g.corner,proportional)),deck);
       return groupBox(preview,g.layoutId!)??frame;
     }):undefined;
-    if(g.mode==='move'){
+    if(g.mode==='move'&&(!g.active||g.alt!==alt)){
+      canvasScene=null;canvasDrop=null;snapGuides=[];
+      snapScene=createSnapScene(deck,slide,g.ids,editor.selected,g.context,alt);
+    }
+    if(g.mode==='move'&&!alt){
       canvasScene??=createCanvasMoveScene(slide,g.ids,g.context);
       // Hit testing follows the pointer, never a snapping correction or animated box.
       const dx=axis==='y'?0:rawX,dy=axis==='x'?0:rawY;
       canvasDrop=canvasScene.target({x:g.startPoint.x+dx,y:g.startPoint.y+dy},dx,dy,(g.pointerType==='touch'?10:6)/scale);
     }
-    const options={scale,pointerType:g.pointerType,enabled:editor.snapping&&!alt&&!(g.mode==='move'&&canvasScene?.flowInteraction),grid:editor.snapToIncrement,constraint:axis,previous:snapGuides,resize};
+    const options={scale,pointerType:g.pointerType,enabled:editor.snapping&&!(g.mode==='move'?freeMove||canvasScene?.flowInteraction:alt),grid:editor.snapToIncrement,constraint:axis,previous:snapGuides,resize};
     const result=snapScene ? gesture.mode==='move'?snapMove(snapScene,rawX,rawY,options):snapResize(snapScene,gesture.base,rawX,rawY,gesture.corner,proportional,options) : {dx:rawX,dy:rawY,guides:[]};
     snapGuides=result.guides;
     gesture={...gesture,dx:result.dx,dy:result.dy,axis,clientX,clientY,shift,alt,active:true,proportional};
@@ -584,6 +614,7 @@
     if (!gesture) return;
     if(gesture.active)updatePreview(event.clientX,event.clientY,event.shiftKey,event.altKey);
     const g = gesture,scene=canvasScene,drop=canvasDrop;
+    freeMove=false;
     const settle=g.active&&g.mode==='move'&&scene?.flowInteraction?captureCanvasLayout(host):undefined;
     pendingDrag=undefined;gesture = null;canvasScene=null;canvasDrop=null; snapGuides=[];snapScene=null;cancelAnimationFrame(panFrame);panFrame=0;
     releasePointer();
@@ -595,6 +626,15 @@
       return;
     }
     if(editor.deck?.id!==g.deckId||editor.deck.revision!==g.revision||slide.id!==g.slideId){cancelCanvasLayoutMotion(host);return;}
+    if(g.mode==='move'&&g.alt){
+      editor.duplicateAt(g.ids,g.dx,g.dy);
+      void focusCanvasSelection();
+      return;
+    }
+    if(g.mode==='radius'){
+      if(g.radius!==undefined&&g.radius!==g.base.radius)editor.commit([{op:'update_element',slideId:g.slideId,elementId:g.id,patch:{radius:g.radius}}],'','manual',g.revision);
+      void focusCanvasSelection();return;
+    }
     if(drop?.reason){void settle?.();editor.notify(drop.reason, 'warning');return;}
     if(g.mode==='move'&&scene&&drop){const ops=scene.operations(drop,g.dx,g.dy);if(ops.length){editor.commit(ops,'','manual',g.revision);if(editor.deck.revision!==g.revision)selectMovedLayers(editor,scene.roots,drop.parent);}void settle?.();return;}
     if(g.mode==='rotate'&&g.rotation&&rotationTools){const ops=rotationTools.operations(sourceSlide,g.rotation);if(ops.length)editor.commit(ops,'','manual',g.revision);void focusCanvasSelection();return;}
@@ -691,6 +731,7 @@
   function elementKey(event: KeyboardEvent, e: SlideElement) {
     if (!interactive || event.target !== event.currentTarget || editing || event.isComposing || event.keyCode===229) return;
     if (event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
+    if(event.key==='F2'&&event.shiftKey)return;
     if (event.key === 'Enter' || event.key === ' ' || event.key === 'F2') {
       event.preventDefault(); event.stopPropagation();
       if(event.key==='Enter'&&event.shiftKey){editor.selectParent();void focusCanvasSelection();return;}
@@ -713,6 +754,13 @@
       bodyEditor?.enter(mobileTextEditing?undefined:point);
     });
   });
+  export function imageFillTarget(event:DragEvent) {
+    if(!interactive||original||editing||textDraft||editor.croppingId||event.shiftKey)return '';
+    const point=canvasPoint(event.clientX,event.clientY);
+    if(point.x<0||point.y<0||point.x>deck.width||point.y>deck.height)return '';
+    const target=shapeAtPoint(slide.elements,point);
+    return target&&!sizingFrames.has(target.id)?target.id:'';
+  }
   function canvasPoint(x:number,y:number):Point{const r=host.getBoundingClientRect();return {x:(x-r.left)/scale,y:(y-r.top)/scale};}
   function startMarquee(event:PointerEvent){
     if(!interactive||original||event.button!==0||event.target!==event.currentTarget)return;
@@ -740,7 +788,7 @@
     if(marquee&&editor.deck?.id===marquee.deckId&&editor.deck.revision===marquee.revision&&editor.activeId===marquee.slideId&&editor.editingGroup===marquee.scope){editor.selected=marquee.base;editor.selectedGroup=marquee.baseGroup;editor.editingGroupId=marquee.baseScope;editor.individualSelection=marquee.baseIndividual;}
     pendingDrag=undefined;gesture=null;canvasScene=null;canvasDrop=null;marquee=null;snapGuides=[];snapScene=null;cancelAnimationFrame(panFrame);panFrame=0;
     releasePointer();
-    pendingPicker=null;clearTimeout(pickerTimer);
+    freeMove=false;pendingPicker=null;clearTimeout(pickerTimer);
     if(heldPoint){pendingPicker=heldPoint;deferredPicker();}
   }
   function deferredPicker(){
@@ -811,13 +859,19 @@
     if((gesture||marquee)&&!event.isComposing){
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelPointer();}
       else if(marquee&&['Alt','Shift','Meta','Control'].includes(event.key)){marquee={...marquee,mode:event.altKey?'contain':'intersect',individual:event.metaKey||event.ctrlKey,additive:event.shiftKey||editor.additiveSelection};applyMarquee();}
-      else if(event.metaKey||event.ctrlKey)cancelPointer();
+      else if(gesture?.active&&gesture.mode==='move'&&event.key==='Control'){
+        freeMove=event.ctrlKey;
+        const point=pendingDrag;
+        pendingDrag=undefined;
+        updatePreview(point?.x??gesture.clientX,point?.y??gesture.clientY,event.shiftKey,event.altKey);
+      }
+      else if(event.metaKey||event.ctrlKey&&!freeMove)cancelPointer();
       else if(gesture?.active&&(event.key==='Alt'||event.key==='Shift')){
         const point=pendingDrag;
         pendingDrag=undefined;
         updatePreview(point?.x??gesture.clientX,point?.y??gesture.clientY,event.shiftKey,event.altKey);
       }
-      else if(event.key.startsWith('Arrow')){event.preventDefault();event.stopPropagation();}
+      else if(event.type==='keydown'&&!['Alt','Shift'].includes(event.key)){event.preventDefault();event.stopPropagation();}
     }
   }
   onMount(() => {
@@ -921,15 +975,7 @@
         {#await containersView then Containers}{#if Containers}<Containers.default mode="hit" {slide} page={deck} selected={selectionUnits} onhover={hoverCanvas} onleave={leaveCanvas} onstart={startContainer}/>{/if}{/await}
       {/if}
       {#each slide.elements.filter(e => !e.hidden) as e (e.id)}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_static_element_interactions -->
-        <div class="slide-element" class:is-erasing={erasingIds.includes(e.id)} class:decorative-pattern={e.designPattern} class:block-sizing-frame={sizingFrames.has(e.id)} class:shape-frame={interactive&&!original&&(['line','ellipse','diamond'].includes(e.type)||Boolean(e.shape))} class:is-selected={interactive && selectedIds.has(e.id)} class:is-hovered={interactive && editor.hovered === e.id} class:is-locked={e.locked} class:is-movable={movableIds.has(e.id)} class:is-dragging={gesture?.active && gestureIds.has(e.id)} class:text-element={e.type === 'text'} class:editing={editing === e.id}
-          style={position(e)} style:mix-blend-mode={e.blendMode??'normal'} data-element-id={e.id} data-element-type={e.type} aria-busy={loadingTextId===e.id?true:undefined} aria-hidden={e.designPattern||sizingFrames.has(e.id)?true:undefined} tabindex={interactive&&!e.designPattern&&!sizingFrames.has(e.id) ? 0 : undefined}
-          role={interactive&&!e.designPattern&&!sizingFrames.has(e.id) ? editing===e.id?'group':'button' : undefined} aria-label={interactive&&!e.designPattern ? `${e.name}${e.locked ? ' · Locked' : ''}` : undefined} aria-pressed={interactive&&!e.designPattern&&editing!==e.id ? selectedIds.has(e.id) : undefined}
-          onkeydown={(ev) => elementKey(ev, e)}
-          onpointerenter={ev=>hoverCanvas(ev,e.id)} onpointermove={ev=>hoverCanvas(ev,e.id)} onpointerleave={()=>leaveCanvas(e.id)}
-          onfocus={(ev) => { if (interactive && ev.target === ev.currentTarget && !editing && ev.currentTarget.matches(':focus-visible')) editor.hovered = ''; }} onblur={(ev) => { if (interactive && ev.target === ev.currentTarget && editor.hovered === e.id) editor.hovered = ''; }}
-          onpointerdown={(event) => {const cell=e.type==='table'?(event.target as Element).closest<HTMLElement>('[data-table-row]'):null;tablePointerCell=cell?{id:e.id,row:Number(cell.dataset.tableRow),column:Number(cell.dataset.tableColumn)}:null;start(event,e);}}
-          ondblclick={(event) => { if(!interactive||original||e.designPattern)return;event.stopPropagation();if(editing===e.id||editor.drillInto(e.id))return;if(canEditText(e))edit(e,{left:event.clientX,top:event.clientY});else {editor.choose(e.id,false,true);if(!e.locked&&e.type==='table'){const cell=(event.target as Element).closest<HTMLElement>('[data-table-row]');const hit=tablePointerCell?.id===e.id?tablePointerCell:null;openCell(e.id,Number(cell?.dataset.tableRow??hit?.row??0),Number(cell?.dataset.tableColumn??hit?.column??0));}else if(!e.locked&&e.type==='chart')openChartPoint(e.id);else if(!e.locked&&e.type==='image'&&!e.sourceRegion&&!isDrawingElement(e))editor.croppingId=e.id;} }}>
+        {#snippet artwork()}
           <div class="element-motion" use:lazyElementPlayback={{slide,elementId:e.id,animation:e.animation,enabled:playback,step,replay,reduced,paused,entering,restored,shared:sharedIds.includes(e.id)}}>
           <div class="element-visual" style:visibility={interactive&&editor.croppingId===e.id?'hidden':undefined} style:opacity={e.opacity} style:filter={shadowFilter(e)}>
           {#if e.type === 'prototype' && e.prototype}
@@ -940,11 +986,14 @@
           {:else if e.type === 'image'}
             <div class="image-clip" style:border-radius={fmt(e.radius)}>{#if e.sourceRegion && !slide.source?.render && !e.src}<div class="source-object-placeholder">Attach a source PDF to display this shape</div>{:else}<AsyncFeature feature="framed-image" props={{thumbnail,image:e.sourceRegion&&slide.source?.render?{...e,crop:e.sourceRegion}:e,src:e.sourceRegion&&slide.source?.render?slide.source.render:renderedImage(e)}}/>{/if}</div>
           {:else if e.type === 'diamond' || e.type === 'rect' && e.shape}
-            <svg class="shape-svg" viewBox="0 0 {e.w} {e.h}" aria-hidden="true"><path style:pointer-events={e.designPattern?'none':'auto'} d={shapePath(e)} fill={e.fill} stroke={e.stroke} stroke-width={e.strokeWidth} /></svg>
+            {#if e.src}<div class="shape-image" style:clip-path={`path('${shapePath(e)}')`}><ResourceImage src={e.src} style={shapeFillStyle(e)} {thumbnail} alt="" draggable="false"/></div>{/if}
+            <svg class="shape-svg" viewBox="0 0 {e.w} {e.h}" aria-hidden="true"><path style:pointer-events={e.designPattern?'none':'auto'} d={shapePath(e)} fill={e.src?'transparent':e.fill} stroke={e.stroke} stroke-width={e.strokeWidth} /></svg>
           {:else if e.type === 'line'}
             <svg class="shape-svg" viewBox="0 0 {e.w} {e.h}" aria-hidden="true">{@html lineMarkup(e)}</svg>
           {:else if e.type === 'rect' || e.type === 'ellipse'}
-            <div class="shape-content" style:pointer-events={e.designPattern||sizingFrames.has(e.id)?'none':'auto'} style:background={e.fill} style:border="{e.strokeWidth}px solid {e.stroke}" style:border-radius={e.type === 'ellipse' ? '50%' : fmt(e.radius)}></div>
+            <div class="shape-content" style:pointer-events={e.designPattern||sizingFrames.has(e.id)?'none':'auto'} style:background={e.src?'transparent':e.fill} style:border="{e.strokeWidth}px solid {e.stroke}" style:border-radius={e.type === 'ellipse' ? '50%' : fmt(e.radius)}>
+              {#if e.src}<ResourceImage src={e.src} style={shapeFillStyle(e)} {thumbnail} alt="" draggable="false"/>{/if}
+            </div>
           {:else if e.type === 'table'}
             {#if TableGrid&&interactive&&!original&&!e.locked&&!e.designPattern&&selectedLeaves.has(e.id)&&editor.selected.length===1&&!editor.selectedContainer&&!gesture}
               <TableGrid element={tableDraft(e)} system={deck.designSystem} {scale} style={visual(e)} activeCell={cellEditor?.id===e.id?{row:cellPreview?.row??cellEditor.row,column:cellPreview?.column??cellEditor.column}:undefined} oncell={(row,column,initialValue)=>openCell(e.id,row,column,initialValue)} onselection={oncellselection} onrange={(range,moving,resizing)=>tableInteraction={id:e.id,range,moving,resizing}} onmove={event=>start(event,e,'move','se','',host?.querySelector<HTMLElement>(`[data-element-id="${e.id}"]`)??undefined)}/>
@@ -958,6 +1007,22 @@
           {:else if isTextShape(e) && (e.text || editing === e.id)}{@render elementText(shapeTextElement(e), true)}{/if}
           </div>
           </div>
+        {/snippet}
+        {#if copying&&gestureIds.has(e.id)}
+          <div class="slide-element copy-origin" class:text-element={e.type==='text'} inert aria-hidden="true" style={position(e,true)} style:mix-blend-mode={e.blendMode??'normal'}>
+            {@render artwork()}
+          </div>
+        {/if}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_static_element_interactions -->
+        <div class="slide-element" class:fill-target={fillTarget===e.id} class:is-erasing={erasingIds.includes(e.id)} class:decorative-pattern={e.designPattern} class:block-sizing-frame={sizingFrames.has(e.id)} class:shape-frame={interactive&&!original&&(['line','ellipse','diamond'].includes(e.type)||Boolean(e.shape))} class:is-selected={interactive && selectedIds.has(e.id)} class:is-hovered={interactive && editor.hovered === e.id} class:is-locked={e.locked} class:is-movable={movableIds.has(e.id)} class:is-dragging={gesture?.active && gestureIds.has(e.id)} class:text-element={e.type === 'text'} class:editing={editing === e.id}
+          style={position(e)} style:mix-blend-mode={e.blendMode??'normal'} data-element-id={e.id} data-element-type={e.type} aria-busy={loadingTextId===e.id?true:undefined} aria-hidden={e.designPattern||sizingFrames.has(e.id)?true:undefined} tabindex={interactive&&!e.designPattern&&!sizingFrames.has(e.id) ? 0 : undefined}
+          role={interactive&&!e.designPattern&&!sizingFrames.has(e.id) ? editing===e.id?'group':'button' : undefined} aria-label={interactive&&!e.designPattern ? `${e.name}${e.locked ? ' · Locked' : ''}` : undefined} aria-pressed={interactive&&!e.designPattern&&editing!==e.id ? selectedIds.has(e.id) : undefined}
+          onkeydown={(ev) => elementKey(ev, e)}
+          onpointerenter={ev=>hoverCanvas(ev,e.id)} onpointermove={ev=>hoverCanvas(ev,e.id)} onpointerleave={()=>leaveCanvas(e.id)}
+          onfocus={(ev) => { if (interactive && ev.target === ev.currentTarget && !editing && ev.currentTarget.matches(':focus-visible')) editor.hovered = ''; }} onblur={(ev) => { if (interactive && ev.target === ev.currentTarget && editor.hovered === e.id) editor.hovered = ''; }}
+          onpointerdown={(event) => {const cell=e.type==='table'?(event.target as Element).closest<HTMLElement>('[data-table-row]'):null;tablePointerCell=cell?{id:e.id,row:Number(cell.dataset.tableRow),column:Number(cell.dataset.tableColumn)}:null;start(event,e);}}
+          ondblclick={(event) => { if(!interactive||original||e.designPattern)return;event.stopPropagation();if(editing===e.id||editor.drillInto(e.id))return;if(canEditText(e))edit(e,{left:event.clientX,top:event.clientY});else {editor.choose(e.id,false,true);if(!e.locked&&e.type==='table'){const cell=(event.target as Element).closest<HTMLElement>('[data-table-row]');const hit=tablePointerCell?.id===e.id?tablePointerCell:null;openCell(e.id,Number(cell?.dataset.tableRow??hit?.row??0),Number(cell?.dataset.tableColumn??hit?.column??0));}else if(!e.locked&&e.type==='chart')openChartPoint(e.id);else if(!e.locked&&e.type==='image'&&!e.sourceRegion&&!isDrawingElement(e))editor.croppingId=e.id;} }}>
+          {@render artwork()}
           {#if ChartPointInteraction&&interactive&&!original&&!e.locked&&!e.designPattern&&e.type==='chart'&&selectedLeaves.has(e.id)&&editor.selected.length===1&&!editor.selectedContainer&&!gesture&&!editing}<ChartPointInteraction element={e} {scale} onselection={oncellselection} disabled={Boolean(chartValueId||chartTextEditor)} onpreview={chart=>chartValuePreview=chart?{id:e.id,chart}:null}/>{/if}
           {#if TableColumnHandles&&interactive&&!original&&!e.locked&&!e.designPattern&&e.type==='table'&&selectedLeaves.has(e.id)&&editor.selected.length===1&&!editor.selectedContainer&&!cellEditor&&!gesture&&!editing&&!(tableInteraction?.id===e.id&&(tableInteraction.moving||tableInteraction.resizing))}<TableColumnHandles range={tableInteraction?.id===e.id?tableInteraction.range:undefined} element={e} {scale} system={deck.designSystem} onpreview={style=>columnPreview=style?{id:e.id,style}:null}/>{/if}
           {#if interactive&&!e.designPattern&&e.type==='line'}<svg class="line-hit" viewBox="0 0 {e.w} {e.h}" aria-hidden="true"><path d={lineGeometry(e).path} fill="none" stroke="transparent" stroke-width={Math.max(e.strokeWidth||2,16/scale)} style:pointer-events="stroke" /></svg>{/if}
@@ -1029,6 +1094,14 @@
               {#if selectedIds.has(e.id)}{#each boxResizeHandles as corner}
                 <button class="resize-handle {corner}" class:table-resize={e.type==='table'&&tableInteraction?.id===e.id&&tableInteraction.resizing} class:resize-edge={corner.length===1} class:gesture-handle={gesture?.active&&gesture.mode==='resize'&&gesture.id===e.id&&gesture.corner===corner} tabindex="-1" aria-label="Resize object · {corner}" style:cursor={resizeCursor(e, corner as ResizeHandle)} style:--handle-unit="{1 / scale}px" onpointerdown={(event) => start(event, e, 'resize', corner as ResizeHandle)}></button>
               {/each}
+              {#if e.type==='rect'&&!e.shape&&!e.designPattern&&Math.min(e.w,e.h)*scale>=64&&(!gesture||gesture.mode==='radius')}
+                {@const offset=cornerOffset(e,scale)}
+                <button class="resize-handle radius-handle" class:gesture-handle={gesture?.active} tabindex="-1"
+                  title="Drag to adjust corner radius" aria-label="Adjust corner radius"
+                  style:--handle-unit="{1/scale}px" style:left={fmt(offset)} style:top={fmt(offset)}
+                  style:cursor={resizeCursor(e,'nw')} onpointerdown={event=>start(event,e,'radius','nw')}></button>
+                {#if gesture?.active}<div class="marquee-readout" style:left={fmt(offset+14/scale)} style:top={fmt(offset+14/scale)}>R {e.radius} px</div>{/if}
+              {/if}
               {#if RotationHandles&&rotationTools?.allowed(sourceSlide,[e],true)}<RotationHandles {scale} onstart={event=>startRotate(event,e)}/>{/if}
               {/if}
             {/if}
@@ -1038,13 +1111,17 @@
           {#if bounds||editor.selectedContainer&&scaleFrame}{@const outline=bounds??scaleFrame!}<div class="multi-selection-outline" class:container-frame={Boolean(editor.selectedContainer)} data-selected-container={editor.selectedContainer||undefined} data-resize-kind={resizingLayout?'layout':resizingGroup?'group':'selection'} style:transform={gesture?.mode==='rotate'&&gesture.active?`rotate(${gesture.rotation?.angle??0}deg)`:undefined} style:left={fmt(outline.x - 1 / scale)} style:top={fmt(outline.y - 1 / scale)} style:width={fmt(outline.w + 2 / scale)} style:height={fmt(outline.h + 2 / scale)}>{#if (scaleMembers.length>1||editor.selectedContainer&&scaleMembers.length)&&!editor.additiveSelection&&!editor.selection.some(e=>e.locked)}{#each selectionHandles as corner}<button class="resize-handle {corner}" class:resize-edge={corner.length===1} class:gesture-handle={gesture?.active&&(gesture.mode==='scale'||gesture.mode==='layout-resize')&&gesture.corner===corner} tabindex="-1" aria-label="{resizingLayout?'Resize layout':resizingGroup?'Scale group':'Scale selection'} · {corner}" title={resizingLayout?'Resize layout frame; contents follow layout rules':'Scale contents together'} style:cursor={resizeCursor({...scaleMembers[0],rotation:0,flipX:false,flipY:false,type:'rect'},corner)} style:--handle-unit="{1 / scale}px" onpointerdown={event=>startScale(event,corner as ResizeHandle)}></button>{/each}{#if RotationHandles&&rotationTools?.allowed(sourceSlide,scaleMembers,false)}<RotationHandles {scale} label="selection" onstart={event=>startRotate(event)}/>{/if}{/if}</div>{/if}
         </div>
       {/if}
+      {#if insertion?.active&&insertPreview}
+        <div class="marquee-readout placement-size" style:left={fmt(Math.max(0,Math.min(deck.width-140/scale,insertPreview.x)))}
+          style:top={fmt(insertPreview.y>32/scale?insertPreview.y-30/scale:insertPreview.y+8/scale)}>{previewSize}</div>
+      {/if}
       {#if transformReadout&&!displayGuides.length&&bounds}<div class="marquee-readout" style:left={fmt(Math.max(0,Math.min(deck.width-220/scale,bounds.x)))} style:top={fmt(Math.max(0,Math.min(deck.height-28/scale,bounds.y+bounds.h+34/scale)))}>{transformReadout}</div>{/if}
     </div>
   {/if}
   {#if interactive}<p class="sr-only" role="status">{canvasDrop?.reason??canvasDrop?.label??''}</p>{/if}
   {#if interactive}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div bind:this={picker} use:popoverFocus={{close:()=>picker?.hidePopover(),origin:()=>pickerOrigin}} popover="auto" class="canvas-layer-picker" role="dialog" tabindex="-1" aria-label="Select an object here" onkeydown={pickerKey}>
+    <div bind:this={picker} use:popoverFocus={{close:()=>picker?.hidePopover(),origin:()=>pickerOrigin}} popover="auto" class="ui-dialog-popover canvas-layer-picker" role="dialog" tabindex="-1" aria-label="Select an object here" onkeydown={pickerKey}>
       <p>Objects here <small>Front to back</small></p>
       {#each stack as e(e.id)}<button aria-pressed={selectedIds.has(e.id)} onclick={()=>pickLayer(e)}><span title={e.name}>{e.name}</span><small>{e.locked?'Locked':elementLabel(e)}</small></button>{/each}
     </div>
@@ -1105,7 +1182,7 @@
   .container-frame{border-style:solid}
   .marquee{position:absolute;z-index:40;border:calc(1px / var(--canvas-scale)) solid var(--canvas-selection);background:color-mix(in srgb,var(--canvas-selection) 9%,transparent);pointer-events:none}
   .marquee-readout{position:absolute;z-index:42;padding:calc(4px / var(--canvas-scale)) calc(8px / var(--canvas-scale));background:var(--surface-overlay);color:var(--text-primary);border-radius:calc(4px / var(--canvas-scale));font:calc(var(--ui-meta) / var(--canvas-scale))/1.4 var(--font-ui);white-space:nowrap;pointer-events:none}
-  .canvas-layer-picker{position:fixed;margin:0;width:min(248px,calc(100vw - 24px));max-height:min(360px,calc(100dvh - 24px));overflow:auto;border:1px solid var(--overlay-border);border-radius:var(--r-popover);padding:8px;background:var(--surface-overlay);color:var(--text-primary);box-shadow:var(--shadow-popover);font:var(--ui-label)/var(--ui-line-body) var(--font-ui)}
+  .canvas-layer-picker{position:fixed;margin:0;width:min(248px,calc(100vw - 24px));max-height:min(360px,calc(100dvh - 24px));overflow:auto;padding:8px;font:var(--ui-label)/var(--ui-line-body) var(--font-ui)}
   .canvas-layer-picker p{padding:4px 8px 8px;display:flex;align-items:baseline;justify-content:space-between;font-size:var(--ui-body);font-weight:600}
   .canvas-layer-picker small{flex:none;font-size:var(--ui-meta);font-weight:400;color:var(--text-secondary)}
   .canvas-layer-picker button{display:flex;justify-content:space-between;width:100%;gap:12px;min-height:36px;padding:7px 8px;border-radius:var(--r-sm);text-align:left}
@@ -1134,7 +1211,11 @@
   .editable .slide-element:focus-visible:not(.is-selected):not(.editing){outline:calc(2px / var(--canvas-scale)) solid var(--canvas-selection);outline-offset:calc(3px / var(--canvas-scale))}
   .slide-element :global(img),.shape-content,.text-content,.shape-svg{width:100%;height:100%;display:block}
   .slide-render :global(.source-render){width:100%;height:100%;object-fit:contain;display:block}
-  .shape-svg{overflow:visible}
+  .shape-svg{overflow:visible;position:relative}
+  .shape-image{position:absolute;inset:0;pointer-events:none}
+  .shape-content{overflow:hidden}
+  :is(.shape-content,.shape-image) :global(img){object-fit:cover;pointer-events:none}
+  .slide-element.fill-target{outline:calc(2px / var(--canvas-scale)) solid var(--canvas-selection);outline-offset:calc(3px / var(--canvas-scale))}
   .shape-text{position:absolute;inset:0;pointer-events:none;box-sizing:border-box}
   .line-label{pointer-events:auto;z-index:2;border-radius:2px;}
   .line-label .text-content{box-sizing:border-box;}
@@ -1153,6 +1234,9 @@
   .locked-outline{border-style:dashed}
   .resize-handle{position:absolute;width:calc(24 * var(--handle-unit));height:calc(24 * var(--handle-unit));z-index:5;touch-action:none;border:0;background:transparent;border-radius:0;pointer-events:auto}
   /* Keep feedback on the visible handle rather than its larger hit target. */
+  .resize-handle.radius-handle{translate:-50% -50%;border-radius:50%}
+  .resize-handle.radius-handle::after{border-radius:50%;inset:calc(7 * var(--handle-unit))}
+  @media not (pointer:fine){.radius-handle,.placement-size{display:none}}
   .resize-handle:focus-visible{outline:none}
   .resize-handle::after{content:'';position:absolute;inset:calc(8 * var(--handle-unit));border:calc(1.5 * var(--handle-unit)) solid var(--canvas-selection);background:var(--surface-raised);box-sizing:border-box}
   .resize-handle:focus-visible::after{outline:calc(1.5 * var(--handle-unit)) solid var(--canvas-selection);outline-offset:calc(2 * var(--handle-unit))}

@@ -14,6 +14,10 @@ function imageLayout(e: SlideElement, size: {w:number;h:number}) {
   const clipX=Math.max(0,left,x),clipY=Math.max(0,top,y);
   return {x,y,w,h,visible:{x:clipX,y:clipY,w:Math.max(0,Math.min(e.w,left+w*(1-c.left-c.right),x+w)-clipX),h:Math.max(0,Math.min(e.h,top+h*(1-c.top-c.bottom),y+h)-clipY)}};
 }
+function shapeFillStyle(e:SlideElement) {
+  const {x,y}=e.imagePosition??{x:.5,y:.5};
+  return `object-fit:cover;object-position:${x*100}% ${y*100}%`;
+}
 function imageStyle(e: SlideElement) {
   const c = e.crop;
   const p=e.sourceRegion||!['cover','crop'].includes(e.fit)?{x:.5,y:.5}:e.imagePosition??{x:.5,y:.5},z=!e.sourceRegion&&e.fit==='crop'?e.imageZoom??1:1;
@@ -25,6 +29,6 @@ function imageStyle(e: SlideElement) {
   return c ? `position:absolute;max-width:none;width:${100 / (1 - c.left - c.right)}%;height:${100 / (1 - c.top - c.bottom)}%;left:${-c.left * 100 / (1 - c.left - c.right)}%;top:${-c.top * 100 / (1 - c.top - c.bottom)}%;object-fit:fill;${transform}` : `display:block;width:100%;height:100%;object-fit:${e.fit==='crop'?'cover':e.fit};${transform}`;
 }
 
-return {imageStyle,imageLayout};
+return {imageStyle,imageLayout,shapeFillStyle};
 }
-export const {imageStyle,imageLayout}=createImageRendering();
+export const {imageStyle,imageLayout,shapeFillStyle}=createImageRendering();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button, DialogFooter, EmptyState, IconButton, ListRow, SegmentedControl } from './ui';
   import {Check, ChevronLeft, ChevronRight, History, ScanSearch} from '@lucide/svelte';
   import {tick} from 'svelte';
   import {editor, api} from '../core/editor.svelte';
@@ -7,7 +8,6 @@
   import {slideSearchText} from '../core/slide-label';
   import type {Deck} from '../core/model';
   import type {HistorySummary} from '../core/history-summary';
-  import {Button, DialogFooter, EmptyState, IconButton, SegmentedControl} from './ui';
   import Notice from './ui/Notice.svelte';
   import FeedbackState from './FeedbackState.svelte';
   import SlideThumbnail from './SlideThumbnail.svelte';
@@ -154,12 +154,12 @@
         <div class="version-list" role="listbox" aria-label="Saved versions" aria-orientation="vertical">
           {#each versions as item (item.revision)}
             {@const chosen = revision === item.revision}
-            <button type="button" class="version-option" role="option" aria-selected={chosen} aria-disabled={restoring || undefined}
+            <ListRow class="version-option" role="option" aria-selected={chosen} aria-disabled={restoring || undefined}
               tabindex={chosen ? 0 : -1} title={item.title}
               onclick={event => {event.currentTarget.focus(); if (!chosen) void preview(item);}}>
               <span class="version-name"><span>Version {item.revision} <span class="version-meta">· {countLabel(item.count,'slide')}</span></span>{#if chosen}<Check size={16} aria-hidden="true" />{/if}</span>
               <span class="version-date">{date.format(new Date(item.updatedAt))}</span>
-            </button>
+            </ListRow>
           {/each}
         </div>
       </div>
@@ -221,7 +221,7 @@
     {#if restoreError}
       <Notice tone="error" title="Could not restore this version" message={restoreError} />
     {/if}
-    <DialogFooter inset>
+    <DialogFooter placement="inset">
       {#snippet info()}
         <span role="status">{restoring ? 'Creating a copy…' : 'Your current document stays unchanged.'}</span>
       {/snippet}
@@ -257,24 +257,10 @@
     scroll-padding: 4px;
     overscroll-behavior: contain;
   }
-  .version-option {
-    display: grid;
-    gap: 2px;
-    justify-content: stretch;
-    flex: none;
-    padding: 12px;
-    text-align: left;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--text-primary);
-    font-size: var(--ui-body);
-    line-height: var(--ui-line-body);
-    overflow-wrap: anywhere;
+  .version-list :global(.version-option) {
+    display: grid; gap: 2px; justify-content: stretch; flex: none;
+    padding: var(--space-3); font-size: var(--ui-body);
   }
-  .version-option:not([aria-disabled]):hover { background: var(--fill-subtle); }
-  .version-option[aria-selected="true"] { background: var(--fill-subtle); box-shadow: inset 0 0 0 1px var(--control-selected-border); }
-  .version-option:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; box-shadow: none; }
   .version-name { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-weight: var(--ui-weight-medium); }
   .version-meta { font-weight: var(--ui-weight-normal); }
   .version-meta, .version-date, .preview-caption, .version-note { font-size: var(--ui-meta); color: var(--text-secondary); }
@@ -307,11 +293,9 @@
     .version-pane { gap: 4px; }
     .version-pane h3 { min-height: 0; }
     .version-list { flex: none; height: 7.5rem; }
-    .version-option { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px; }
+    .version-list :global(.version-option) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px; }
   }
   @media (forced-colors: active) {
     .preview-stage { outline: 1px solid CanvasText; outline-offset: -1px; }
-    .version-option[aria-selected="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
-    .version-option:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   }
 </style>

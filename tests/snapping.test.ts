@@ -200,7 +200,7 @@ test('hidden sources do not offer gaps and grouped neighbours use their visible 
 test('paired distance guides follow the final position when both axes snap in the same frame',()=>{
  const s=scene([shape('a',103,100),shape('b',234.5,100),shape('neighbor',500,300,140,40),shape('move',668,306)]);
  const r=snapMove(s,0,-3,{scale:1,grid:false});near(668+r.dx,671.5);near(306+r.dy,300);
- const g=r.guides.find(g=>g.axis==='x')!;near(g.value,392);near(g.segments![0].at!,192);
+ const g=r.guides.find(g=>g.axis==='x')!;near(g.value,320);near(g.segments![0].at!,140);
 });
 
 test('nested unselected groups provide one outer reference and partial selections never snap to themselves',()=>{
@@ -274,4 +274,25 @@ test('multiple padded layout frames snap by their combined exterior rather than 
 test('matching a padded reference group uses its container width rather than a child width',()=>{
  const e=shape('move',100,300),s=blankSlide();s.elements=[e,shape('child',440,320,60,40,{group:'reference'})];s.autoLayouts=[{id:'reference',name:'Reference',x:420,y:300,w:220,h:100,direction:'horizontal',columns:1,gap:24,padding:{top:20,right:20,bottom:20,left:20},align:'start',justify:'start',widthMode:'fixed',heightMode:'fixed',order:['child']}];
  const r=snapResize(createSnapScene({width:1000,height:700},s,['move'],['move'],'move')!,e,117,0,'e',false,{scale:1,grid:false});near(resizeFromCorner(e,r.dx,r.dy,'e').w,220);assert.ok(r.guides.some(g=>g.kind==='size'&&g.value===220));
+});
+
+test('a dragged copy can align with its source without snapping ordinary moves back',()=>{
+ const slide={...blankSlide(),elements:[shape('move',135,217)]},page={width:1000,height:700};
+ const copy=createSnapScene(page,slide,['move'],['move'],'',true)!;
+ const move=createSnapScene(page,slide,['move'])!;
+ near(snapMove(copy,218,4,{scale:1,grid:false}).dy,0);
+ near(snapMove(move,218,4,{scale:1,grid:false}).dy,4);
+ near(snapMove(copy,218,4,{scale:1,enabled:false}).dy,4);
+});
+
+test('gap lines run from the text frame to the facing edge of a much taller or wider object',()=>{
+ for(const scale of [.5,1,2]){
+  const text=shape('text',100,210,76,40,{type:'text',text:'Hello'});
+  const h=snapMove(scene([text,shape('move',423,95,300,490)]),-23,0,{scale});
+  const x=h.guides.find(g=>g.kind==='gap'&&g.axis==='x')!;
+  near(x.value,230);near(x.from,176);near(x.to,400);
+  const v=snapMove(scene([text,shape('move',60,450,500,115)]),0,-24,{scale});
+  const y=v.guides.find(g=>g.kind==='gap'&&g.axis==='y')!;
+  near(y.value,138);near(y.from,250);near(y.to,426);
+ }
 });

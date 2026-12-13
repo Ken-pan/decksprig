@@ -10,7 +10,7 @@ export async function buildPptxInBackground(request:PptxExportRequest, fallback:
   // PptxGenJS builds a PNG preview for SVG through Image and canvas. Workers
   // have neither API; keep vector artwork and use the yielding DOM export path.
   const svg=(src?:string)=>Boolean(src&&(src.startsWith('data:image/svg')||/\.svg(?:[?#]|$)/i.test(src)));
-  if(request.deck.slides.some(slide=>request.original&&slide.source?.render?svg(slide.source.render):slide.elements.some(e=>!e.hidden&&(e.type==='image'?svg(e.src):e.type==='prototype'?svg(e.prototype?.poster):false))))return abortable(fallback(),signal);
+  if(request.deck.slides.some(slide=>request.original&&slide.source?.render?svg(slide.source.render):slide.elements.some(e=>!e.hidden&&(svg(e.src)||e.type==='prototype'&&svg(e.prototype?.poster)))))return abortable(fallback(),signal);
   let worker:Worker;
   try { worker=createWorker(); } catch { return abortable(fallback(),signal); }
   const bytes = await new Promise<Uint8Array | undefined>((resolve,reject)=>{

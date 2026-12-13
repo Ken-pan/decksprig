@@ -33,8 +33,10 @@
       </Notice>
     {/if}
     {#if editor.saveFailed && editor.dirty}
-      <Notice tone="error" title="Changes not saved" message={editor.error || 'Saving did not finish.'} detail="Save or export a copy before leaving.">
-        {#snippet actions()}<Button variant="secondary" busy={editor.saving} disabled={Boolean(notificationUI.busy)} onclick={async()=>{await editor.flush();if(document.activeElement===document.body)restoreFocus();}}>Retry save</Button><Button variant="quiet" disabled={Boolean(notificationUI.busy)} onclick={notificationUI.exportCopy}>Export a copy</Button>{/snippet}
+      <Notice tone="error" title={editor.saveConflict ? 'A newer version was saved' : 'Changes not saved'}
+        message={editor.error || 'Saving did not finish.'}
+        detail={editor.saveConflict ? 'Export a copy to keep your changes before reopening the latest version.' : 'Save or export a copy before leaving.'}>
+        {#snippet actions()}{#if !editor.saveConflict}<Button variant="secondary" busy={editor.saving} disabled={Boolean(notificationUI.busy)} onclick={async()=>{await editor.flush();if(document.activeElement===document.body)restoreFocus();}}>Retry save</Button>{/if}<Button variant={editor.saveConflict?'primary':'quiet'} disabled={Boolean(notificationUI.busy)} onclick={notificationUI.exportCopy}>Export a copy</Button>{/snippet}
       </Notice>
     {:else if editor.error}<Notice tone="error" title="Action could not finish" message={editor.error} ondismiss={()=>editor.error=''} dismissLabel="Dismiss error"/>{/if}
     {#if notificationUI.error && notificationUI.error !== editor.error}<Notice tone="error" title="Action could not finish" message={notificationUI.error} ondismiss={notificationUI.dismissError} dismissLabel="Dismiss error"/>{/if}

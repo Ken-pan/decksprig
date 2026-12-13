@@ -36,7 +36,7 @@ test('every collection has complete editable pages and licensed local typography
     assert.deepEqual(next.slides.map(s=>s.elements.map(e=>[e.id,e.text,e.x,e.y,e.w,e.h,e.src])),d.slides.map(s=>s.elements.map(e=>[e.id,e.text,e.x,e.y,e.w,e.h,e.src])));
   }
 });
-test('project-owned AI artwork embeds each source once with original bytes and provenance',async()=>{
+test('project-owned template media embeds each source once with original bytes and provenance',async()=>{
   for(const c of COLLECTIONS){
     const d=templateDeck(c.id),before=JSON.stringify(d),reads:string[]=[];
     const images=d.slides.flatMap(s=>s.elements).filter(e=>e.type==='image');
@@ -45,19 +45,20 @@ test('project-owned AI artwork embeds each source once with original bytes and p
     const embedded=portable.slides.flatMap(s=>s.elements).filter(e=>e.type==='image');
     for(let i=0;i<images.length;i++){
       const e=images[i],p=embedded[i],media=Object.values(TEMPLATE_MEDIA).find(m=>m.src===e.src);
-      assert.ok(media,`${c.id}/${e.name} must be our local AI media`);
+      assert.ok(media,`${c.id}/${e.name} must be a local template asset`);
       assert.equal(p.src!.split(',')[0],e.src!.endsWith('.png')?'data:image/png;base64':'data:image/jpeg;base64');
       const themed=e.resource?.id.startsWith('blue-black:');
       assert.deepEqual(Buffer.from(p.src!.split(',')[1],'base64'),themed?(await loadResource(e.resource!.id,c.system.colors.accent)).bytes:await readFile(`public${e.src}`));
       assert.deepEqual(p.resource,themed?{...e.resource,color:c.system.colors.accent}:e.resource);
-      if(media.resource){assert.match(media.resource.creator!,/Deckleaf.*AI-generated/);const original=media.resource.kind==='photo'?new URL(media.resource.sourceUrl).pathname:e.src;assert.equal(createHash('sha256').update(await readFile(`public${original}`)).digest('hex'),media.resource.originalSha256);}
+      if(media.resource){if(media.resource.id==='template-evidence:studio-workspace')assert.equal(media.resource.creator,'Decksprig');else assert.match(media.resource.creator!,/(?:Deckleaf|Decksprig).*AI-generated/);const original=media.resource.kind==='photo'?new URL(media.resource.sourceUrl).pathname:e.src;assert.equal(createHash('sha256').update(await readFile(`public${original}`)).digest('hex'),media.resource.originalSha256);}
     }
   }
   await assert.rejects(embedTemplateArtwork(templateDeck('portfolio'),async()=>{throw new Error('offline');}),/offline/);
 });
 
 test('theme-linked AI illustrations change pigment from their original while photos and alpha stay intact',async()=>{
-  const d=await embedTemplateArtwork(templateDeck('review'),async src=>new Uint8Array(await readFile(`public${src}`)),themeLoader);
+  const review=templateDeck('review');review.slides[0]=createLayout('cover',1,'review',{coverVisual:'illustration'});
+  const d=await embedTemplateArtwork(review,async src=>new Uint8Array(await readFile(`public${src}`)),themeLoader);
   const before=JSON.stringify(d),system=COLLECTIONS[2].system,next=applyDeckDesignSystem(d,system);
   assert.ok(next.slides.flatMap(s=>s.elements).filter(e=>e.resource?.id.startsWith('blue-black:')).every(e=>themedIllustrationColor(e)===system.colors.accent));
   const calls:string[]=[];const prepared=await prepareThemeArtwork(next,async(id,color)=>{calls.push(id);return themeLoader(id,color);});
@@ -102,7 +103,7 @@ test('Minimalist uses four distinct exclusive AI originals across its image page
 test('template charts and tables use their document palette in themes and PPTX',async()=>{
   const d=templateDeck('report'),dark=COLLECTIONS[3].system;
   const next=applyDeckDesignSystem(d,dark);
-  const chart=next.slides.flatMap(s=>s.elements).find(e=>e.type==='chart')!;
+  const chart=next.slides.find(s=>s.template?.prototype==='metrics')!.elements.find(e=>e.type==='chart')!;
   assert.equal(chart.fill,dark.colors.line);assert.equal(chart.chart!.colors[1],dark.colors.accent);assert.equal(chart.chart!.textColor,dark.colors.ink);
   const table=next.slides.flatMap(s=>s.elements).find(e=>e.type==='table')!;
   const painted=tableAppearance(table,dark);

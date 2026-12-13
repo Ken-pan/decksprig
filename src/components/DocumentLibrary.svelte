@@ -1,14 +1,15 @@
 <script lang="ts">
+  import { ActionMenu, Button, EmptyState, IconButton, SearchField, SegmentedControl } from './ui';
   import { onDestroy, onMount, tick } from 'svelte';
   import '../document-library.css';
-  import { ArrowDownWideNarrow, Copy, Ellipsis, FileText, Plus, Search, Upload, X, ChevronDown, HardDrive, Eye, RefreshCw, Pencil } from '@lucide/svelte';
-  import { Button, IconButton, ActionMenu, SegmentedControl, EmptyState, DialogFooter } from './ui';
+  import { ArrowDownWideNarrow, Copy, Ellipsis, FileText, Plus, Search, Upload, ChevronDown, HardDrive, Eye, RefreshCw, Pencil } from '@lucide/svelte';
   import BrandLockup from './BrandLockup.svelte';
   import {contextActions} from '../context-menu';
   import Dialog from './Dialog.svelte';
   import LibraryQuickLook from './LibraryQuickLook.svelte';
   import RenameDocument from './RenameDocument.svelte';
   import {explainLibraryOpenFailure} from '../core/library-inspection';
+  import SearchLabel from './ui/SearchLabel.svelte';
   import LibraryPreview from './LibraryPreview.svelte';
   import FeedbackState from './FeedbackState.svelte';
   import Notice from './ui/Notice.svelte';
@@ -189,15 +190,14 @@
 
   {#if documents.length}
   <div class="doc-library-toolbar" use:pinToolbar>
-    <div class="doc-library-search">
-      <Search size={16} aria-hidden="true" />
-      <input bind:this={searchInput} use:focusSearch data-dialog-autofocus type="search"
-        aria-label="Search documents" aria-describedby={searchHint} autocomplete="off"
-        bind:value={query} onkeydown={searchKey} placeholder="Search documents" />
-      <span id={searchHint} class="sr-only">Press Down to browse results or Enter to open a single match.</span>
-      {#if query}<Button kind="icon" size="sm" aria-label="Clear search" onclick={clearSearch}><X size={14} /></Button>{/if}
-      <span class="doc-library-count" role="status">{busy || (opening?'Opening…':'') || (loading && !loadError ? 'Refreshing documents…' : '') || (query.trim() ? `${visible.length} of ${countLabel(documents.length, 'document')}` : countLabel(documents.length, 'document'))}</span>
-    </div>
+    <SearchField class="doc-library-search" bind:input={searchInput} onready={focusSearch} data-dialog-autofocus
+      label="Search documents" aria-describedby={searchHint} bind:value={query} onkeydown={searchKey}
+      placeholder="Search documents" onclear={clearSearch}>
+      {#snippet trailing()}
+        <span id={searchHint} class="sr-only">Press Down to browse results or Enter to open a single match.</span>
+        <span class="doc-library-count" role="status">{busy || (opening?'Opening…':'') || (loading && !loadError ? 'Refreshing documents…' : '') || (query.trim() ? `${visible.length} of ${countLabel(documents.length, 'document')}` : countLabel(documents.length, 'document'))}</span>
+      {/snippet}
+    </SearchField>
     <IconButton label="Refresh documents" title="Refresh documents" disabled={blocked||loading} onclick={retry}><RefreshCw size={16}/></IconButton>
     <ActionMenu label={`Sort documents · ${sortLabel}`} items={sortOptions.map(({value, label}) => ({
       label, checked: sort === value, onselect: () => sort = value,
@@ -236,7 +236,7 @@
             onkeydown={event=>previewKey(event,document)} onclick={() => openFile(document)}>
             <LibraryPreview {document} queue={previewQueue} />
             <span class="doc-library-info">
-              <span class="doc-library-title"><span class="sr-only">Open document: </span>{document.title}</span>
+              <span class="doc-library-title"><span class="sr-only">Open document: </span><SearchLabel value={document.title} {query} documentTitle/></span>
               <span class="doc-library-meta"><span>{countLabel(document.count, 'slide')}{#if currentId === document.id}<span class="doc-library-current"> · Open</span>{/if}</span><time datetime={document.updatedAt} title={`Last edited ${new Date(document.updatedAt).toLocaleString('en-US')}`}>{libraryDate(document.updatedAt,repeated(document))}</time></span>
             </span>
           </button>
@@ -273,14 +273,10 @@
 {#if failed}
   <Dialog title="Could not open document" onclose={dismissFailure}>
     <div data-modal-tabs><Notice title={failed.file.title} message={failed.reason} tone="error" /></div>
-    {#snippet footer()}
-      <DialogFooter>
-        {#snippet actions()}
-          <Button variant="secondary" onclick={dismissFailure}>{inspected?'Back to preview':'Back to library'}</Button>
-          <Button onclick={refreshAfterFailure}>Refresh library</Button>
-          <Button variant="primary" onclick={()=>failed&&openFile(failed.file,failed.slide)}>Try again</Button>
-        {/snippet}
-      </DialogFooter>
+    {#snippet actions()}
+      <Button variant="secondary" onclick={dismissFailure}>{inspected?'Back to preview':'Back to library'}</Button>
+      <Button onclick={refreshAfterFailure}>Refresh library</Button>
+      <Button variant="primary" onclick={()=>failed&&openFile(failed.file,failed.slide)}>Try again</Button>
     {/snippet}
   </Dialog>
 {/if}

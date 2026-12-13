@@ -16,8 +16,9 @@ import { DesignSystemSchema } from './design-system-schema';
 import { applyDeckDesignSystem, deckDesignSystem, styleOverrides, styleSlide } from './deck-design-system';
 import {continueTable} from './table-fit';
 import {adaptTemplateText,adaptTemplateTable} from './template-edit-adaptation';
+import {adaptLedgerThresholds} from './ledger-threshold';
 import {continueChart} from './chart-continuation';
-import {templateChartCaption} from './chart-caption';
+import {reportCoverMeasure,templateChartCaption} from './chart-caption';
 import {formatChartValue} from './chart-format';
 import {isShape} from './shapes';
 import {createRevisionValidator,isOwnedDocumentData} from './document-revision';
@@ -25,7 +26,7 @@ import {createRevisionValidator,isOwnedDocumentData} from './document-revision';
 const patch = z.extend(patchSchema(z.omit(ElementSchema, {id: true, type: true})), {type:z.optional(ElementSchema.shape.type)});
 export const OperationSchema = z.discriminatedUnion('op', [
   z.strictObject({op: z.literal('set_page_elements'), settings: PageElementsSchema, slideIds: z.optional(z.array(z.string()).check(z.minLength(1),z.maxLength(500)))}),
-  z.strictObject({op: z.literal('update_element'), slideId: z.string(), elementId: z.string(), patch, unset:z.optional(z.array(z.enum(['crop','resource'])).check(z.maxLength(2)))}),
+  z.strictObject({op: z.literal('update_element'), slideId: z.string(), elementId: z.string(), patch, unset:z.optional(z.array(z.enum(['crop','resource','src','imageSize'])).check(z.maxLength(4)))}),
   z.strictObject({op: z.literal('add_element'), slideId: z.string(), element: ElementSchema}),
   z.strictObject({op: z.literal('delete_element'), slideId: z.string(), elementId: z.string()}),
   z.strictObject({op: z.literal('update_slide'), slideId: z.string(), patch: patchSchema(z.omit(SlideSchema, {id: true, title: true, elements: true, source: true, autoLayouts: true, groups: true}))}),
@@ -230,7 +231,11 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
       if(op.patch.src&&op.patch.src!==e.src)e.imageSize=op.patch.imageSize;
       Object.assign(e, op.patch);
       if(e.type==='table'&&op.patch.cells!==undefined)e.tableStyle=reconcileTableText(e,e.cells??[]);
-      for(const field of op.unset??[])e[field]=undefined;
+      for(const field of op.unset??[]){
+        if((field==='src'||field==='imageSize')&&(!isShape(e)||e.type==='line'||e.sourceRegion))throw new Error('Only a shape image fill can be removed.');
+        if(field==='src')delete e.imagePosition;
+        e[field]=undefined;
+      }
       // A direct text edit becomes the field's new value, so numbering refresh
       // cannot silently overwrite the user's literal copy.
       if (e.pageElement && op.patch.text !== undefined && op.patch.pageElement === undefined) e.pageElement = {...e.pageElement, value: op.patch.text};
@@ -238,8 +243,15 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
       else e.layoutItem=Object.fromEntries(Object.entries(e.layoutItem).filter(([,value])=>value!==undefined)) as typeof e.layoutItem;
     }
   }
-  const textEdits=new Set(operations.flatMap(op=>op.op==='update_element'&&op.patch.text!==undefined?[op.elementId]:[]));
-  next.slides=next.slides.map(s=>{if(!writable.has(s))return s;const deleted=operations.some(op=>op.op==='delete_element'&&op.slideId===s.id&&deck.slides.find(v=>v.id===s.id)?.elements.some(e=>e.id===op.elementId&&e.type==='image'));const result=adaptTemplateText(s,textEdits,deleted,next);writable.add(result);return result;});
+  const contentEdits=new Set(operations.flatMap(op=>op.op==='update_element'&&(op.patch.text!==undefined||op.patch.src!==undefined)?[op.elementId]:[]));
+  next.slides=next.slides.map(s=>{
+    if(!writable.has(s))return s;
+    const before=deck.slides.find(v=>v.id===s.id);
+    const deleted=operations.some(op=>op.op==='delete_element'&&op.slideId===s.id&&before?.elements.some(e=>e.id===op.elementId&&e.type==='image'));
+    const result=adaptTemplateText(adaptLedgerThresholds(s,before,contentEdits,resize),contentEdits,deleted,next);
+    writable.add(result);
+    return result;
+  });
   for(const s of next.slides)if(writable.has(s)) {
     // Remove empty containers bottom-up, then reconcile direct membership in one transaction.
     let groups=s.groups??[];
@@ -285,9 +297,19 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
   if(chartEdits.size){
     const previousCharts=new Map<string,SlideElement>();
     for(const slide of deck.slides)for(const e of slide.elements)if(chartEdits.has(e.id)&&!previousCharts.has(e.id))previousCharts.set(e.id,e);
-    next.slides=next.slides.map(s=>{const kind=s.template?.prototype;if(!kind||!['trend','composition','category-chart','metrics'].includes(kind))return s;const changed=s.elements.find(e=>e.chart&&chartEdits.has(e.id)),old=changed&&previousCharts.get(changed.id);if(!changed?.chart||!old?.chart)return s;
+    next.slides=next.slides.map(s=>{const kind=s.template?.prototype;if(!kind||!['trend','composition','category-chart','metrics','cover'].includes(kind))return s;const changed=s.elements.find(e=>e.chart&&chartEdits.has(e.id)),old=changed&&previousCharts.get(changed.id);if(!changed?.chart||!old?.chart)return s;
       const generated=new Set(s.template?.generated?.map(e=>e.id)),bound=new Set(s.template?.slots?.filter(slot=>slot.key!=='chart').map(slot=>slot.elementId));
       const metricCopy=(chart:NonNullable<SlideElement['chart']>)=>{const series=chart.series[0],last=series.values.length-1;return [formatChartValue(chart,series.values[last]),series.name,`${chart.labels[0]}: ${formatChartValue(chart,series.values[0])}\n${chart.labels[last]}: ${formatChartValue(chart,series.values[last])}`,chart.source||'Add source, population and reporting period'];};
+      if(kind==='cover'){
+        if(s.template?.collection!=='report'||changed.name!=='Report cover trend')return s;
+        const before=reportCoverMeasure(old.chart),after=reportCoverMeasure(changed.chart);
+        const names=['Report cover value','Report cover metric','Report cover comparison'];
+        return {...s,elements:s.elements.map(e=>{
+          const index=names.indexOf(e.name);
+          if(index>=0&&e.text===before[index]&&!bound.has(e.id))return resolveTextElement({...e,text:after[index]},next,measure);
+          return e.name==='Chart context'&&e.text===old.chart!.source?{...e,text:changed.chart!.source}:e;
+        })};
+      }
       const previous=kind==='metrics'?metricCopy(old.chart):[],current=kind==='metrics'?metricCopy(changed.chart):[];
       return {...s,elements:s.elements.map(e=>{if(kind==='metrics'&&e.type==='text'&&!e.pageElement&&generated.has(e.id)&&!bound.has(e.id)){const i=previous.indexOf(e.text);if(i>=0)return resolveTextElement({...e,text:current[i]},next,measure);}return e.name==='Chart context'&&e.text===templateChartCaption(old.chart!,kind)?{...e,text:templateChartCaption(changed.chart!,kind)}:e;})};});
     next.slides=next.slides.flatMap(s=>{let slides=[s];for(const e of s.elements.filter(e=>e.chart?.adaptive&&chartEdits.has(e.id)))slides=slides.flatMap(v=>continueChart(v,e.id));return slides;});

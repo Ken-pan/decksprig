@@ -30,7 +30,7 @@ const topics:Record<CollectionId,Topic>={
     questions:[['Direction','Is this the right approach?'],['Risk','What should we validate first?'],['Commitment','Who takes the next step?']],
   },
   proposal:{
-    titles:['A considered proposal.','From direction to delivery.','The gap we can close.','A direction for the audience.','The rationale, distilled.','A coherent design system.','Three studies, one direction.','A measured path to delivery.','The people making it happen.','Conditions for good work.','Why this direction works.','Let’s refine the brief.'],
+    titles:['A considered proposal.','From principle to application.','The gap we can close.','A direction for the audience.','The rationale, distilled.','A coherent design system.','Three studies, one direction.','A measured path to delivery.','The people making it happen.','Conditions for good work.','Why this direction works.','Let’s refine the brief.'],
     agenda:[['Brief','Audience, objectives, and scope'],['Direction','Principle, rationale, and studies'],['Delivery','Plan, responsibility, and approval']],
     audience:[['Purpose','What should the audience feel or do?'],['Context','Where will they encounter the work?'],['Expectation','What makes the direction appropriate?']],
     insights:[['Audience','A need the direction responds to'],['Identity','A quality worth making distinctive'],['Use','A constraint that shapes the system']],
@@ -78,6 +78,14 @@ const topics:Record<CollectionId,Topic>={
     questions:[['Clarify','What needs more explanation?'],['Explore','What should we examine next?'],['Act','What can we agree today?']],
   },
 };
+const chapterIntros:Record<CollectionId,string>={
+  portfolio:'Design decisions, evidence and outcomes.',
+  review:'Review the remaining risks and agree who owns the next step.',
+  proposal:'Visual studies, application, and comparison.',
+  pitch:'The evidence behind the plan and the support it needs.',
+  report:'Actions, owners and measures for the next period.',
+  minimal:'One idea to carry forward.',
+};
 const ids=['agenda','section','problem','audience','insights','solution','gallery','timeline','team','risks','summary','q-and-a'] as const;
 const names=['Contents','Section divider','Problem framing','Audience','Key insights','Solution overview','Visual studies','Milestones','People and ownership','Risks and dependencies','Takeaways','Questions'];
 const purposes=['Orient the audience to the story and its sections','Introduce a new chapter and its central reader question','Explain the current friction, consequence, and opportunity','Define the audience and the context of their needs','Distill the evidence into useful observations and implications','Explain how three parts of the approach create value','Show three studies with their rationale and context','Make four milestones, outputs, and checkpoints explicit','Assign responsibilities and make handoffs clear','Pair each uncertainty with a mitigation and an owner','Connect the main finding to its evidence and next action','Invite a focused discussion around open questions'];
@@ -85,7 +93,7 @@ const purposes=['Orient the audience to the story and its sections','Introduce a
 export function extendedBlueprints(id:CollectionId):Record<string,TemplatePage>{
   const t=topics[id],fields=[t.agenda,t.agenda,[['Friction','Describe the current difficulty'],['Consequence','Explain its practical cost'],['Opportunity','Name the change worth making']] as Pair[],t.audience,t.insights,t.solution,t.solution,t.milestones,t.team,t.risks,t.takeaways,t.questions];
   const out:Record<string,TemplatePage>={};
-  ids.forEach((key,i)=>{out[key]={name:names[i],section:names[i],heading:t.titles[i],body:i===1?'Add a short introduction to this chapter.':i===2?'Describe the situation in one clear sentence.':'',purpose:purposes[i],fields:fields[i],columns:fields[i]};});
+  ids.forEach((key,i)=>{out[key]={name:names[i],section:names[i],heading:t.titles[i],body:i===1?chapterIntros[id]:i===2?'Describe the situation in one clear sentence.':'',purpose:purposes[i],fields:fields[i],columns:fields[i]};});
   if(id==='minimal'){
     out.gallery={...out.gallery,heading:'Three ways to shape a plane.',fields:[['Fold','One continuous edge'],['Balance','A deliberate shift in weight'],['Void','An opening shapes the whole']]};
   }
@@ -102,7 +110,7 @@ export function extendedBlueprints(id:CollectionId):Record<string,TemplatePage>{
     process:{name:'Process',section:'Approach',heading:id==='report'?'How the data becomes a decision.':'A clear path through.',body:'',purpose:'Explain the steps and the output of each stage',columns:t.solution},
     evidence:{name:id==='pitch'?'Product evidence':id==='review'?'Evidence detail':'Evidence detail',section:'The detail',heading:id==='pitch'?'Proof in the product.':id==='review'?'Look closely at the evidence.':id==='minimal'?'Space and\ncontrast.':'Make room\nfor the detail.',body:id==='minimal'?'An AI concept study. Inspect rhythm, contrast and the effect of negative space.':'Explain the source, context, and significance of the evidence.',purpose:'Let the audience inspect the evidence at a useful scale'},
     metrics:{name:id==='proposal'?'Measures of success':'Results',section:'Performance',heading:id==='proposal'?'How we’ll know it works.':'A result with context.',body:'Define the metric, baseline, and measurement period.',purpose:'Support the outcome with a comparable editable chart'},
-    table:{name:id==='pitch'?'Economics':id==='proposal'?'Scope and estimates':id==='review'?'Decision criteria':'Comparison table',section:'The details',heading:id==='pitch'?'The model, in numbers.':id==='proposal'?'Scope, effort, and value.':'Compare on equal terms.',body:'',purpose:'Evaluate comparable options with an editable table'},
+    table:{name:id==='pitch'?'Economics':id==='proposal'?'Scope and estimates':id==='review'?'Decision criteria':'Comparison table',section:'The details',heading:id==='pitch'?'The model, in numbers.':id==='proposal'?'Scope, effort, and approval.':'Compare on equal terms.',body:'',purpose:'Evaluate comparable options with an editable table'},
     quote:{name:'A voice from the audience',section:'Perspective',heading:'“Add a real observation\nfrom your audience.”',body:'Name · Role or context',purpose:'Give a human perspective to the supporting evidence'},
     roadmap:{name:id==='proposal'?'Approval gates':'Priorities',section:'Next steps',heading:id==='proposal'?'What needs approval.':'What happens next.',body:'',purpose:'Set priorities, ownership, and the next decision',columns:t.milestones.slice(0,3)},
     close:{name:'Closing',section:'Next step',heading:'A clear\nnext step.',body:'Name the action, its owner, and the next conversation.',purpose:'Leave the audience with one explicit next action'},

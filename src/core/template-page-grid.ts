@@ -46,7 +46,10 @@ function region(name:string,page:LayoutId,collection:CollectionId,box:Horizontal
   if(['Research introduction','Research method'].includes(name))return[0,5];
   if(name.startsWith('Research observation '))return[6,6,40];
   if(page==='annotation'&&name.startsWith('Form detail '))return[8,4];
-  if(name==='Project showcase detail')return[4,8];
+  if(['Project showcase title','Comparison title','Product headline'].includes(name))return[0,12];
+  if(name==='Portrait evidence title')return[5,7];
+  if(name==='Project showcase detail')return box.x<800?[5,7]:[9,3];
+  if(name.startsWith('Application note '))return box.x<775?[5,7]:[8,4];
   if(name==='Evidence ladder')return[6,6];
   if(['Project showcase introduction','Evidence context','Metric context','Performance measure','Success measure','Traction measure','Primary result'].includes(name))return[0,4];
   if(['Type specimen'].includes(name))return[4,8];
@@ -57,10 +60,25 @@ function region(name:string,page:LayoutId,collection:CollectionId,box:Horizontal
   if(['Reflection','Decision introduction'].includes(name))return[0,7];
   if(['Contact details','Decision record'].includes(name))return[8,4];
   if(name==='Next-step introduction')return[0,9];
-  if(name==='The ask')return[0,8];
-  if(name.startsWith('Ask detail '))return[2,7];
-  if(['Cover introduction','Cover context','Review introduction','Proposal author','Pitch promise','Report introduction','Minimalist introduction'].includes(name)){
-    if(wideTitle)return[0,name==='Cover context'?8:12];
+  if(name==='Review appointment')return[0,6];
+  if(name==='Review contact')return[6,6];
+  if(name==='The ask')return[0,10];
+  if(name==='Pilot milestone')return[0,8];
+  if(name==='Report introduction')return[0,12];
+  if(name==='Report period note')return[0,5];
+  if(name==='Section index')return[0,2];
+  if(name==='Section takeaway'||name==='Chapter takeaway')return[0,10];
+  if(name==='Material chapter')return[0,7];
+  if(name==='Featured study'||name==='Featured study caption')return[0,7];
+  if(name==='Supporting studies'||name.startsWith('Supporting study caption '))return[7,5];
+  if(name.startsWith('Threshold value '))return[4,2];
+  if(name.startsWith('Threshold detail '))return[6,4];
+  if(name.startsWith('Threshold status '))return[10,2];
+  if(name==='Proposal cover introduction')return[0,12];
+  if(name==='Review introduction')return[0,5];
+  if(name==='Pitch promise')return[0,7];
+  if(['Cover introduction','Cover context','Proposal author','Minimalist introduction'].includes(name)){
+    if(wideTitle)return[0,name==='Cover context'?(['review','proposal'].includes(collection)?7:8):12];
     return[0,collection==='pitch'?8:collection==='proposal'?7:6];
   }
   if(['Design principle'].includes(name))return[0,9];
@@ -113,6 +131,7 @@ export function placeTemplateOnGrid(slide:Slide,collection:CollectionId,page:Lay
     if(u.name==='Adaptive introduction'){move(u,0,s.template?.variant==='no-image'?12:8);continue;}
     if(u.name==='Page title'&&rootLayouts.some(v=>v.name==='Page introduction')){move(u,0,8);continue;}
     if(page==='insights'&&s.template?.variant.startsWith('list-')&&/^Insight \d+$/.test(u.name)){move(u,1,3);continue;}
+    if(s.template?.variant==='studio-gate'&&/^Threshold (value|detail|status) 1$/.test(u.name))continue;
     const plan=region(u.name,page,collection,u.box,wideTitle);if(plan)move(u,...plan);
   }
   if(page==='matrix'){
@@ -122,25 +141,45 @@ export function placeTemplateOnGrid(slide:Slide,collection:CollectionId,page:Lay
   }
   const mapped=new Set(bindings.map(b=>b.id));
   const visualUnits=units.filter(u=>!mapped.has(u.id)&&u.elements.some(e=>['image','table','chart'].includes(e.type)||/sample interface$|comparison panel$/.test(e.name))&&u.box.y>=110);
-  if(page==='gallery'&&rootLayouts.some(u=>u.name.startsWith('Visual caption '))){
+  if(page==='gallery'&&s.template?.variant==='featured-gallery'){
+    for(const u of visualUnits)if(u.box.x<grid.span(7,5).x)move(u,0,7);else move(u,7,5);
+  }
+  else if(page==='gallery'&&rootLayouts.some(u=>u.name.startsWith('Visual caption '))){
     const captions=rootLayouts.filter(u=>u.name.startsWith('Visual caption ')),n=captions.length;
     for(const u of captions){const i=Number(u.name.split(' ').at(-1))-1;if(n===1)move(u,8,4);else if(n===4)move(u,i%2*6+3,3);else move(u,i*12/n,12/n);}
     for(const [i,u] of visualUnits.sort((a,b)=>a.box.y-b.box.y||a.box.x-b.box.x).entries()){if(n===1)move(u,0,7);else if(n===4)move(u,i%2*6,3);else move(u,i*12/n,12/n);}
   }
   else if(page==='gallery')visualUnits.sort((a,b)=>a.box.x-b.box.x).forEach((u,i)=>move(u,i%3*4,4));
   else if(page==='facts'&&collection==='pitch')for(const [i,u] of visualUnits.sort((a,b)=>a.box.x-b.box.x).entries())move(u,i*4,4,0,'local',{x:grid.span(i*4,4).x,w:u.box.w});
-  else if(page==='cover')for(const u of units.filter(u=>!mapped.has(u.id)&&u.elements.some(e=>e.type==='image'))){if(wideTitle){move(u,9,3);}else if(collection==='portfolio'){const x=grid.span(6,6).x;move(u,6,6,0,'bleed',{x,w:1440-x});}else move(u,collection==='pitch'?8:7,collection==='pitch'?4:5);}
+  else if(page==='cover')for(const u of units.filter(u=>!mapped.has(u.id)&&u.elements.some(e=>e.type==='image'))){
+    if(wideTitle){
+      if(s.template?.variant==='long-title'&&collection==='proposal')move(u,0,12,0,'bleed',{x:0,w:1440});
+      else if(s.template?.variant==='long-title'&&collection==='review')move(u,7,5);
+      else move(u,9,3);
+      continue;
+    }
+    const bleedStart=u.name==='Studio cover evidence'?5:u.name==='Signal cover artwork'?7:collection==='portfolio'?6:undefined;
+    if(u.name==='Monograph cover photograph')move(u,0,12,0,'bleed',{x:0,w:1440});
+    else if(bleedStart!==undefined){const x=grid.span(bleedStart,12-bleedStart).x;move(u,bleedStart,12-bleedStart,0,'bleed',{x,w:1440-x});}
+    else move(u,collection==='pitch'?8:7,collection==='pitch'?4:5);
+  }
   else if(page==='split')for(const u of visualUnits){
-    if(collection==='minimal'||collection==='proposal')move(u,5,7);
+    if(collection==='pitch'&&rootLayouts.some(root=>root.name==='Product headline'))move(u,0,12);
+    else if(collection==='minimal'||collection==='proposal')move(u,5,7);
     else move(u,collection==='review'?0:6,collection==='review'?5:6);
   }
   else if(page==='metrics')for(const u of visualUnits)move(u,4,8);
   else if(page==='table'&&collection==='report')for(const u of visualUnits)move(u,s.template?.variant==='full-width-data'?0:2,s.template?.variant==='full-width-data'?12:10);
   else if(page==='statement'&&collection==='proposal')for(const u of visualUnits){const x=grid.span(9,3).x;move(u,9,3,0,'bleed',{x,w:1440-x});}
-  else if(page==='close')for(const u of visualUnits){if(collection==='pitch'){const x=grid.span(9,3).x;move(u,9,3,0,'bleed',{x,w:1440-x});}else if(collection==='proposal')move(u,9,3);else if(collection==='portfolio')move(u,8,4,0,'local',{x:grid.span(8,4).x,w:u.box.w});}
+  else if(page==='close')for(const u of visualUnits){if(collection==='pitch')move(u,9,3);else if(collection==='proposal')move(u,9,3);else if(collection==='portfolio')move(u,8,4,0,'local',{x:grid.span(8,4).x,w:u.box.w});}
   else if(page==='quote'&&collection==='proposal')for(const u of visualUnits)move(u,0,3,0,'bleed',{x:0,w:grid.span(0,3).x+grid.span(0,3).w});
   else if(page==='evidence'&&collection==='proposal')for(const u of visualUnits)move(u,0,4,0,'bleed',{x:0,w:grid.span(0,4).x+grid.span(0,4).w});
   else if(['category-chart','trend','composition','comparison','table','action-plan'].includes(page))for(const u of visualUnits)move(u,0,12);
+  else if(page==='evidence'&&collection==='portfolio'&&rootLayouts.some(u=>['Project showcase title','Portrait evidence title'].includes(u.name)))
+    for(const u of visualUnits)move(u,0,s.template?.variant==='portrait-evidence'?4:9);
+  else if(page==='annotation'&&collection==='proposal'){
+    for(const u of visualUnits)move(u,0,s.template?.variant==='portrait-evidence'?4:8);
+  }
   else if(page==='evidence')for(const u of visualUnits)move(u,rootLayouts.some(u=>u.name==='Evidence context'||u.name==='Project showcase introduction')?4:0,rootLayouts.some(u=>u.name==='Evidence context'||u.name==='Project showcase introduction')?8:12);
   else if(page==='before-after'){
     if(collection==='pitch'&&visualUnits.some(u=>u.elements.some(e=>e.type==='table')))for(const u of visualUnits)move(u,0,9);
@@ -152,24 +191,26 @@ export function placeTemplateOnGrid(slide:Slide,collection:CollectionId,page:Lay
   for(const u of units.filter(u=>!done.has(u.id)&&!u.layouts.length)){
     const e=u.elements.length===1?u.elements[0]:undefined;
     if(e?.pageElement)continue;
-    if(e&&e.y<116){if(e.x<140)move(u,0,12);continue;}
+    if(e&&e.y<116){if(e.x<140&&s.template?.variant!=='story-opener')move(u,0,12);continue;}
     if(page==='split'&&(collection==='minimal'||collection==='proposal')&&e?.type==='text'&&e.y>=670&&e.x>500){move(u,5,7);continue;}
     if(e?.type==='text'&&e.y>=700&&e.w>800){move(u,0,12);e.y=Math.min(e.y,grid.bottom-e.fontSize*e.lineHeight);continue;}
+    if(page==='evidence'&&collection==='portfolio'&&rootLayouts.some(v=>['Project showcase title','Portrait evidence title'].includes(v.name))&&e?.type==='line'&&(e.y===324||e.y===365)){const portrait=s.template?.variant==='portrait-evidence';move(u,portrait?5:9,portrait?7:3);continue;}
+    if(page==='annotation'&&collection==='proposal'&&e?.type==='line'&&e.y>=286){const portrait=s.template?.variant==='portrait-evidence';move(u,portrait?5:8,portrait?7:4);continue;}
     if(['gallery','insights','q-and-a'].includes(page)&&e?.type==='line'&&e.w<700){move(u,Math.max(0,Math.min(2,Math.floor((u.box.x-84)/432)))*4,4);continue;}
     if(page==='gallery')continue;
     if(page==='facts'&&e?.type==='line'){if(collection==='pitch')move(u,Math.max(0,Math.min(2,Math.floor((u.box.x-84)/432)))*4,4);else if(u.box.x>600)move(u,7,5);else if(u.box.w<900)move(u,0,6);else move(u,0,12);continue;}
     if(page==='quote'&&e?.type==='text'&&u.box.y>=620){move(u,u.box.x>1000?9:collection==='proposal'?4:0,u.box.x>1000?3:collection==='proposal'?5:8);continue;}
     if(page==='metrics'&&e?.type==='text'&&u.box.y>=680){move(u,4,8);continue;}
-    if(page==='evidence'&&e?.type==='text'&&u.box.y>=690&&u.box.x>400){move(u,4,8);continue;}
+    if(page==='evidence'&&e?.type==='text'&&u.box.y>=690&&u.box.x>400){const portrait=s.template?.variant==='portrait-evidence';move(u,portrait?5:4,portrait?7:8);continue;}
     if(page==='facts'&&e?.name==='Executive finding panel'){const edge=grid.span(0,6);move(u,0,6,0,'bleed',{x:0,w:edge.x+edge.w+24});continue;}
     if(page==='facts'&&e?.name==='Scope column'){const edge=grid.span(7,5);move(u,7,5,0,'bleed',{x:edge.x-48,w:1440-edge.x+48});continue;}
     if(page==='before-after'&&e?.name==='Product distinction'&&e.type==='rect'){move(u,9,3);continue;}
     if(page==='audience'){
       if(e?.name==='Audience context')move(u,0,s.template?.variant==='reading-details'?12:4);
       else if(e?.type==='line')move(u,5,7);
-    }else if(page==='problem'&&e?.type==='line')move(u,7,5);
-    else if(page==='summary'&&e?.type==='line')move(u,6,6);
-    else if(['content','case-study','appendix'].includes(page)){
+    }else if(page==='problem'&&s.template?.variant!=='story-problem'&&e?.type==='line')move(u,7,5);
+    else if(page==='summary'&&s.template?.variant!=='story-opener'&&e?.type==='line')move(u,6,6);
+    else if(['content','case-study','appendix'].includes(page)&&s.template?.variant!=='story-detail'){
       if(e?.type==='line')move(u,0,12);else if(e?.type==='text'&&/^\d{2}$/.test(e.text))move(u,0,1);
     }else if(page==='risks'){
       if(e?.type==='line')move(u,0,12);

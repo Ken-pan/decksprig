@@ -190,6 +190,7 @@ export const SlideSchema = z.strictObject({
   adaptiveColors: optionalBoolean,
   patternStyle: z.optional(z.enum(['document','none'])),
   layout: z.optional(PageLayoutSchema),
+  navigationTitle: z.optional(z.string().check(z.maxLength(100))),
   pageSection: z.optional(z.string().check(z.maxLength(300))),
   pageElements: z.optional(PageElementsSchema),
   template: z.optional(z.strictObject({prototype:z.string().check(z.maxLength(80)),variant:z.string().check(z.maxLength(80)),density:z.enum(['presentation','reading']),collection:z.optional(z.enum(['portfolio','review','proposal','pitch','report','minimal'])),slots:z.optional(z.array(z.strictObject({key:z.string().check(z.maxLength(80)),elementId:id})).check(z.maxLength(300))),generated:z.optional(z.array(z.strictObject({id,signature:z.string().check(z.maxLength(20))})).check(z.maxLength(3000))),generatedGroups:z.optional(z.array(id).check(z.maxLength(1500)))})),

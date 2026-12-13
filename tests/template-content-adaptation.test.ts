@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {COLLECTIONS,createLayout,createTemplatePages,scaleTemplateSlide} from '../src/core/templates';
+import {COLLECTIONS,createLayout,createTemplatePages,scaleTemplateSlide,templateDeck} from '../src/core/templates';
 import {seedTemplateInput,templateInputPatch} from '../src/core/template-input';
 import {newDeck,validateDeck,blankSlide} from '../src/core/model';
 import {createDeckBlock,defaultBlockOptions,placeDeckBlock} from '../src/core/deck-blocks';
@@ -59,4 +59,122 @@ test('direct edits to native audience and discussion fields retain content in sa
 });
 test('native reading adaptation honors a smaller page coordinate space',()=>{
  for(const id of ['audience','q-and-a'] as const){const page=scaleTemplateSlide(createLayout(id,1,'portfolio'),720,405),deck={...newDeck('Small native fields',[page]),width:720,height:405};const targets=page.elements.filter(e=>e.type==='text'&&e.design?.text==='body'&&e.y>100),text='Our team records the actual goals, constraints and acceptance conditions, then uses the pilot evidence to choose the next step.';const edited=applyOperations(deck,targets.map(e=>({op:'update_element' as const,slideId:page.id,elementId:e.id,patch:{text}})));assert.equal(edited.slides[0].template?.variant,'reading-details');for(const l of edited.slides[0].autoLayouts??[])assert(l.x>=0&&l.x+l.w<=720.001&&l.y>=0&&l.y<=405);}
+});
+
+
+test('the featured gallery adapts its photographs around longer captions without replacing native layers',async()=>{
+ const original=templateDeck('portfolio');
+ const gallery=original.slides.find(s=>s.template?.prototype==='gallery')!;
+ const input=seedTemplateInput('portfolio','gallery',gallery);
+ assert.match(input.items,/Form\tOne focal task/);
+ const caption='Across the island, repeating planes and changing afternoon light establish the rhythm of the surrounding landscape.';
+ input.heading='Visual studies across the entire district, from the coastline to the main entrance';
+ input.items=`Primary study\tLimestone and linen\nLight\t${caption}\nRhythm\tRepeated steps`;
+ const options=await templateInputPatch('gallery',input,{});
+ const composed=templateDeck('portfolio',{gallery:{...options,imageFit:'contain'}});
+ const page=composed.slides.find(s=>s.template?.prototype==='gallery')!;
+ assert.equal(page.template?.variant,'featured-gallery');
+ assert.equal(composed.slides.length,original.slides.length);
+ assert(page.elements.some(e=>e.text.includes(caption)));
+ assert(page.elements.filter(e=>e.type==='image').every(e=>e.fit==='contain'));
+ const group=gallery.autoLayouts!.find(l=>l.name==='Supporting studies')!;
+ const picture=gallery.elements.find(e=>e.id===group.order[0])!;
+ const label=gallery.elements.find(e=>e.id===group.order[1])!;
+ const measured=applyOperations(original,[{op:'update_element',slideId:gallery.id,elementId:label.id,patch:{text:caption}}],original.revision,'manual',e=>({w:e.w,h:inlineTextLines(e.text,e.fontSize,e.fontFamily,e.w)*e.fontSize*e.lineHeight}));
+ const edited=measured.slides.find(s=>s.id===gallery.id)!;
+ const frame=edited.elements.find(e=>e.id===picture.id)!,text=edited.elements.find(e=>e.id===label.id)!;
+ const next=edited.elements.find(e=>e.id===group.order[2])!;
+ assert(frame.h<picture.h);
+ assert.equal(frame.src,picture.src);
+ assert(frame.y+frame.h<text.y&&text.y+text.h<next.y);
+ validateDeck(measured);
+});
+
+test('Ledger recomputes target comparisons when four measurements are replaced',async()=>{
+ const slide=templateDeck('report').slides.find(s=>s.template?.prototype==='dashboard')!;
+ const input=seedTemplateInput('report','dashboard',slide);
+ input.heading='April support measurements';
+ input.items='Completion\t72%\tTarget ≥70%\nResponse\t8 min\tTarget ≤7 min\tOne minute slower\nActive use\t68%\tTarget ≥65%\nTickets resolved\t54 tickets\tTarget ≥50 tickets';
+ input.source='April matched support records';
+ const options=await templateInputPatch('dashboard',input,{});
+ const customized=templateDeck('report',{dashboard:options}).slides.find(s=>s.template?.prototype==='dashboard')!;
+ const text=customized.elements.map(e=>e.text);
+ assert.equal(customized.template?.variant,'threshold-summary');
+ assert.equal(customized.transition?.effect,'fade');
+ for(const expected of ['1','off target','8 min','Target ≤7 min · One minute slower','1 min over','Target ≥50 tickets','Met target',input.source,input.heading])assert(text.includes(expected),expected);
+ const block=templateDeck('report',{dashboard:{...options,items:[['Sessions','45\nUnpaired example']]}}).slides.find(s=>s.template?.prototype==='dashboard')!;
+ assert(block.groups?.some(g=>g.block?.kind==='metrics'));
+ assert(block.elements.some(e=>e.text==='Unpaired example'));
+});
+
+test('direct Ledger value and target edits refresh the summary, prior comparison and row status atomically',()=>{
+ const d=templateDeck('report'),s=d.slides.find(v=>v.template?.variant==='threshold-summary')!;
+ const value=s.elements.find(e=>e.text==='68%')!,context=s.elements.find(e=>e.text.startsWith('Target ≥70%'))!;
+ const statusGroup=s.autoLayouts!.find(l=>l.name==='Threshold status 1')!;
+ const statusId=statusGroup.order[0];
+ const transact=(deck:typeof d,elementId:string,text:string)=>applyOperations(deck,[{op:'update_element',slideId:s.id,elementId,patch:{text}}]);
+ const updated=(deck:typeof d,id:string)=>deck.slides.find(v=>v.id===s.id)!.elements.find(e=>e.id===id)!.text;
+ const summary=(deck:typeof d)=>deck.slides.find(v=>v.id===s.id)!.elements.find(e=>e.name==='Threshold count')!.text;
+ const draft=transact(d,value.id,'');assert.equal(summary(draft),'—');assert.equal(updated(draft,statusId),'Check inputs');
+ const met=transact(draft,value.id,'73%');assert.equal(summary(met),'2');
+ assert.equal(updated(met,context.id),'Target ≥70% · Prior 42% (+31 pp)');
+ assert.equal(updated(met,statusId),'Met target');
+ const raised=transact(met,context.id,updated(met,context.id).replace('≥70%','≥75%'));
+ assert.equal(summary(raised),'3');assert.equal(updated(raised,statusId),'2 pp short');
+ assert.equal(updated(d,value.id),'68%');assert.equal(summary(d),'3');
+ const legacy=validateDeck(JSON.parse(JSON.stringify(d))),old=legacy.slides.find(v=>v.id===s.id)!;
+ old.elements.find(e=>e.name==='Threshold count')!.name='3';
+ old.elements.find(e=>e.name==='Threshold outcome')!.name='below target';
+ old.elements=old.elements.filter(e=>e.id!==statusId);
+ old.groups=old.groups!.filter(g=>g.id!==statusGroup.id);
+ old.autoLayouts=old.autoLayouts!.filter(l=>l.id!==statusGroup.id);
+ old.elements.find(e=>e.id===context.id)!.text='Target 70% · 2 pp short · +26 pp vs prior';
+ const transitioned=transact(legacy,value.id,'73%');
+ assert.equal(updated(transitioned,context.id),'Target ≥70% · Met target · Prior 42% (+31 pp)');
+ assert.equal(transitioned.slides.find(v=>v.id===s.id)!.elements.find(e=>e.name==='3')!.text,'2');
+ validateDeck(JSON.parse(JSON.stringify(raised)));
+});
+
+test('customizing the full stories preserves their authored contents and summary layouts',async()=>{
+ for(const family of COLLECTIONS)for(const prototype of ['agenda','summary'] as const){
+  const before=templateDeck(family.id).slides.find(slide=>slide.template?.prototype===prototype)!;
+  const draft=seedTemplateInput(family.id,prototype,before);
+  const sample=draft.items;
+  if(family.id==='report'&&prototype==='summary')assert.ok(sample.includes('68%'));
+  draft.heading='A clear decision for the next pilot';
+  draft.body='Agree how the team will review the evidence.';
+  const patch=await templateInputPatch(prototype,draft,{});
+  const after=templateDeck(family.id,{[prototype]:patch}).slides.find(slide=>slide.template?.prototype===prototype)!;
+  assert.equal(after.template?.variant,'story-opener',family.id);
+  assert.equal(seedTemplateInput(family.id,prototype,after,patch).items,sample);
+  for(const value of [draft.heading,draft.body])assert.ok(after.elements.some(element=>element.text===value));
+  assert.deepEqual(after.elements.filter(e=>e.type==='image').map(e=>e.src),before.elements.filter(e=>e.type==='image').map(e=>e.src));
+ }
+});
+
+test('a supplied Ledger result and source replace the sample figures while keeping the emphasis',async()=>{
+ const before=templateDeck('report').slides[2];
+ const draft=seedTemplateInput('report','summary',before);
+ draft.items='Result\t"83%\nCompleted verified requests"\nContext\tSame matched groups\nAction\tReview incomplete requests';
+ draft.source='Fixture cohort report';
+ const patch=await templateInputPatch('summary',draft,{});
+ const after=templateDeck('report',{summary:patch}).slides[2];
+ assert.equal(after.template?.variant,'story-opener');
+ const texts=after.elements.map(e=>e.text);
+ for(const value of ['83%','Completed verified requests','Same matched groups',draft.source])assert.ok(texts.includes(value));
+ assert.ok(!texts.includes('68%'));
+});
+
+test('a Studio portrait replacement keeps the full image beside an edited long cover',()=>{
+ const deck=templateDeck('review'),cover=deck.slides[0];
+ const heading=cover.elements.find(e=>e.design?.text==='title')!,art=cover.elements.find(e=>e.type==='image')!;
+ const long=applyOperations(deck,[{op:'update_element',slideId:cover.id,elementId:heading.id,patch:{text:'Delivery review for the regional team with evidence, dependencies and a clear handoff decision'}}]);
+ for(const size of [{w:600,h:900},{w:576,h:1024}]){
+   const portrait=applyOperations(long,[{op:'update_element',slideId:cover.id,elementId:art.id,patch:{src:'data:image/png;base64,AAAA',imageSize:size}}]).slides[0];
+   const title=portrait.elements.find(e=>e.id===heading.id)!,image=portrait.elements.find(e=>e.id===art.id)!;
+   assert.equal(portrait.template?.variant,'portrait-cover');
+   assert.equal(image.fit,'contain');
+   assert.ok(image.h>=540&&title.x+title.w<image.x);
+   assert.equal(image.w/image.h,size.w/size.h);
+ }
 });

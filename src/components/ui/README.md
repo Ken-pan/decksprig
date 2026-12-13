@@ -19,11 +19,18 @@ Numeric inputs and their drag labels do not show tooltips.
 | IconButton | required accessible label; shared hit area and focus ring | all dialog close controls |
 | ActionMenu | native popover; grouped actions; arrow navigation, Home/End, Escape and Tab dismissal; viewport-bounded placement | more insertion tools and inspector object utilities |
 | PopoverPanel | native non-modal top layer; shared header/close target, scrolling body, anchored placement and focus return; fixed or content-driven height | quick settings, search and resource library |
-| DialogHeader | common title, caption and close target | editor dialogs and the focused prototype viewer |
-| SearchField | bound text; one container focus ring; optional result count | full font library |
+| DialogHeader | title, optional caption, adjacent actions and close control | dialogs, focused prototypes and compact PopoverPanel headers |
+| DialogStack | vertical form layout with related, fields and sections spacing | import, rename, create with AI, publishing and prototype forms |
+| Field | native label, hint, invalid state and error associated by ID | import, rename, settings, chart, table, template content, fonts, document styles, publishing |
+| Checkbox / CheckboxGroup | native checkboxes, optional icon and mixed state, one or two columns | settings, slide details, export, chart and table style |
+| Disclosure | summary, optional note and divider, focus-safe opening and closing | import and export options, AI review, inspector settings |
+| SectionHeader / ButtonGroup | heading with metadata and actions, wrapping labeled action groups | chart and table workspaces |
+| DataEditorPane / DataTools | fixed view picker, scrolling fields, CSV input, paste and expanded data surface | ChartEditor and TableEditor |
+| ListRow | whole-row button with focused, selected and disabled states | version history and command search |
+| SearchField | bound input and value, one focus ring, optional count, clear action and trailing content | fonts, documents, resources and layers |
 | SegmentedControl | labeled radio group for one choice; equal-width compact variant; shared keyboard navigation and animated selection | Settings, import, search scope, font and document libraries, motion |
 | PropertyChoice | labeled radio group for one property value; inline or icon variants; supports unset and mixed values | object inspector, slide appearance, AI scope, chart and table formatting |
-| DialogFooter | status on the left, actions on the right; common divider, spacing and surface; inset and stacked variants | font library, resource library, automatic layout, prototype form |
+| DialogFooter | status on the left, actions on the right; common divider, spacing and surface; frame, inset and flush placement with optional stacked rows | font library, resource library, automatic layout, prototype form |
 | Dialog | shared native top layer, title, header, close control, scrolling body and optional footer; standard, wide, resource, review and workspace layouts | every editor dialog, including automatic layout |
 
 Use `tone="danger"` on quiet or secondary destructive Buttons and IconButtons,
@@ -41,6 +48,63 @@ panels exclusive and dismisses them on outside clicks. Escape and the header
 close button dismiss the panel and return focus to its trigger; quick resource
 filters and previews keep Back as a separate action. The frame clears the visible
 toolbars, and More stays visible while content scrolls and opens the full Dialog.
+
+## Component gallery
+
+Open `/gallery.html` during Vite development or run `npm run build:gallery`
+and open `output/design-system/gallery.html` directly. The standalone page
+embeds the UI fonts and brand mark. It uses in-memory examples, native dialog
+composition and the same controls as the editor. It does not open a document,
+persist appearance preferences or load the editor notification service.
+
+Import `ui/density.css` for an opt-in density container. In the gallery,
+`data-ui-density` changes the specimen only. Keep the established editor
+dialog metrics below unless a surface explicitly opts in.
+
+| Density | Control | Field gap | Group gap | Section gap | Gutter |
+| --- | --- | --- | --- | --- | --- |
+| compact | 28px | 4px | 8px | 16px | 12px |
+| default | 36px | 8px | 12px | 20px | 16px |
+| spacious | 40px | 12px | 16px | 24px | 24px |
+
+Spread the Field snippet attributes onto a single native control. Keep
+domain parsing, validity, save and undo with the caller. Use NumberField for
+numeric drafts. SearchField exposes the native input for keyboard navigation.
+Keep selection and command shortcuts in the owning list.
+
+```svelte
+<Field label="Name" hint="Shown in the library." {error}>
+  {#snippet children(control)}
+    <input {...control} bind:value={name} />
+  {/snippet}
+</Field>
+```
+
+## Dialog composition
+
+Use the frame in Dialog for editor modals. DialogHeader groups the optional
+header actions beside Close. The 64px header and 68px footer are minimums.
+Long titles and action labels can wrap. Use the same 24px gutter for the
+heading, body and action row. Classic scrollbars occupy part of that gutter.
+Use `dialogPane` on independently scrolling preview and control columns.
+
+Use DialogStack for related text and controls (8px), fields (16px by default)
+and sections (20px). Avoid adding field margins inside a stack. The parent
+owns spacing. Keep slide renders and font specimens outside UI text rules.
+
+Use the Dialog actions snippet for a standard action row. Supply a custom
+footer snippet with DialogFooter when a status or extra controls are needed. Choose
+`placement="inset"` for a sticky footer inside padded scrolling content or
+`placement="flush"` when a library scrolls its results independently.
+Reserve stacked rows for multi-line resource actions. Floating controls use
+`ui-dialog-popover` for compact elevation and corners, with positioning and
+keyboard behavior owned by their existing popover.
+
+In desktop windows up to 720px tall, keep the content gutter at 20px and use
+56px / 60px minimum header and footer heights. Leave control sizes unchanged.
+An inset footer reports its actual height to the scrollport when actions wrap.
+On focus, reveal the full Field with its label and help when they fit in the
+scrollport. For taller fields, prioritize the input.
 
 ## Dialog behavior
 

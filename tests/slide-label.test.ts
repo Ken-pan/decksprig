@@ -3,6 +3,7 @@ import {TEMPLATE_PAGES} from '../src/core/template-blueprints';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blankSlide,element,newDeck,validateDeck} from '../src/core/model';
+import {presentationSearch} from '../src/core/presentation-search';
 import {slideLabel,slideSearchText} from '../src/core/slide-label';
 import {withoutSlideTitles,portableDeck} from '../src/core/portable-document';
 import {OperationSchema,applyOperations} from '../src/core/operations';
@@ -38,4 +39,20 @@ test('numbered export retains old template intent after rebranding without retai
  const before=JSON.stringify(deck),out=await portableDeck(deck);
  assert.equal(out.templateCollection,'review');assert.ok(out.slides.every(s=>s.title===undefined));assert.equal(JSON.stringify(deck),before);
  assert.deepEqual(out.slides.map(s=>s.elements),deck.slides.map(s=>s.elements));
+});
+
+test('presentation overview prioritizes page numbers and keeps speaker and hidden text private',()=>{
+ const slides=Array.from({length:12},()=>blankSlide('Unused metadata'));
+ slides[0].elements=[element('text',{text:'03 projects'}),element('text',{text:'Hidden topic',hidden:true})];
+ slides[2].hidden=true;
+ slides[2].notes='Draft script';
+ slides[2].elements=[element('text',{text:'Ｈelsinki\n  strategy'})];
+ const before=JSON.stringify(slides);
+ const find=presentationSearch(slides);
+ assert.deepEqual(find('03').map(r=>r.index),[2,0]);
+ assert.deepEqual(find('Slide 03').map(r=>r.index),[2]);
+ assert.deepEqual(find('helsinki strategy').map(r=>r.index),[2]);
+ for(const query of ['hidden topic','unused metadata','draft script'])assert.equal(find(query).length,0);
+ assert.equal(find('  ').length,12);
+ assert.equal(JSON.stringify(slides),before);
 });

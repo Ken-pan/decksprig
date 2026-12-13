@@ -6,14 +6,14 @@
   import {lineState} from '../line-state.svelte';
   import LineIcon from './icons/LineIcon.svelte';
   import LineControls from './LineControls.svelte';
-  let {active=false,disabled=false,oninsert}:{active?:boolean;disabled?:boolean;oninsert:()=>void}=$props();
+  let {active=false,disabled=false,oninsert,onmousedown}:{active?:boolean;disabled?:boolean;oninsert:()=>void;onmousedown:(event:MouseEvent)=>void}=$props();
   let panel=$state<PopoverPanel>();
   const selectedLabel=$derived(LINE_ROUTES.find(item=>item.value===lineState.style.route)?.label??'Line');
   function place(){panel?.close();if(!active)oninsert();else void tick().then(()=>document.querySelector<HTMLElement>('.canvas-stage')?.focus({preventScroll:true}));}
   function patchStyle(patch:Partial<LineStyle>){lineState.style={...lineState.style,...patch};}
 </script>
 <div class="line-split" role="group" aria-label="Line tools">
-  <Button kind="icon" class="line-entry" aria-label="Lines · Insert line" title={`Place ${selectedLabel.toLowerCase()}`} aria-pressed={active} {disabled} onclick={oninsert}><LineIcon style={lineState.style} size={20}/><span class="dock-label">Lines</span></Button>
+  <Button kind="icon" class="line-entry" {onmousedown} aria-label="Lines · Insert line" title={`Place ${selectedLabel.toLowerCase()}`} aria-pressed={active} {disabled} onclick={oninsert}><LineIcon style={lineState.style} size={20}/><span class="dock-label">Lines</span></Button>
   <div class="line-options">
   <PopoverPanel bind:this={panel} title="Lines" triggerLabel="Line settings" iconOnly width={320} height={640} minHeight={180} autoHeight viewportOnly {disabled}>
     {#snippet trigger()}<ChevronUp size={13}/>{/snippet}

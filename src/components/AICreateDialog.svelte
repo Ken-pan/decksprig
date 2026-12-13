@@ -3,7 +3,7 @@
  import {getContext,onDestroy,tick,untrack} from 'svelte';
  import {z} from '../core/schema';
  import Dialog from './Dialog.svelte';
- import {Button,DialogFooter} from './ui';
+ import {Button,Field,Disclosure,DialogFooter,DialogStack} from './ui';
  import Notice from './ui/Notice.svelte';
  import PropertyChoice from './ui/PropertyChoice.svelte';
  import SlideCanvas from './SlideCanvas.svelte';
@@ -84,25 +84,25 @@
     <div class="ai-create-player">
     <!-- Keyboard carousel navigation is available independently of the page buttons. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="ai-create-preview" bind:this={previewHost} role="region" aria-roledescription="carousel" tabindex="0" onkeydown={navigate} aria-label={`AI draft preview · Slide ${creation.page+1}. Use arrow keys to change slides.`}><SlideCanvas deck={preview} slide={page}/></div>
+    <div class="ai-create-preview ui-preview-frame" bind:this={previewHost} role="region" aria-roledescription="carousel" tabindex="0" onkeydown={navigate} aria-label={`AI draft preview · Slide ${creation.page+1}. Use arrow keys to change slides.`}><SlideCanvas deck={preview} slide={page}/></div>
     <div class="ai-create-navigation"><Button kind="icon" aria-label="Previous draft slide" disabled={!creation.page} onclick={()=>creation.page--}><ChevronLeft size={18}/></Button><span role="status">{creation.page+1} / {preview.slides.length}</span><Button kind="icon" aria-label="Next draft slide" disabled={creation.page===preview.slides.length-1} onclick={()=>creation.page++}><ChevronRight size={18}/></Button></div>
     </div>
-    {#if page.notes}<details class="ai-create-notes" open><summary>Speaker notes</summary><p>{page.notes}</p></details>{/if}
+    {#if page.notes}<Disclosure divided label="Speaker notes" open><div class="ai-create-notes"><p>{page.notes}</p></div></Disclosure>{/if}
    {/if}
-   {#if creation.draftBrief?.delivery!=='reading'&&report?.issues.length}<details class="ai-create-checks"><summary>{report.issues.length} presentation {report.issues.length===1?'suggestion':'suggestions'}</summary><ul>{#each report.issues as issue}<li><button onclick={()=>showSlide(issue.number-1)}>Slide {issue.number}</button><span>{issue.message}</span></li>{/each}</ul><p class="hint">These checks flag copy and structure. Review facts and visual fit before presenting.</p></details>{/if}
-   {#if creation.proposal?.reviewWarnings?.length}<details class="ai-create-checks" open><summary>Draft review needs attention · {creation.proposal.reviewWarnings.length}</summary><p class="hint">These are AI review suggestions, not verified findings. Compare them with your material.</p><ul>{#each creation.proposal.reviewWarnings as issue}<li><button onclick={()=>showSlide(issue.slide-1)}>Slide {issue.slide}</button><span>{issue.problem}{#if issue.evidence}<br/><q>{issue.evidence}</q>{/if}</span></li>{/each}</ul></details>{/if}
+   {#if creation.draftBrief?.delivery!=='reading'&&report?.issues.length}<Disclosure divided label="{report.issues.length} presentation {report.issues.length===1?'suggestion':'suggestions'}"><div class="ai-create-checks"><ul>{#each report.issues as issue}<li><button onclick={()=>showSlide(issue.number-1)}>Slide {issue.number}</button><span>{issue.message}</span></li>{/each}</ul><p class="hint">These checks flag copy and structure. Review facts and visual fit before presenting.</p></div></Disclosure>{/if}
+   {#if creation.proposal?.reviewWarnings?.length}<Disclosure divided label="Draft review needs attention · {creation.proposal.reviewWarnings.length}" open><div class="ai-create-checks"><p class="hint">These are AI review suggestions, not verified findings. Compare them with your material.</p><ul>{#each creation.proposal.reviewWarnings as issue}<li><button onclick={()=>showSlide(issue.slide-1)}>Slide {issue.slide}</button><span>{issue.problem}{#if issue.evidence}<br/><q>{issue.evidence}</q>{/if}</span></li>{/each}</ul></div></Disclosure>{/if}
    <p class="hint">Review the story, sources, and visual fit. All slides remain editable.</p>
   </div>
  {:else}
-  <div class="ai-create-brief">
-   <label class="field-label">Document brief<textarea bind:this={briefField} aria-label="Document brief" bind:value={creation.brief} maxlength="10000" rows="4" readonly={busy} placeholder="What is the deck about? Describe the story, key points, and tone you want." onkeydown={event=>{if((event.metaKey||event.ctrlKey)&&event.key==='Enter'&&!event.isComposing){event.preventDefault();void generate();}}}></textarea></label>
-   <div class="ai-create-purpose"><label class="field-label">Audience<input aria-label="Audience" bind:value={creation.audience} maxlength="300" disabled={busy} placeholder="Who will see this?"/></label><label class="field-label">Desired outcome<input aria-label="Desired outcome" bind:value={creation.goal} maxlength="500" disabled={busy} placeholder="What should they remember or decide?"/></label></div>
+  <DialogStack spacing="sections">
+   <Field label="Document brief">{#snippet children(control)}<textarea {...control} bind:this={briefField} aria-label="Document brief" bind:value={creation.brief} maxlength="10000" rows="4" readonly={busy} placeholder="What is the deck about? Describe the story, key points, and tone you want." onkeydown={event=>{if((event.metaKey||event.ctrlKey)&&event.key==='Enter'&&!event.isComposing){event.preventDefault();void generate();}}}></textarea>{/snippet}</Field>
+   <div class="ai-create-purpose"><Field label="Audience">{#snippet children(control)}<input {...control} aria-label="Audience" bind:value={creation.audience} maxlength="300" disabled={busy} placeholder="Who will see this?"/>{/snippet}</Field><Field label="Desired outcome">{#snippet children(control)}<input {...control} aria-label="Desired outcome" bind:value={creation.goal} maxlength="500" disabled={busy} placeholder="What should they remember or decide?"/>{/snippet}</Field></div>
    <div class="ai-create-delivery"><span class="field-label">How will this deck be used?</span><PropertyChoice label="Deck use" value={creation.delivery??'presentation'} disabled={busy} options={[{value:'presentation',label:'Present live'},{value:'reading',label:'Read and share'}]} onchange={value=>creation.delivery=value as 'presentation'|'reading'}/><p class="hint">{creation.delivery==='reading'?'Self-contained pages with more explanation and source detail.':'Concise slides with supporting detail in speaker notes.'}</p></div>
-   <div class="ai-create-fields"><NumberField label="Slides in the draft" prefix="Slides" preset="count" min={2} max={12} value={creation.slideCount} disabled={busy} onvaliditychange={valid=>numericValid=valid} onchange={value=>creation.slideCount=value}/><label class="field-label">Visual style<select aria-label="Template family" value={creation.templateMode==='auto'?'auto':creation.collection} disabled={busy} onchange={event=>{const value=event.currentTarget.value;creation.templateMode=value==='auto'?'auto':'fixed';if(value!=='auto')creation.collection=value as typeof creation.collection;}}><option value="auto">Match my brief</option>{#each themes as theme}<option value={theme.id}>{theme.name}</option>{/each}</select></label></div>
-   <details class="ai-create-materials"><summary>Source material</summary><label class="field-label"><span class="sr-only">Source material</span><textarea aria-label="Source material" bind:value={creation.materials} rows="5" maxlength="20000" readonly={busy} placeholder="Paste findings, source excerpts, or existing text. Include the facts behind any charts or quotes."></textarea></label><p class="hint">Paste source text alongside links; this step does not open linked pages.</p></details>
+   <div class="ai-create-fields"><NumberField label="Slides in the draft" prefix="Slides" preset="count" min={2} max={12} value={creation.slideCount} disabled={busy} onvaliditychange={valid=>numericValid=valid} onchange={value=>creation.slideCount=value}/><Field label="Visual style">{#snippet children(control)}<select {...control} aria-label="Template family" value={creation.templateMode==='auto'?'auto':creation.collection} disabled={busy} onchange={event=>{const value=event.currentTarget.value;creation.templateMode=value==='auto'?'auto':'fixed';if(value!=='auto')creation.collection=value as typeof creation.collection;}}><option value="auto">Match my brief</option>{#each themes as theme}<option value={theme.id}>{theme.name}</option>{/each}</select>{/snippet}</Field></div>
+   <Disclosure label="Source material"><textarea aria-label="Source material" bind:value={creation.materials} rows="5" maxlength="20000" readonly={busy} placeholder="Paste findings, source excerpts, or existing text. Include the facts behind any charts or quotes."></textarea><p class="hint">Paste source text alongside links; this step does not open linked pages.</p></Disclosure>
    <p class="hint">Your brief and sources go to your model provider.{preview?' Your previous draft is kept until a new one is ready.':''}</p>
    {#if !ready&&settings.model}<Notice tone="info" message="Add an API key in AI settings."/>{/if}
-  </div>
+  </DialogStack>
  {/if}
  {#if error}<div class="ai-create-error" bind:this={errorNotice}><Notice tone="error" title="Draft could not be completed" message={error}/></div>{/if}
 </div>
@@ -114,20 +114,16 @@
 {/snippet}
 </Dialog>
 <style>
- .ai-create,.ai-create-brief,.ai-create-review{display:flex;flex-direction:column;min-width:0;gap:20px}
+ .ai-create,.ai-create-review{display:flex;flex-direction:column;min-width:0;gap:var(--dialog-section-gap)}
  .ai-create-purpose{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px}
  .ai-create-fields{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:end;gap:16px}
- .ai-create-delivery{display:flex;flex-direction:column;gap:8px;--property-choice-height:40px}
+ .ai-create-delivery{display:flex;flex-direction:column;gap:var(--space-2);--property-choice-height:40px}
  .ai-create textarea{resize:vertical;min-height:110px}.ai-create p.hint{margin:0}
- .ai-create summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:var(--ui-text)}
- .ai-create-materials textarea{margin:8px 0}
+ .ai-create-delivery > .field-label{margin:0}
  .ai-create-player{display:flex;flex-direction:column;align-items:center;gap:8px}
  .ai-create-preview{
   width:min(100%,max(16rem,calc((100dvh - 21.5rem) * 16 / 9)));
   aspect-ratio:16/9;
-  border:1px solid var(--border-default);
-  border-radius:var(--r-item);
-  overflow:hidden;
   background:var(--surface-sunken);
  }
  .ai-create-preview:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
@@ -144,11 +140,10 @@
  .ai-create-storyboard button :global(>div){width:100%;overflow:hidden;outline:1px solid var(--border-subtle);border-radius:var(--r-sm)}
  .ai-create-storyboard button>span{display:flex;align-items:baseline;gap:8px;overflow-wrap:anywhere}
  .ai-create-page-number{color:var(--text-secondary);font-variant-numeric:tabular-nums;flex:none}
- .ai-create-notes,.ai-create-checks{border-top:1px solid var(--border-subtle)}
  .ai-create-notes p{white-space:pre-wrap;font-size:var(--ui-text);line-height:var(--ui-line-body);margin:0;overflow-wrap:anywhere}
  .ai-create-checks ul{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:8px;font-size:var(--ui-label)}
  .ai-create-checks li{display:flex;gap:12px;align-items:baseline}.ai-create-checks button{flex:none;text-decoration:underline;font:inherit;padding:8px 4px;min-height:44px}
- @media(forced-colors:active){.ai-create-preview{border-color:CanvasText}.ai-create-preview:focus-visible{outline-color:Highlight}}
+ @media(forced-colors:active){.ai-create-preview:focus-visible{outline-color:Highlight}}
  @media(hover:hover) and (pointer:fine){.ai-create-storyboard button:hover{background:var(--state-hover)}}
- @media(max-width:600px){.ai-create-purpose{grid-template-columns:minmax(0,1fr)}.ai-create-storyboard{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 8px}.ai-create,.ai-create-brief,.ai-create-review{gap:16px}}
+ @media(max-width:600px){.ai-create-purpose{grid-template-columns:minmax(0,1fr)}.ai-create-storyboard{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 8px}.ai-create,.ai-create-review{gap:16px}}
 </style>

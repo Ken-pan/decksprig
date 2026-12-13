@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {COLLECTIONS,LAYOUTS,createLayout,templateDeck,scaleTemplateSlide} from '../src/core/templates';
+import {COLLECTIONS,LAYOUTS,createLayout,templateDeck,templateLibraryDeck,scaleTemplateSlide} from '../src/core/templates';
 import {templatePageGrid,templateGridBindings,placeTemplateOnGrid} from '../src/core/template-page-grid';
 import {columnBounds,pageLayoutOperations,contentBounds} from '../src/core/page-layout';
 import {applyOperations} from '../src/core/operations';
@@ -33,9 +33,9 @@ test('cover metadata shares its content edge while page artwork retains delibera
  for(const c of COLLECTIONS){const s=createLayout('cover',1,c.id),g=templatePageGrid(c.id,'cover');for(const l of s.autoLayouts??[])near(l.x,g.content.x);}
  const s=createLayout('cover',1,'portfolio'),image=s.elements.find(e=>e.type==='image')!;near(image.x,templatePageGrid('portfolio','cover').span(6,6).x);near(image.x+image.w,1440);
 });
-test('long cover artwork clears the persistent review and pitch footer rules',()=>{
+test('long covers keep the title, supporting copy and image in separate regions',()=>{
  for(const collection of ['review','pitch']){const s=createLayout('cover',1,collection),d=resolveDeckTextSizing(newDeck('Cover',[s]),measure),title=s.elements.find(e=>e.type==='text'&&e.fontSize>=56&&e.y>110&&e.y<340)!,text='A coordinated release, grounded in evidence and an explicit next decision.';
-  const changed=applyOperations(d,[{op:'update_element',slideId:s.id,elementId:title.id,patch:{text}}],d.revision,'manual',measure).slides[0],art=changed.elements.find(e=>e.type==='image')!,rule=changed.elements.find(e=>e.type==='line'&&e.y>600&&e.w>1000)!;assert.ok(art.y+art.h+24<=rule.y);}
+  const changed=applyOperations(d,[{op:'update_element',slideId:s.id,elementId:title.id,patch:{text}}],d.revision,'manual',measure).slides[0],art=changed.elements.find(e=>e.type==='image')!,heading=changed.elements.find(e=>e.id===title.id)!;assert.ok(heading.y+heading.h+24<=art.y);for(const copy of changed.elements.filter(e=>e.type==='text'&&e.id!==title.id&&!e.pageElement))assert.ok(copy.x+copy.w+24<=art.x);}
 });
 test('a long CJK cover heading uses the full grid in both template creation and direct editing',()=>{
  const heading='为跨团队协作建立统一的交付节奏并通过真实用户反馈持续验证关键决策与项目成果的长期';
@@ -47,18 +47,19 @@ test('a long CJK cover heading uses the full grid in both template creation and 
   for(const slide of [edited,customized]){
    assert.equal(slide.template?.variant,'long-title',collection.id);
    const title=slide.elements.find(e=>e.text===heading)!;
-   const art=slide.elements.find(e=>e.type==='image')!;
+   const art=slide.elements.find(e=>e.type==='chart'||e.type==='image')!;
    near(title.w,templatePageGrid(collection.id,'cover').full.w);
    assert.ok(title.y+title.h<art.y,collection.id+' title clears artwork');
   }
-  assert.equal(edited.elements.find(e=>e.type==='image')!.src,initial.elements.find(e=>e.type==='image')!.src);
+  if(collection.id==='report')assert.deepEqual(edited.elements.find(e=>e.chart)!.chart,initial.elements.find(e=>e.chart)!.chart);
+  else assert.equal(edited.elements.find(e=>e.type==='image')!.src,initial.elements.find(e=>e.type==='image')!.src);
  }
 });
 test('generic layout proposals use the saved content area instead of a separate percentage margin',()=>{
  const s=blankSlide();s.layout={margins:{left:160,right:120,top:150,bottom:100},columns:3,gutter:40};s.elements=[element('text',{text:'A clear point',x:10,y:20,w:450,h:90,fontSize:60}),element('text',{text:'Evidence for a coordinated decision',x:10,y:180,w:420,h:120,fontSize:30}),element('text',{text:'An explicit next action',x:10,y:380,w:420,h:120,fontSize:30})];const d=newDeck('Layout',[s]),a=createLayoutCandidate(d,s.id,'grid'),changed={...d,slides:[{...s,layout:{...s.layout,margins:{...s.layout.margins,left:240}}}]},b=createLayoutCandidate(changed,s.id,'grid');assert.ok(a.operations.length);assert.notDeepEqual(a.operations,b.operations);for(const e of b.slide.elements){assert.ok(e.x>=240-.01);assert.ok(e.x+e.w<=1320+.01);}
 });
 test('caption reading adaptation grows its real region and restores the image when short copy returns',()=>{
- const d=resolveDeckTextSizing(templateDeck('portfolio'),measure),slide=d.slides.find(s=>s.template?.prototype==='gallery')!,caption=slide.autoLayouts!.find(l=>l.name==='Study caption 2')!,body=slide.elements.find(e=>caption.order.includes(e.id)&&e.design?.text==='body')!,long='Compare the evidence, material and visual relationships before selecting a clear direction. Record the next decision and its owner.';
+ const d=resolveDeckTextSizing(templateLibraryDeck('portfolio'),measure),slide=d.slides.find(s=>s.template?.prototype==='gallery')!,caption=slide.autoLayouts!.find(l=>l.name==='Study caption 2')!,body=slide.elements.find(e=>caption.order.includes(e.id)&&e.design?.text==='body')!,long='Compare the evidence, material and visual relationships before selecting a clear direction. Record the next decision and its owner.';
  const next=applyOperations(d,[{op:'update_element',slideId:slide.id,elementId:body.id,patch:{text:long}}],d.revision,'manual',measure),changed=next.slides.find(s=>s.id===slide.id)!;assert.equal(changed.template!.variant,'reading-gallery');assert.ok(changed.autoLayouts!.find(l=>l.id===caption.id)!.y<caption.y);assert.equal(changed.elements.find(e=>e.id===body.id)!.text,long);
  const short=applyOperations(next,[{op:'update_element',slideId:slide.id,elementId:body.id,patch:{text:'A clear direction.'}}],next.revision,'manual',measure).slides.find(s=>s.id===slide.id)!;assert.equal(short.template!.variant,'standard');assert.ok(short.elements.filter(e=>e.type==='image').every(e=>e.h===248));
 });
@@ -75,4 +76,15 @@ test('minimal comparison captions borrow space from panels and restore the origi
  const s=createLayout('before-after',1,'minimal'),d=resolveDeckTextSizing(newDeck('Compare',[s]),measure),flow=s.autoLayouts!.find(l=>l.name==='Comparison explanation 1')!,e=s.elements.find(e=>flow.order.includes(e.id))!,text='Compare the evidence and the working context before choosing a direction. Record the next decision, its owner and the review date.';
  const next=applyOperations(d,[{op:'update_element',slideId:s.id,elementId:e.id,patch:{text}}],d.revision,'manual',measure);assert.equal(next.slides[0].template!.variant,'reading-comparison');assert.ok(next.slides[0].autoLayouts!.find(l=>l.id===flow.id)!.y<flow.y);
  const restored=applyOperations(next,[{op:'update_element',slideId:s.id,elementId:e.id,patch:{text:'A clear baseline.'}}],next.revision,'manual',measure);assert.equal(restored.slides[0].template!.variant,'standard');near(restored.slides[0].elements.find(e=>e.name==='Current comparison panel')!.h,264);
+});
+
+test('Studio’s summary keeps the dark field behind the finding and clear of the recommendation',()=>{
+ const summary=templateDeck('review').slides[2];
+ const field=summary.elements.find(e=>e.name==='Finding backdrop')!;
+ const finding=summary.autoLayouts!.find(l=>l.name==='Point copy 1')!;
+ const recommendation=summary.autoLayouts!.find(l=>l.name==='Point copy 2')!;
+ near(field.x,0);
+ assert.equal(field.design?.fill,'dark');
+ assert.ok(finding.x>field.x&&finding.x+finding.w<field.x+field.w);
+ assert.ok(recommendation.x>field.x+field.w);
 });

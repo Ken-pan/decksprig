@@ -228,7 +228,7 @@
  @media(max-width:760px){.figma-sync-entry{display:none}}
 
   :global(.modal.figma-sync-dialog){width:min(440px,calc(100vw - 24px))}
-  .figma-sync{display:flex;flex-direction:column;gap:20px;min-width:0}
+  .figma-sync{display:flex;flex-direction:column;gap:var(--dialog-section-gap);min-width:0}
   .figma-sync p{margin:0;color:var(--text-secondary);line-height:var(--ui-line-reading)}
   .connection-intro{display:flex;align-items:center;gap:12px}.connection-intro>div{min-width:0}
   .connection-icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:var(--r-control);background:var(--surface-sunken);color:var(--text-secondary)}
@@ -241,7 +241,7 @@
   .sync-status{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .sync-status .connection-state{font-size:var(--ui-label);color:var(--text-secondary)}
   .sync-status :global(button){flex:none}
-  .sync-options{border-top:1px solid var(--border-subtle);padding-top:8px}
+  .sync-options{border-top:1px solid var(--dialog-divider);padding-top:8px}
   .sync-options>summary{border-radius:var(--r-control);padding:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;min-height:44px;cursor:pointer;color:var(--text-secondary)}
   .sync-options>summary::-webkit-details-marker{display:none}
   .sync-options>summary:global([aria-expanded="true"]) :global(svg),.sync-detail>summary:global([aria-expanded="true"]) :global(svg){transform:rotate(180deg)}

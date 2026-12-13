@@ -6,7 +6,7 @@ import {keymap} from 'prosemirror-keymap';
 import {baseKeymap,splitBlock,chainCommands,deleteSelection,joinBackward,selectNodeBackward,joinForward,selectNodeForward} from 'prosemirror-commands';
 import {textFlowTop,textEditingOffset} from './text-editing-viewport';
 import {wordAtPointer} from './core/text-word';
-import {bodyTextSchema,bodyDocument,bodyElement,bodySelection,selectBodyText,bodyFormat,bodyParagraphStyle,bodyTextContent,bodyDisplayContext,bodyCaretContext} from './core/body-text-model';
+import {formatParagraphs,type ParagraphCommand,bodyTextSchema,bodyDocument,bodyElement,bodySelection,selectBodyText,bodyFormat,bodyParagraphStyle,bodyTextContent,bodyDisplayContext,bodyCaretContext} from './core/body-text-model';
 import {bodyTextClipboard,externalBodyClipboard,pasteBodyText,type BodyTextClipboard} from './core/body-text-clipboard';
 import {prepareBodyTextClipboard} from './core/body-text-clipboard-reader';
 import {readCellTextClipboard} from './core/table-cell-text';
@@ -55,6 +55,41 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
   function toggle(key:'bold'|'italic'|'underline'|'strike'){
     const state=formatState(),on=textToggleState([textRangeTarget(state.element,state.range)],key==='strike'?'strikethrough':key);
     format(key==='bold'?{fontWeight:on===true?400:700}:key==='italic'?{italic:on!==true}:key==='underline'?{underline:on!==true}:{strikethrough:on!==true});return true;
+  }
+  function textShortcut(event:KeyboardEvent){
+    if(event.isComposing||event.keyCode===229||event.defaultPrevented||view.composing||event.altKey)return false;
+    const cmd=event.metaKey||event.ctrlKey;
+    const commands:Record<string,ParagraphCommand>=event.shiftKey
+      ?{Digit7:'numbers',Digit8:'bullets',KeyL:'left',KeyE:'center',KeyR:'right',KeyJ:'justify'}
+      :{BracketLeft:'outdent',BracketRight:'indent'};
+    const paragraph=cmd?commands[event.code]:undefined;
+    if(cmd&&event.shiftKey&&event.code==='KeyV')plainPaste=performance.now();
+    const {state}=view;
+    const list=state.selection.$from.parent.attrs.format?.bullet;
+    const listTab=!cmd&&event.key==='Tab'&&list;
+    const clear=cmd&&!event.shiftKey&&event.code==='Backslash';
+    const baseline=cmd&&event.code==='Equal';
+    if(!paragraph&&!listTab&&!clear&&!baseline)return false;
+    event.preventDefault();event.stopPropagation();
+    if(!canChange()||event.repeat)return true;
+    if(paragraph||listTab){
+      dispatch(closeHistory(formatParagraphs(state,seed,paragraph??(event.shiftKey?'outdent':'indent'))));
+    }else if(clear){
+      const {from,to}=state.selection;
+      dispatch(closeHistory(from===to?state.tr.setStoredMarks([]):state.tr.removeMark(from,to,state.schema.marks.style)));
+    }else{
+      const next=event.shiftKey?'super':'sub';
+      const marks=state.storedMarks??state.selection.$from.marks();
+      let active=marks.some(m=>m.attrs.format?.baseline===next);
+      if(!state.selection.empty){
+        active=true;
+        state.doc.nodesBetween(state.selection.from,state.selection.to,node=>{
+          if(node.isText&&!node.marks.some(m=>m.attrs.format?.baseline===next))active=false;
+        });
+      }
+      void format({baseline:active?'normal':next});
+    }
+    return true;
   }
   async function paste(data:DataTransfer|null){
     if(!canChange()||!data)return;const hasFiles=data.files.length>0,text=data.getData('text/plain').replace(/\r\n?/g,'\n'),raw=data.getData('application/x-deck-studio-text'),cell=data.getData('application/x-deck-studio-cell-text'),html=data.getData('text/html'),plain=performance.now()-plainPaste<1000;plainPaste=-Infinity;
@@ -123,7 +158,20 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
     });return DecorationSet.create(state.doc,nodes);
   },state:EditorState.create({schema,doc:baseline,plugins:[history(),new Plugin({filterTransaction:tr=>{if(!tr.docChanged)return true;if(!allowed())return false;try{model(tr.doc);return true;}catch(error){options.onwarning((error as Error).message);return false;}}}),keymap({...baseKeymap,
     'Mod-z':undo,'Shift-Mod-z':redo,'Mod-y':redo,'Mod-b':()=>toggle('bold'),'Mod-i':()=>toggle('italic'),'Mod-u':()=>toggle('underline'),'Mod-Shift-x':()=>toggle('strike'),
-    Enter:splitBlock,'Shift-Enter':(state,dispatch)=>{dispatch?.(state.tr.replaceSelectionWith(schema.nodes.hard_break.create(),true).scrollIntoView());return true;},
+    Enter:(state,send)=>{
+      const {parent}=state.selection.$from,bullet=parent.attrs.format?.bullet;
+      if(!bullet||!state.selection.empty)return splitBlock(state,send);
+      if(!parent.content.size){
+        const format={...parent.attrs.format};delete format.bullet;
+        send?.(state.tr.setNodeMarkup(state.selection.$from.before(),undefined,{...parent.attrs,format}));
+        return true;
+      }
+      return splitBlock(state,tr=>{
+        const head=tr.selection.$from,next=/^\d+[.)]$/.test(bullet)?(parseInt(bullet,10)+1)+bullet.slice(-1):bullet;
+        tr.setNodeMarkup(head.before(),undefined,{...head.parent.attrs,format:{...parent.attrs.format,bullet:next}});
+        send?.(tr);
+      });
+    },'Shift-Enter':(state,dispatch)=>{dispatch?.(state.tr.replaceSelectionWith(schema.nodes.hard_break.create(),true).scrollIntoView());return true;},
     Backspace:chainCommands(deleteSelection,joinBackward,selectNodeBackward),Delete:chainCommands(deleteSelection,joinForward,selectNodeForward),
     'Mod-a':baseKeymap['Mod-a'],
   })]}),dispatchTransaction:dispatch,editable:()=>allowed(),attributes:state=>({class:'text-flow body-text-editor',role:'textbox',tabindex:'0','aria-label':options.label??`Edit ${seed.name}`,'aria-multiline':'true','aria-readonly':String(!allowed()),'data-empty':String(bodyTextContent(state.doc)===''),...(options.autofocus?{'data-dialog-autofocus':'true'}:{}),...(options.placeholder?{'data-placeholder':options.placeholder}:{})}),
@@ -146,7 +194,7 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
         if(event.inputType.startsWith('format')){event.preventDefault();return true;}
         return false;
       },
-      keydown:(_view,event)=>{if(event.isComposing||event.keyCode===229)return false;if((event.metaKey||event.ctrlKey)&&event.shiftKey&&event.key.toLowerCase()==='v')plainPaste=performance.now();return false;},
+      keydown:(_view,event)=>textShortcut(event),
       // Internal moves keep the engine's typed slice. Foreign data uses the
       // same inert parser and target guard as clipboard paste.
       drop:(_view,event)=>{if(view.dragging)return false;event.preventDefault();event.stopPropagation();if(!canChange())return true;const target=view.posAtCoords({left:event.clientX,top:event.clientY});if(target){dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(target.pos))));view.focus();plainPaste=-Infinity;void paste(event.dataTransfer);}return true;},

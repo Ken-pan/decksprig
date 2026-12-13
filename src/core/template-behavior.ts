@@ -40,7 +40,7 @@ export function configureTemplateBehavior(s:Slide,collection:CollectionId,page:L
   };
   // Interface rows keep labels and actions together; each row grows with its copy.
   for(const box of s.elements.filter(e=>e.type==='rect'&&/^(Updated|Original) sample interface$/.test(e.name)&&e.group)){
-    const parent=box.group!,k=box.w/600,es=s.elements.filter(e=>e.group===parent&&e.type==='text'&&!['Project workspace','Continue'].includes(e.text));
+    const parent=box.group!,k=Math.min(box.w/600,box.h/300),es=s.elements.filter(e=>e.group===parent&&e.type==='text'&&!['Project workspace','Continue'].includes(e.text));
     const children:string[]=[];
     for(let i=0;i<es.length;i+=2){
       const row=es.slice(i,i+2);if(row.length!==2)continue;
@@ -67,31 +67,35 @@ export function configureTemplateBehavior(s:Slide,collection:CollectionId,page:L
     }
     else if(page==='process')for(const g of [...groups].filter(g=>g.id.startsWith('decision-'))){const es=s.elements.filter(e=>e.group===g.id&&e.type==='text'&&e.fontSize<50);stack(`${g.name} explanation`,es,{gap:18,parent:g.id,h:726-es[0].y});}
     else if(page==='evidence'){
-      textStack('Project showcase introduction',80,180,420,440,112);
-      textStack('Project showcase detail',500,522,940,178,14);
+      const grid=templatePageGrid(collection,page);
+      const detail=s.elements.find(e=>e.name==='Evidence status label')!;
+      const portrait=detail.y>346, titleBox=portrait?grid.span(5,7):grid.full;
+      textStack(portrait?'Portrait evidence title':'Project showcase title',titleBox.x,126,titleBox.w,portrait?210:150,0);
+      textStack('Project showcase detail',detail.x,detail.y,detail.w,700-detail.y,24);
     }
     else if(page==='close'){textStack('Reflection',76,190,770,520,90);textStack('Contact details',904,180,456,360,40);}
   }else if(collection==='review'){
-    if(page==='cover')textStack('Review introduction',76,180,650,440,46);
+    if(page==='cover')textStack('Review introduction',76,185,520,428,30);
     else if(page==='facts'){textStack('Review problem',80,150,700,510,92);fieldColumn('Review scope',828,156,532,536,[156,332,508],140,22);}
     else if(page==='split')fieldColumn('Evidence ladder',744,340,616,360,[340,468,596],110,18);
     else if(page==='process')for(let i=0;i<3;i++)textRow(`Option ${i+1}`,236,330+i*130,992,104);
+    else if(page==='before-after')textStack('Comparison title',84,130,1276,144,0);
     else if(page==='metrics')textStack('Success measure',84,390,434,330,20);
     else if(page==='roadmap')for(let i=0;i<3;i++)textRow(`Iteration ${i+1}`,218,328+i*134,842,104);
     else if(page==='close'){textStack('Review decision',80,165,1276,288,40);for(let i=0;i<3;i++)textStack(`Decision commitment ${i+1}`,84+i*432,490,392,230,20);}
   }else if(collection==='proposal'){
-    if(page==='cover')textStack('Proposal author',84,520,680,185,52);
+    if(page==='cover')textStack('Proposal cover introduction',76,126,1288,127,0);
     else if(page==='statement')textStack('Design principle',76,170,926,564,32,true);
     else if(page==='facts'){textStack('Proposal objective',368,300,992,166,20);for(let i=0;i<2;i++)textStack(`Scope boundary ${i+1}`,368+i*512,520,480,196,20);}
     else if(page==='split')textStack('Direction rationale',80,145,510,468,56);
     else if(page==='quote')textStack('Research rationale',464,160,896,416,64);
     else if(page==='process')for(let i=0;i<3;i++){textStack(`Delivery stage ${i+1}`,84+i*432,278,386,138,12);textStack(`Delivery detail ${i+1}`,84+i*432,494,386,210,36);}
     else if(page==='evidence')textStack('Type specimen',564,356,788,260,20);
-    else if(page==='close'){textStack('Next-step introduction',76,185,918,390,88);for(let i=0;i<3;i++)textStack(`Next-step field ${i+1}`,84+i*432,600,392,136,18);}
+    else if(page==='close'){textStack('Next-step introduction',76,185,918,390,76);textStack('Review appointment',84,600,578,136,15);textStack('Review contact',744,600,616,136,15);}
   }else if(collection==='pitch'){
-    if(page==='cover')textStack('Pitch promise',76,200,800,430,88);
+    if(page==='cover')textStack('Pitch promise',76,270,746,335,0);
     else if(page==='statement')textStack('Customer problem',76,170,1264,360,42);
-    else if(page==='split')textStack('Product introduction',80,200,500,438,100);
+    else if(page==='split')textStack('Product headline',84,124,1276,150,0);
     else if(page==='metrics')textStack('Traction measure',84,326,418,280,28);
     else if(page==='before-after')textStack('Product distinction',1110,370,220,286,42);
     else if(page==='process')for(const [i,[x,y]] of [[84,334],[772,334],[428,548]].entries())textStack(`Business stage ${i+1}`,x,y,478,164,20);
@@ -103,9 +107,13 @@ export function configureTemplateBehavior(s:Slide,collection:CollectionId,page:L
         textStack(`Capability ${i+1}`,column.x,378,column.w,324,18);
       }
     }
-    else if(page==='close'){textStack('The ask',76,170,920,322,42);for(let i=0;i<3;i++)textStack(`Ask detail ${i+1}`,302,523+i*72,644,50,0);}
+    else if(page==='close'){
+      const g=templatePageGrid(collection,page),ask=g.span(0,10),milestone=g.span(0,8);
+      textStack('The ask',ask.x,200,ask.w,270,0);
+      textStack('Pilot milestone',milestone.x,516,milestone.w,220,13);
+    }
   }else if(collection==='report'){
-    if(page==='cover')textStack('Report introduction',84,170,614,494,56,true);
+    if(page==='cover'){textStack('Report introduction',84,174,1276,136,0);textStack('Report period note',84,710,536,60,0);}
     else if(page==='facts'){textStack('Executive finding',80,165,548,520,40,true);fieldColumn('Report implications',744,192,616,482,[192,366,540],140,22);}
     else if(page==='metrics')textStack('Performance measure',84,380,432,336,24);
     else if(page==='table')textStack('Result context',84,148,212,288,30);
@@ -140,7 +148,7 @@ export function configureTemplateBehavior(s:Slide,collection:CollectionId,page:L
   const animate=(es:SlideElement[],order:number,trigger:'auto'|'click'='auto',entrance:'fade'|'rise'|'reveal'='fade')=>{
     for(const e of es)e.animation={effect:entrance,duration:entrance==='reveal'?420:trigger==='click'?240:260,delay:0,order,trigger,easing:entrance==='fade'?'linear':'smooth',...(trigger==='auto'?{withTransition:true}:{})};
   };
-  const headline=s.elements.filter(e=>e.type==='text'&&e.fontSize>=56&&e.y>=110&&e.y<330).sort((a,b)=>a.y-b.y||b.fontSize-a.fontSize)[0];
+  const headline=s.elements.filter(e=>e.type==='text'&&e.fontSize>=56&&e.y>=110&&e.y<(page==='section'&&collection==='minimal'?600:330)).sort((a,b)=>a.y-b.y||b.fontSize-a.fontSize)[0];
   if(headline)animate([headline],0);
   const visual=s.elements.find(e=>['image','chart','table'].includes(e.type)&&e.w>=300&&e.h>=280);
   if(visual){const mount=visual.group?s.elements.filter(e=>e.group===visual.group):[visual];

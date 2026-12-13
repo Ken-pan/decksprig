@@ -109,12 +109,50 @@
   function copy(e?:ClipboardEvent,cut=false){if(!range)return;const values=selectedCells(element.cells??[],range),text=cellsTsv(values);if(e?.clipboardData){e.preventDefault();e.stopPropagation();e.clipboardData.setData('text/plain',text);if(cut)apply(clearCellRange(element.cells??[],range));status=cut?'Cells cut · Undo available':'Cells copied';return;}void clipboard(cut,text);}
   async function clipboard(cut=false,text?:string){if(!range||busy)return;const token=++clipboardSequence,captured=pasteTarget();busy=true;node(tabTarget)?.focus({preventScroll:true});try{if(text!==undefined){await navigator.clipboard.writeText(text);if(token!==clipboardSequence)return;if(cut){if(editor.deck?.id!==captured.id||editor.slide?.id!==captured.slide||editor.deck?.revision!==captured.revision)throw Error('The table changed. Copy the cells again.');apply(clearCellRange(element.cells??[],captured.range),captured.revision);}status=cut?'Cells cut · Undo available':'Cells copied';}else{let value='',html='';if(navigator.clipboard.read){const items=await navigator.clipboard.read();for(const item of items){if(item.types.includes('text/html'))html=await (await item.getType('text/html')).text();if(item.types.includes('text/plain'))value=await (await item.getType('text/plain')).text();if(html||value)break;}}else value=await navigator.clipboard.readText();await pasteData(value,html,captured,token);}}catch(error){status=(error as Error).name==='NotAllowedError'?'Clipboard access is unavailable. Use ⌘/Ctrl+C or V.':(error as Error).message;}finally{if(token===clipboardSequence)busy=false;}}
   function paste(e:ClipboardEvent){if(!range||e.target instanceof Element&&e.target.closest('input,textarea,select'))return;e.preventDefault();e.stopPropagation();const text=e.clipboardData?.getData('text/plain')??'',html=e.clipboardData?.getData('text/html')??'';if(!html){cancelClipboard();pasteText(text);return;}const captured=pasteTarget(),token=++clipboardSequence;busy=true;void pasteData(text,html,captured,token);}
+  function rangeShortcut(e:KeyboardEvent){
+    if(!range||!(e.ctrlKey||e.metaKey)||e.altKey)return false;
+    const k=e.key.toLowerCase(),style=!e.shiftKey&&['b','i','u'].includes(k)||e.shiftKey&&k==='x';
+    const align=e.shiftKey?({l:'left',e:'center',r:'right'} as const)[k as 'l'|'e'|'r']:undefined;
+    const axis=axisSelection;
+    const insert=axis&&['Equal','NumpadAdd'].includes(e.code);
+    const remove=axis&&['Minus','NumpadSubtract'].includes(e.code);
+    const merge=e.shiftKey&&k==='m';
+    if(!style&&!align&&!insert&&!remove&&!merge)return false;
+    e.preventDefault();e.stopPropagation();
+    if(e.repeat)return true;
+    cancelClipboard();
+    if(axis&&(insert||remove)){structure(axis,Boolean(insert),true);return true;}
+    if(merge){
+      const b=cellBounds(range);
+      const split=live().tableStyle?.merges?.some(m=>m.row<=b.bottom&&m.row+m.rowSpan>b.top&&m.column<=b.right&&m.column+m.columnSpan>b.left);
+      if(split||b.left!==b.right||b.top!==b.bottom)mergeCells(Boolean(split));
+      return true;
+    }
+    if(align){applyPatch(styleTableRange(live(),range,{align},system));return true;}
+    const p=tablePresentation(live(),system),b=cellBounds(range);
+    let on=true;
+    for(let r=b.top;r<=b.bottom;r++)for(let col=b.left;col<=b.right;col++){
+      const owner=cellOwner(element.tableStyle,{row:r,column:col}),css=tableCellStyle(p,owner.row,owner.column);
+      on&&=k==='b'?Number(css.fontWeight)>=600:k==='i'?css.fontStyle==='italic':css.textDecoration.includes(k==='u'?'underline':'line-through');
+    }
+    const patch=k==='b'?{fontWeight:on?400:600}:k==='i'?{italic:!on}:k==='u'?{underline:!on}:{strikethrough:!on};
+    applyPatch(styleTableRange(live(),range,patch,system));return true;
+  }
   function key(e:KeyboardEvent){if(movingTable||resizingTable){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();movingTable=false;resizingTable=false;}return;}const target=e.target instanceof Element?e.target:undefined,c=cell(e.target)??(target?.closest('[data-axis],.fill-handle')&&range?cellOwner(element.tableStyle,range.anchor):undefined);if(!c||e.defaultPrevented||e.isComposing||e.keyCode===229)return;const cmd=e.metaKey||e.ctrlKey;
     if(e.key==='Escape'){cancelClipboard();e.preventDefault();e.stopPropagation();if(drag)clear(true);else finishCells();return;}
+    if(rangeShortcut(e))return;
+    if(range&&axisSelection&&e.altKey&&!cmd&&!e.shiftKey&&
+      (axisSelection==='row'?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight']).includes(e.key)){
+      e.preventDefault();e.stopPropagation();moveAxis(axisSelection,['ArrowDown','ArrowRight'].includes(e.key));return;
+    }
+    if(cmd&&!e.altKey&&e.key.startsWith('Arrow')){
+      e.preventDefault();e.stopPropagation();
+      void select({row:e.key==='ArrowUp'?0:e.key==='ArrowDown'?rows-1:c.row,column:e.key==='ArrowLeft'?0:e.key==='ArrowRight'?columns-1:c.column},e.shiftKey);
+      return;
+    }
     if(cmd&&['c','x','v'].includes(e.key.toLowerCase()))return;
     if(cmd&&(e.key.toLowerCase()==='z'||e.key.toLowerCase()==='y')){cancelClipboard();e.preventDefault();e.stopPropagation();e.shiftKey||e.key.toLowerCase()==='y'?editor.redo():editor.undo();return;}
     if(cmd&&['d','r'].includes(e.key.toLowerCase())){e.preventDefault();e.stopPropagation();fillSelection(e.key.toLowerCase()==='d'?'row':'column');return;}
-    if(cmd&&e.key.toLowerCase()==='b'&&range){e.preventDefault();e.stopPropagation();const p=tablePresentation(live(),system),b=cellBounds(range);let bold=true;for(let r=b.top;r<=b.bottom;r++)for(let c=b.left;c<=b.right;c++)bold&&=Number(tableCellStyle(p,r,c).fontWeight)>=600;applyPatch(styleTableRange(live(),range,{fontWeight:bold?400:600},system));return;}
     if(cmd&&e.key.toLowerCase()==='a'){e.preventDefault();e.stopPropagation();axisSelection=undefined;range={anchor:{row:0,column:0},head:{row:rows-1,column:columns-1}};schedule();return;}
     if(e.key===' '&&(e.shiftKey||cmd)){e.preventDefault();e.stopPropagation();axisSelection=cmd&&e.shiftKey?undefined:cmd?'column':'row';range=expandMergedRange(element.tableStyle,{anchor:{row:cmd?0:c.row,column:e.shiftKey?0:c.column},head:{row:cmd?rows-1:c.row,column:e.shiftKey?columns-1:c.column}});schedule();return;}
     if(cmd&&['Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();void select({row:e.key==='Home'?0:rows-1,column:e.key==='Home'?0:columns-1},e.shiftKey);return;}

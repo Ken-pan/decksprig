@@ -38,7 +38,7 @@ test('real stdio MCP exposes discovery, scoped reads, local resources, atomic pr
 
 test('real MCP page batches resolve current numbers, retain authored content and stage one atomic review',async()=>{
  const data=await mkdtemp(join(tmpdir(),'deck-mcp-pages-')),base=await createAIBase('review');
- const a=(await authoredTemplatePages(base,'insights','review',{heading:'Principles',items:[['A','Alpha'],['B','Beta'],['C','Gamma']]}))[0],b=(await authoredTemplatePages(base,'cover','review',{heading:'Artwork',body:'Keep this body'}))[0],c=blankSlide();c.elements=[element('text',{text:'Untouched'})];const deck={...newDeck('Page SDK fixture',[a,b,c]),designSystem:base.designSystem};await mkdir(join(data,'decks'));await writeFile(join(data,'decks',deck.id+'.json'),JSON.stringify(deck));
+ const a=(await authoredTemplatePages(base,'insights','review',{heading:'Principles',items:[['A','Alpha'],['B','Beta'],['C','Gamma']]}))[0],b=(await authoredTemplatePages(base,'cover','review',{heading:'Artwork',body:'Keep this body',coverVisual:'illustration'}))[0],c=blankSlide();c.elements=[element('text',{text:'Untouched'})];const deck={...newDeck('Page SDK fixture',[a,b,c]),designSystem:base.designSystem};await mkdir(join(data,'decks'));await writeFile(join(data,'decks',deck.id+'.json'),JSON.stringify(deck));
  const client=new Client({name:'page-batch-test',version:'1.0'}),transport=new StdioClientTransport({command:process.execPath,args:[resolve('node_modules/tsx/dist/cli.mjs'),resolve('server/mcp.ts')],cwd:data,env:{...process.env,DECK_STUDIO_DATA:data} as Record<string,string>});
  try{
   await client.connect(transport);const call=async(args:any)=>await client.callTool({name:'propose_page_edits',arguments:{deckId:deck.id,...args}}) as any;

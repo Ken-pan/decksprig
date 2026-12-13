@@ -3,7 +3,7 @@
 @media (min-width:1101px) and (hover:hover) and (pointer:fine) {
   /* The crop controls are mounted under body to escape canvas clipping. */
   .editor-app:not(.welcome-workspace) .workspace,
-  .canvas-crop-toolbar.docked {
+  .canvas-crop-toolbar.desktop {
     --workspace-inset: 16px;
     --workspace-heading: max(56px, 1.5rem + 16px);
     --workspace-icon:clamp(16px, .8125rem, 20px);
@@ -94,7 +94,7 @@
      except controls with an adjacent indicator or a forced system theme. */
   @media (forced-colors:none) {
     :is(.inspector-properties,.motion-panel-body) select.ui-property-input:not(.choice select,[multiple],[popover] *),
-    .canvas-crop-toolbar.docked .crop-toolbar-heading select {
+    .canvas-crop-toolbar.desktop .crop-toolbar-heading select {
       appearance:none;
       min-height:var(--property-control-height,36px);
       border-radius:var(--r-control);

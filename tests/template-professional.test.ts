@@ -126,3 +126,15 @@ test('default eight-row category charts label every bar',()=>{
   for(const label of chart.chart!.labels)assert.ok(svg.includes('>'+label+'</text>'),collection+' missing '+label);
  }
 });
+
+test('Ledger cover updates the editable measure and source when its trend is replaced',()=>{
+ const deck=templateDeck('report'),slide=deck.slides[0];
+ const chart=slide.elements.find(e=>e.name==='Report cover trend')!;
+ const nextChart={...chart.chart!,labels:['2020','2021','2022'],series:[{name:'Annual rate',values:[4.4,4.0,3.7]}],source:'Public series'};
+ const edited=applyOperations(deck,[{op:'update_element',slideId:slide.id,elementId:chart.id,patch:{chart:nextChart}}],deck.revision,'manual');
+ const text=(name:string)=>edited.slides[0].elements.find(e=>e.name===name)?.text;
+ assert.equal(text('Report cover value'),'3.7%');
+ assert.equal(text('Report cover metric'),'Annual rate');
+ assert.equal(text('Report cover comparison'),'2021: 4% · 2022: 3.7%');
+ assert.equal(text('Chart context'),'Public series');
+});

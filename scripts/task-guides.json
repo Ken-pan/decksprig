@@ -34,7 +34,7 @@
         },
         {
           "title": "Export an editable backup before the final format",
-          "body": "<p>Wait for “Saving…” to finish. Then use Document menu → Export document → Deck file. Keep this full editable backup separately from the browser. If “Not saved” appears, keep the tab open and export a Deck backup before attempting recovery.</p><p>For PowerPoint, check fonts, effects and supported editable objects in the target app. For a standalone web page, check motion and any media that still requires the network. For PDF, choose the PDF export and use Save as PDF in the browser print dialog.</p>"
+          "body": "<p>Wait for “Saving…” to finish. Then use Export → Deck file. Keep this full editable backup separately from the browser. If “Not saved” appears, keep the tab open and export a Deck backup before attempting recovery.</p><p>For PowerPoint, check fonts, effects and supported editable objects in the target app. For a standalone web page, check motion and any media that still requires the network. For PDF, choose the PDF export and use Save as PDF in the browser print dialog.</p>"
         },
         {
           "title": "Reopen and verify the deliverable",
@@ -65,7 +65,7 @@
         },
         {
           "title": "先备份可编辑文件，再导出交付格式",
-          "body": "<p>等待“Saving…”结束，再通过 Document → Export document → Deck file 导出完整可编辑备份，并将其保存在浏览器之外。如果出现“Not saved”，保持标签页打开，先导出 Deck 备份，再处理恢复。</p><p>导出 PowerPoint 后，在目标软件中检查字体、效果与可编辑对象。导出独立网页后，检查动效和仍然需要网络的媒体。导出 PDF 会打开浏览器打印窗口，再选择 Save as PDF。</p>"
+          "body": "<p>等待“Saving…”结束，再通过 Export → Deck file 导出完整可编辑备份，并将其保存在浏览器之外。如果出现“Not saved”，保持标签页打开，先导出 Deck 备份，再处理恢复。</p><p>导出 PowerPoint 后，在目标软件中检查字体、效果与可编辑对象。导出独立网页后，检查动效和仍然需要网络的媒体。导出 PDF 会打开浏览器打印窗口，再选择 Save as PDF。</p>"
         },
         {
           "title": "重新打开交付文件进行验证",

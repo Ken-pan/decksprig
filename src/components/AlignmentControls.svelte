@@ -1,11 +1,12 @@
 <script lang="ts">
+  import DialogHeader from './ui/DialogHeader.svelte';
   import Notice from './ui/Notice.svelte';
   import { onMount, tick } from 'svelte';
   import { innerWidth } from 'svelte/reactivity/window';
   import {positionAlignmentPanel,revealAlignment,restoreAlignment} from '../alignment-viewport';
   import {uiDisclosure} from '../ui-motion';
   import '../selection-tools.css';
-  import { AlignHorizontalJustifyStart,AlignHorizontalJustifyCenter,AlignHorizontalJustifyEnd,AlignVerticalJustifyStart,AlignVerticalJustifyCenter,AlignVerticalJustifyEnd,AlignHorizontalDistributeCenter,AlignVerticalDistributeCenter,ChevronDown,X } from '@lucide/svelte';
+  import { AlignHorizontalJustifyStart,AlignHorizontalJustifyCenter,AlignHorizontalJustifyEnd,AlignVerticalJustifyStart,AlignVerticalJustifyCenter,AlignVerticalJustifyEnd,AlignHorizontalDistributeCenter,AlignVerticalDistributeCenter,ChevronDown } from '@lucide/svelte';
   import { editor } from '../core/editor.svelte';
   import PropertyChoice from './ui/PropertyChoice.svelte';
   import { objectAction } from '../editor-focus';
@@ -154,7 +155,7 @@
   <button bind:this={trigger} style:display={hiddenTrigger?'none':undefined} class="text-btn" aria-label="Object alignment and distribution" title="Align and distribute" aria-haspopup="dialog" aria-controls={id} aria-expanded={open} popovertarget={id} disabled={!units.length}><AlignHorizontalJustifyCenter size={16}/>Align</button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div bind:this={popup} {id} use:popoverFocus={{close:()=>popup?.hidePopover(), origin:()=>externalOrigin??trigger}} popover="auto" inert={!open} class="alignment-popover selection-tools-popover ui-property-surface canvas-controls-popover" role="dialog" tabindex="-1" aria-label="Object alignment and distribution" onbeforetoggle={beforeToggle} ontoggle={toggled} onkeydown={key}>
-    <header><strong>{desktop && !flow?'Align to':'Alignment'}</strong><button class="icon-btn" aria-label="Close alignment settings" onclick={close}><X size={16}/></button></header>
+    <DialogHeader compact title={desktop && !flow?'Align to':'Alignment'} closeLabel="Close alignment settings" onclose={close} />
     <div class="selection-format-body">{@render content()}</div>
   </div>
 {:else}<div class="alignment-inline">{@render content()}</div>{/if}
@@ -186,7 +187,7 @@
     .distribution-buttons button:enabled:hover {background:var(--field-surface-hover)}
     .distribution-buttons button:enabled:active {background:var(--state-active)}
     .alignment-inline .alignment-note {font-size:var(--ui-meta)}
-    .alignment-popover > header {border-bottom:0;padding-bottom:0}
+    .alignment-popover > :global(header) {border-bottom:0;padding-bottom:0}
     .alignment-popover .selection-format-body {padding-top:4px}
     .alignment-popover .alignment-reference {margin:0}
     .alignment-popover .alignment-reference :global(button) {padding-inline:6px}

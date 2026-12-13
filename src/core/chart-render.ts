@@ -56,10 +56,16 @@ export function chartOption(e: SlideElement,fontCategory?:string,background='#ff
   const labelWidth=layout.leftLabelWidth;
   const labelLines=horizontal?1:Math.min(3,Math.max(...c.labels.map(l=>Math.ceil(l.length*axisSize*.55/Math.max(32,(e.w-140)/c.labels.length)))));
   const nativeSeries=c.series.flatMap((s,i)=>c.forecastFrom!==undefined&&['line','area'].includes(c.type)?[{...s,name:s.name,values:s.values.map((v,j)=>j<c.forecastFrom!?v:null),forecast:false,color:colors[i%colors.length]},{...s,name:s.name+' (forecast)',values:s.values.map((v,j)=>j>=c.forecastFrom!-1?v:null),forecast:true,color:colors[i%colors.length]}]:[{...s,forecast:false,color:colors[i%colors.length]}]);
+  const guideNames=new Set(line&&!c.forecastFrom?c.series.filter(s=>s.name==='Target'&&s.values.every(value=>value===s.values[0])).map(s=>s.name):[]);
   return {...common, grid: {left:pad+(horizontal&&c.axisStyle?.rotation?axisSize:0)+(legendPosition==='left'?legendWidth:0)+labelWidth+(c.valueTitle&&!horizontal?fontSize*2:0), right: pad + (legendPosition==='right'?legendWidth:0) + (c.showValues ? labelSize * 2.5 : 0), top: top + Math.max(fontSize,c.showValues?labelSize:0), bottom: bottom + axisSize*1.4*labelLines+(Math.abs(c.axisStyle?.rotation??0)>0?axisSize*1.8:0)+(c.categoryTitle||c.valueTitle&&horizontal?fontSize*2.5:0),containLabel:false},
     xAxis: horizontal ? valueAxis : categoryAxis, yAxis: horizontal ? {...categoryAxis, inverse: !c.categoryReverse} : valueAxis,
     series: nativeSeries.map((s, i) => ({name: s.name, type: c.type === 'line' || c.type === 'area' ? 'line' : 'bar', data: s.values.map((value,index)=>{
         if(value===null)return value;
+        if(line&&guideNames.size){
+          const guide=guideNames.has(s.name);
+          return {value,label:{show:!guide&&c.showValues&&index===s.values.length-1,align:'right',
+            position:'bottom',color:s.color}};
+        }
         if(line)return c.showValues&&(index===0||index===s.values.length-1)
           ? {value,label:{align:index===0?'left':'right'}} : value;
         const paletteIndex=categoryPaint?c.colorCategories!.indexOf(c.labels[index]):-1;
@@ -73,7 +79,9 @@ export function chartOption(e: SlideElement,fontCategory?:string,background='#ff
         }
         return itemStyle?{value,itemStyle,label}:value;
       }), silent: true, stack: c.stacked ? 'total' : undefined,
-      barMaxWidth: 64, barMinHeight: 0, symbol: 'circle', symbolSize: c.visual?.pointSize??7, showSymbol:(c.visual?.pointSize??7)>0, smooth: c.visual?.smooth??false, lineStyle: {width: c.visual?.lineWidth??3,type:s.forecast?'dashed':'solid',color:s.color},itemStyle:{color:s.color,borderRadius:c.stacked?0:c.type==='bar'?[0,c.visual?.cornerRadius??0,c.visual?.cornerRadius??0,0]:[c.visual?.cornerRadius??0,c.visual?.cornerRadius??0,0,0]}, areaStyle: c.type === 'area' ? {opacity: c.visual?.areaOpacity??.2} : undefined,
+      barMaxWidth: 64, barMinHeight: 0, symbol: 'circle', symbolSize: c.visual?.pointSize??7, showSymbol:!guideNames.has(s.name)&&(c.visual?.pointSize??7)>0, smooth: c.visual?.smooth??false, lineStyle: {width: guideNames.has(s.name)?2:c.visual?.lineWidth??3,type:s.forecast||guideNames.has(s.name)?'dashed':'solid',color:s.color},itemStyle:{color:s.color,borderRadius:c.stacked?0:c.type==='bar'?[0,c.visual?.cornerRadius??0,c.visual?.cornerRadius??0,0]:[c.visual?.cornerRadius??0,c.visual?.cornerRadius??0,0,0]}, areaStyle: c.type === 'area' ? {opacity: c.visual?.areaOpacity??.2} : undefined,
+      endLabel:guideNames.has(s.name)&&c.showValues?{show:true,formatter:`${format(s.values.at(-1)??0)} target`,
+        color:s.color,fontSize:labelSize,align:'right',verticalAlign:'bottom',distance:0,offset:[0,-5]}:undefined,
       labelLayout:line&&c.showValues
         ? ({dataIndex}:{dataIndex:number})=>({hideOverlap:layout.automatic,dx:dataIndex===0?20:0})
         : {hideOverlap:layout.automatic},

@@ -35,7 +35,10 @@ export async function buildPptx(deck: Deck, original = false, imageDimensions: I
     for(const slide of deck.slides){
       const elements=[];
       for(const e of slide.elements){
-        if(e.type==='image'&&!e.hidden&&!e.sourceRegion&&e.src&&(e.fit==='crop'||e.imagePosition||e.imageZoom||e.imageSize)){
+        if(!e.hidden&&e.src&&['rect','ellipse','diamond'].includes(e.type)){
+          if(!e.imageSize&&!sizes.has(e.src))sizes.set(e.src,imageDimensions(e.src,e.name,`${slide.id}:${e.id}`));
+          elements.push({...e,imageSize:e.imageSize??await sizes.get(e.src)!});
+        }else if(e.type==='image'&&!e.hidden&&!e.sourceRegion&&e.src&&(e.fit==='crop'||e.imagePosition||e.imageZoom||e.imageSize)){
           if(!e.imageSize&&!sizes.has(e.src))sizes.set(e.src,imageDimensions(e.src,e.name,`${slide.id}:${e.id}`));
           const framed=nativeImageFrame(e,e.imageSize??await sizes.get(e.src)!);
           if(framed.w>0&&framed.h>0)elements.push(framed);
@@ -98,6 +101,11 @@ export async function buildPptx(deck: Deck, original = false, imageDimensions: I
         } else if (e.fit === 'cover' && !e.crop) slide.addImage({...data, ...base, sizing:{type:'cover',w:base.w,h:base.h}});
         else slide.addImage({...data, ...base});
       } else if (e.type === 'rect' || e.type === 'ellipse' || e.type === 'diamond' || e.type === 'line') {
+        // Register the media through PptxGenJS. The fidelity pass moves this
+        // picture's relationship into the editable shape as a DrawingML fill.
+        if(e.src&&e.type!=='line'&&!original){
+          slide.addImage({...imageData(e.src), ...base});
+        }
         const geometry=e.type==='line'&&e.h===1&&!e.line?{y:base.y+.5/96,h:0}:{};
         slide.addShape(e.type === 'ellipse' ? pptx.ShapeType.ellipse : e.type === 'diamond' ? pptx.ShapeType.diamond : e.type === 'line' ? pptx.ShapeType.line : e.radius ? pptx.ShapeType.roundRect : pptx.ShapeType.rect, {...base,...geometry, fill:nativePaint(e.type==='line'&&e.line?(e.stroke==='transparent'?e.fill:e.stroke):e.fill,e.opacity),line:{...nativePaint(e.stroke,e.opacity),width:e.strokeWidth*.75}});
       } else if (e.type === 'prototype' && e.prototype) {
@@ -159,7 +167,7 @@ export async function buildPptx(deck: Deck, original = false, imageDimensions: I
   // JPEG bytes already carry compression. Deflating them twice adds CPU and
   // temporary buffers without a useful size reduction. Keep PNG/SVG handling,
   // then compress editable XML in the fidelity pass as before.
-  const images=deck.slides.flatMap(s=>original&&s.source?.render?[s.source.render]:s.elements.filter(e=>!e.hidden&&e.type==='image'&&e.src).map(e=>e.src!));
+  const images=deck.slides.flatMap(s=>original&&s.source?.render?[s.source.render]:s.elements.filter(e=>!e.hidden&&e.src).map(e=>e.src!));
   const jpegOnly=images.length>0&&images.every(src=>/^data:image\/jpe?g;/i.test(src)||(!src.startsWith('data:')&&/\.jpe?g$/i.test(src.split(/[?#]/,1)[0])));
   const bytes = await pptx.write({outputType:'uint8array',compression:!jpegOnly}) as Uint8Array;
   if (original) return bytes;

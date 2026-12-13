@@ -19,10 +19,9 @@
   import { DOCUMENT_STYLE_PRESETS, readDeckStyleLibrary, saveDeckStyle, removeDeckStyle, isPresetSelected, customizeStyleName, improveStyleContrast, type PresetScope, type SavedDeckStyle } from '../core/deck-style-library';
   import { onMount,onDestroy,setContext,tick } from 'svelte';
   import {restoreFocus} from '../ui-focus';
-  import { uiDisclosure } from '../ui-motion';
   import Dialog from './Dialog.svelte';
   import SlideCanvas from './SlideCanvas.svelte';
-  import { Button, DialogFooter } from './ui';
+  import { Button, Checkbox, DialogFooter, Disclosure, Field } from './ui';
   import { ArrowLeft, ArrowRight, Check, RotateCcw, Trash2, Save } from '@lucide/svelte';
   let {onclose,initialRole,returnFocus}:{onclose:()=>void;initialRole?:typeof TEXT_ROLES[number];returnFocus?:()=>HTMLElement|undefined}=$props();
   const base=cloneDocumentData(editor.operationDocument());
@@ -176,15 +175,13 @@
         {#if presetScope!=='all'}<p class="hint">{presetScope==='fonts'?'Sizes, spacing, colors, and patterns':'Fonts and patterns'} stay as they are.</p>{/if}
         {#if savedStyles.length}
           <div class="saved-style-row">
-            <label class="field-label">Saved styles
-              <select aria-label="Saved style" bind:this={savedStylePicker} value={savedId} onchange={ev=>selectSavedStyle(ev.currentTarget.value)}>
+            <Field label="Saved styles">{#snippet children(control)}<select {...control} aria-label="Saved style" bind:this={savedStylePicker} value={savedId} onchange={ev=>selectSavedStyle(ev.currentTarget.value)}>
                 <option value="">Choose a saved style</option>
                 {#each savedStyles as item}
                   {@const qualifier=styleQualifier(item.system,[...DOCUMENT_STYLE_PRESETS,original,draft],'Saved',presetScope)}
                   <option value={item.id}>{item.system.name}{qualifier?` · ${qualifier}`:''}</option>
                 {/each}
-              </select>
-            </label>
+              </select>{/snippet}</Field>
             <button class="icon-btn" data-tone="danger" disabled={!savedId} aria-label="Remove saved style" title="Remove saved style from this browser" onclick={removeStyle}><Trash2 size={16}/></button>
           </div>
         {/if}
@@ -212,8 +209,8 @@
       <section class="style-section">
         <h3>Fonts</h3>
         <div class="paired-fonts">
-        <label class="field-label">Headings<select aria-label="Titles and headings font" value={headingMixed?'__mixed__':draft.typography.title.fontFamily} onchange={ev=>setFont(['title','heading'],ev.currentTarget.value)}>{#if headingMixed}<option value="__mixed__" disabled>Mixed fonts</option>{/if}{#each [...new Set([draft.typography.title.fontFamily,draft.typography.heading.fontFamily,...fonts.map(f=>f.family)])] as family}<option value={family}>{fontDisplayName({family})}</option>{/each}</select></label>
-        <label class="field-label">Body<select aria-label="Body and captions font" value={bodyMixed?'__mixed__':draft.typography.body.fontFamily} onchange={ev=>setFont(['body','caption'],ev.currentTarget.value)}>{#if bodyMixed}<option value="__mixed__" disabled>Mixed fonts</option>{/if}{#each [...new Set([draft.typography.body.fontFamily,draft.typography.caption.fontFamily,...fonts.map(f=>f.family)])] as family}<option value={family}>{fontDisplayName({family})}</option>{/each}</select></label>
+        <Field label="Headings">{#snippet children(control)}<select {...control} aria-label="Titles and headings font" value={headingMixed?'__mixed__':draft.typography.title.fontFamily} onchange={ev=>setFont(['title','heading'],ev.currentTarget.value)}>{#if headingMixed}<option value="__mixed__" disabled>Mixed fonts</option>{/if}{#each [...new Set([draft.typography.title.fontFamily,draft.typography.heading.fontFamily,...fonts.map(f=>f.family)])] as family}<option value={family}>{fontDisplayName({family})}</option>{/each}</select>{/snippet}</Field>
+        <Field label="Body">{#snippet children(control)}<select {...control} aria-label="Body and captions font" value={bodyMixed?'__mixed__':draft.typography.body.fontFamily} onchange={ev=>setFont(['body','caption'],ev.currentTarget.value)}>{#if bodyMixed}<option value="__mixed__" disabled>Mixed fonts</option>{/if}{#each [...new Set([draft.typography.body.fontFamily,draft.typography.caption.fontFamily,...fonts.map(f=>f.family)])] as family}<option value={family}>{fontDisplayName({family})}</option>{/each}</select>{/snippet}</Field>
         </div>
         {#if unavailableFamilies.length}<p class="hint" role="status">{unavailableFamilies.join(', ')}: not in this document or font library. Add custom fonts in Document fonts for consistent output.</p>{/if}
       </section>
@@ -227,13 +224,13 @@
         <PropertyChoice label="Document background pattern" options={[{value:'none',label:'Plain'},{value:'dots',label:'Dots'},{value:'grid',label:'Grid'}]} value={draft.pattern.kind} onchange={value=>changePattern(value as DesignSystem['pattern']['kind'])} />
         {#if draft.pattern.kind!=='none'}<label class="field-label pattern-strength"><span>Strength <output>{Math.round(draft.pattern.opacity*100)}%</output></span><input type="range" aria-label="Pattern strength" min="0" max="0.3" step="0.01" bind:value={draft.pattern.opacity} oninput={custom}/></label>{/if}
       </section>
-      <details class="style-section advanced" bind:open={advancedOpen} use:uiDisclosure>
-        <summary>Customize styles</summary>
+      <div class="style-section">
+        <Disclosure label="Customize styles" bind:open={advancedOpen}>
         <div class="advanced-content">
           <h3>Text styles</h3><p class="hint">Sizes scale with the slide.</p>
           <PropertyChoice label="Text style role" options={roleOptions} value={editingRole} onchange={value=>{fieldErrors=Object.fromEntries(Object.entries(fieldErrors).filter(([key])=>!key.startsWith(TEXT_LABELS[editingRole]+' ')));editingRole=value as typeof editingRole;}}/>
           {#each [editingRole] as role}<fieldset class="type-style"><legend>{TEXT_LABELS[role]}</legend>
-            <label class="field-label">Font<select aria-label={`${TEXT_LABELS[role]} style font`} data-dialog-autofocus={initialRole?true:undefined} value={draft.typography[role].fontFamily} onchange={ev=>setFont([role],ev.currentTarget.value)}>{#each [...new Set([draft.typography[role].fontFamily,...fonts.map(f=>f.family)])] as family}<option value={family}>{fontDisplayName({family})}</option>{/each}</select></label>
+            <Field label="Font">{#snippet children(control)}<select {...control} aria-label={`${TEXT_LABELS[role]} style font`} data-dialog-autofocus={initialRole?true:undefined} value={draft.typography[role].fontFamily} onchange={ev=>setFont([role],ev.currentTarget.value)}>{#each [...new Set([draft.typography[role].fontFamily,...fonts.map(f=>f.family)])] as family}<option value={family}>{fontDisplayName({family})}</option>{/each}</select>{/snippet}</Field>
             <div class="type-grid">
               <NumberField preset="font" label={`${TEXT_LABELS[role]} style size`} prefix="Size" value={draft.typography[role].fontSize} min={4} max={200} step="any" unit="px" onvaliditychange={valid=>fieldValidity(`${TEXT_LABELS[role]} size`,valid)} onchange={value=>{draft.typography[role].fontSize=value;custom();}}/>
               <label class="field-label"><span class="sr-only">Weight</span><select title="Font weight" aria-label={`${TEXT_LABELS[role]} style weight`} bind:value={draft.typography[role].fontWeight} onchange={custom}>{#each [...new Set([draft.typography[role].fontWeight,...fontWeights(draft.typography[role].fontFamily,base.fonts,base.onlineFonts)])].sort((a,b)=>a-b) as weight}<option value={weight}>{WEIGHT_LABELS[weight]??weight}</option>{/each}</select></label>
@@ -241,14 +238,14 @@
               <NumberField preset="tracking" label={`${TEXT_LABELS[role]} style tracking`} prefix="Letter" value={draft.typography[role].letterSpacing} min={-30} max={50} step="any" unit="px" onvaliditychange={valid=>fieldValidity(`${TEXT_LABELS[role]} tracking`,valid)} onchange={value=>{draft.typography[role].letterSpacing=value;custom();}}/>
             </div>
           </fieldset>{/each}
-          <details class="color-details" use:uiDisclosure><summary>More color roles</summary><div class="color-role-fields">
+          <Disclosure label="More color roles" divided><div class="color-role-fields">
           {#each COLOR_ROLES.filter(role=>!['background','ink','accent'].includes(role)) as role}<div class="style-color-row"><span>{COLOR_LABELS[role]}</span><ColorField label={`${COLOR_LABELS[role]} custom color`} value={draft.colors[role]} opaque allowClear={false} onvaliditychange={valid=>fieldValidity(`${COLOR_LABELS[role]} color`,valid)} onchange={value=>{draft.colors[role]=value;custom();}}/></div>{/each}
-          </div></details>
+          </div></Disclosure>
           {#if draft.pattern.kind!=='none'}<NumberField label="Pattern spacing" preset="spacing" prefix="Spacing" unit="px" value={draft.pattern.spacing} min={12} max={160} step="any" onvaliditychange={valid=>fieldValidity('Pattern spacing',valid)} onchange={value=>{draft.pattern.spacing=value;custom();}}/>{/if}
-        <label class="scope-toggle"><input type="checkbox" bind:checked={adopt}/><span>Match existing styles</span></label>
+        <Checkbox label="Match existing styles" bind:checked={adopt}/>
         <p class="hint">Custom styles and imported content stay unchanged.</p>
           <div class="save-style-group"><h3>Save and reuse</h3>
-          <label class="field-label">Style name<input aria-label="Style name" aria-invalid={invalidField('name')} aria-describedby={invalidField('name')?validationErrorId:undefined} maxlength="80" bind:value={draft.name} oninput={()=>savedId=''}/></label>
+          <Field label="Style name">{#snippet children(control)}<input {...control} aria-label="Style name" aria-invalid={invalidField('name')} aria-describedby={invalidField('name')?validationErrorId:undefined} maxlength="80" bind:value={draft.name} oninput={()=>savedId=''}/>{/snippet}</Field>
           <Button variant="secondary" disabled={Boolean(preview.error)||invalidDraft} onclick={saveStyle}><Save size={14}/>Save style</Button><p class="hint">Saved in this browser.</p>
           <div class="style-file-actions"><Button variant="quiet" disabled={Boolean(preview.error)||invalidDraft} onclick={exportStyle}>Download style</Button><Button variant="quiet" onclick={()=>styleFile.click()}>Import style</Button></div><input class="style-file-input" type="file" accept=".json" aria-label="Import document style file" bind:this={styleFile} onchange={importStyle}/>
           {#if libraryAction==='save'}{#if libraryNotice}<p class="hint" role="status">{libraryNotice}</p>{/if}{#if libraryError}<Notice tone="error" title="Style library could not update" message={libraryError}/>{/if}{/if}
@@ -256,7 +253,8 @@
           <p class="hint">Style files keep font names. Add custom fonts in Document fonts.</p>
           </div>
         </div>
-      </details>
+        </Disclosure>
+      </div>
       <section class="style-section scope-section">
         <p class="scope-result" role="status">{scopeSummary}{#if coverage.overrides} · {coverage.overrides} with custom formatting{/if}</p>
         {#if !coverage.objects&&!coverage.slides}<p class="hint">Applies to new objects and slides.</p>{/if}
@@ -340,13 +338,13 @@
   .preset-name>span {display:block;color:var(--text-secondary);font-weight:var(--ui-weight-normal)}
   .preview-heading strong span {font-weight:var(--ui-weight-normal)}
   .preset-specimen{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:8px 12px;border-radius:var(--r-sm)}.preset-specimen>span{font-size:32px;line-height:1.2}.preset-specimen i{width:16px;height:16px;border-radius:50%}
-  .paired-fonts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.paired-fonts label,.paired-fonts select{min-width:0;width:100%}.color-role-fields,.save-style-group{display:flex;flex-direction:column;gap:12px}.color-role-fields{padding-top:12px}.save-style-group{border-top:1px solid var(--border-subtle);padding-top:16px}.pattern-strength>span{display:flex;justify-content:space-between}.pattern-strength output{font-variant-numeric:tabular-nums}.style-footer-info{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.style-footer-info>p{flex:1 1 9rem;min-width:0}.style-footer-info .mobile-preview-action{flex:none}.mobile-preview-action :global(button){min-inline-size:max-content;white-space:nowrap}.mobile-preview-action{display:none}
+  .paired-fonts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.paired-fonts select{min-width:0;width:100%}.color-role-fields,.save-style-group{display:flex;flex-direction:column;gap:12px}.color-role-fields{padding-top:12px}.save-style-group{border-top:1px solid var(--border-subtle);padding-top:16px}.pattern-strength>span{display:flex;justify-content:space-between}.pattern-strength output{font-variant-numeric:tabular-nums}.style-footer-info{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.style-footer-info>p{flex:1 1 9rem;min-width:0}.style-footer-info .mobile-preview-action{flex:none}.mobile-preview-action :global(button){min-inline-size:max-content;white-space:nowrap}.mobile-preview-action{display:none}
   .basic-colors{display:flex;flex-direction:column;gap:12px}.style-color-row{display:flex;flex-direction:column;gap:4px;min-width:0}.style-color-row>span{font-size:var(--ui-label);color:var(--text-secondary)}
   .style-section :global(.property-choice){width:100%}.style-section :global(.property-choice button){flex:1;min-width:0}.pattern-strength{gap:4px}.pattern-strength input{width:100%;padding:0}
-  details.advanced{display:block}summary{font-size:var(--ui-label);font-weight:var(--ui-weight-semibold);padding-block:4px;cursor:pointer}.advanced-content{display:flex;flex-direction:column;gap:12px;padding-top:16px}.advanced-content h3{margin-top:8px}.type-style{border:0;padding:8px 0;min-width:0;display:flex;flex-direction:column;gap:8px}.type-style legend{font-size:var(--ui-label);font-weight:var(--ui-weight-semibold)}.type-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.type-grid select{width:100%;min-width:0}
-  .scope-toggle{display:flex;gap:8px;align-items:center;font-size:var(--ui-label)}.scope-toggle input{width:16px;height:16px;padding:0}.scope-section p,.sample-options .hint{line-height:var(--ui-line-reading)}
+  .advanced-content{display:flex;flex-direction:column;gap:var(--space-3)}.advanced-content h3{margin-top:8px}.type-style{border:0;padding:8px 0;min-width:0;display:flex;flex-direction:column;gap:8px}.type-style legend{font-size:var(--ui-label);font-weight:var(--ui-weight-semibold)}.type-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.type-grid select{width:100%;min-width:0}
+  .scope-section p,.sample-options .hint{line-height:var(--ui-line-reading)}
   .style-file-actions{display:flex;flex-wrap:wrap;gap:8px}.style-file-input{display:none}
-  .saved-style-row{display:flex;align-items:end;gap:8px}.saved-style-row label{flex:1;min-width:0}.saved-style-row select{width:100%;min-width:0}.saved-style-row>.icon-btn{flex:none}.scope-result{font-size:var(--ui-label);line-height:var(--ui-line-reading);color:var(--text-primary)}.contrast-note :global(button){margin-top:8px;width:100%;justify-content:center}
+  .saved-style-row{display:flex;align-items:end;gap:8px}.saved-style-row :global(.ui-field){flex:1;min-width:0}.saved-style-row select{width:100%;min-width:0}.saved-style-row>.icon-btn{flex:none}.scope-result{font-size:var(--ui-label);line-height:var(--ui-line-reading);color:var(--text-primary)}.contrast-note :global(button){margin-top:8px;width:100%;justify-content:center}
   .style-preview{
     display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;overflow:auto;
     padding:16px var(--dialog-gutter);background:var(--surface-sunken);
@@ -384,7 +382,7 @@
     background:rgb(0 0 0 / 66%);color:#fff;font-size:var(--ui-meta);font-variant-numeric:tabular-nums;
   }
   .contrast-note{padding:12px;background:var(--surface-top);border:1px solid var(--border-default);border-radius:var(--r-control);font-size:var(--ui-label);line-height:var(--ui-line-reading)}
-  @media(max-width:760px){.mobile-preview-action{display:block}.mobile-preview-action :global(button){min-height:44px}.deck-style-workspace{display:flex;flex-direction:column;overflow:auto;scrollbar-gutter:stable;}.deck-style-workspace:not(.mobile-preview) .style-preview{display:none}.deck-style-workspace.mobile-preview .style-controls{display:none}.style-controls{overflow:visible;border:0}.style-preview{overflow:visible;gap:12px;padding:16px var(--dialog-gutter)}.preview-thumbnails{display:none}.style-section{padding:16px 0}.style-controls select,.style-controls input:not([type='checkbox']):not([type='range']),summary{min-height:44px}.scope-toggle{min-height:44px}.style-presets{grid-template-columns:1fr 1fr}}
+  @media(max-width:760px){.mobile-preview-action{display:block}.mobile-preview-action :global(button){min-height:44px}.deck-style-workspace{display:flex;flex-direction:column;overflow:auto;scrollbar-gutter:stable;}.deck-style-workspace:not(.mobile-preview) .style-preview{display:none}.deck-style-workspace.mobile-preview .style-controls{display:none}.style-controls{overflow:visible;border:0}.style-preview{overflow:visible;gap:12px;padding:16px var(--dialog-gutter)}.preview-thumbnails{display:none}.style-section{padding:16px 0}.style-controls select,.style-controls input:not([type='checkbox']):not([type='range']){min-height:44px}.style-presets{grid-template-columns:1fr 1fr}}
   @media(min-width:1101px) and (hover:hover) and (pointer:fine) {
     /* Center the comparison grid in the rail, including platforms that
        reserve physical space for scrollbars. Keep the 24px dialog edge. */

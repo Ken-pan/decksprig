@@ -27,16 +27,16 @@ export function objectContextActions(options: {properties:()=>void; replace:(id:
   if(locked)return {label,items:[
     ...pick,
     ...clipboard.filter(item=>item.label==='Copy'),
-    {label:members.length>1?'Unlock selection':'Unlock',icon:Unlock,onselect:()=>editor.patch({locked:false})},
+    {label:members.length>1?'Unlock selection':'Unlock',icon:Unlock,shortcut:'⇧⌘L',onselect:()=>editor.patch({locked:false})},
   ]};
   const layout=selectedLayout(slide,editor.selected,group||editor.editingGroup);
   const stack:ContextMenuItem[]=([{label:'Bring forward',direction:1,icon:BringForward},{label:'Send backward',direction:-1,icon:SendBackward},{label:'Bring to front',direction:'front',icon:BringToFront},{label:'Send to back',direction:'back',icon:SendToBack}] as const)
     .filter(item=>canReorderSelection(slide,editor.selected,item.direction,editor.selectionScope))
-    .map(item=>({label:item.label,icon:item.icon,onselect:()=>editor.reorderSelection(item.direction)}));
+    .map(item=>({label:item.label,icon:item.icon,shortcut:{'1':'⌘]','-1':'⌘[',front:'⇧⌘]',back:'⇧⌘['}[item.direction],onselect:()=>editor.reorderSelection(item.direction)}));
   const arrange=arrangeContextActions();
   const groupActions:ContextMenuItem[]=[
     ...(group?[
-      {label:'Enter group',icon:EnterGroupIcon,onselect:()=>{editor.enterGroup();void focusCanvasSelection();}},
+      {label:'Enter group',icon:EnterGroupIcon,shortcut:'Enter',onselect:()=>{editor.enterGroup();void focusCanvasSelection();}},
       {label:'Ungroup',icon:Ungroup,shortcut:'⇧⌘G',onselect:()=>editor.group(true)},
     ]:[]),
     ...groupExitActions(),
@@ -48,7 +48,7 @@ export function objectContextActions(options: {properties:()=>void; replace:(id:
   if(selection.length===1&&first.type==='image'){
     primary.push({label:'Replace image',icon:Image,onselect:()=>options.replace(first.id)});
     if(!hidden&&!editor.sourceMode&&!editor.croppingId&&!first.sourceRegion&&!isRegionFill(first)&&!isDrawingElement(first)){
-      primary.push({label:'Crop image',icon:Crop,onselect:()=>{editor.croppingId=first.id;}});
+      primary.push({label:'Crop image',icon:Crop,shortcut:'C',onselect:()=>{editor.croppingId=first.id;}});
     }
   }
   return {label,items:[
@@ -60,8 +60,8 @@ export function objectContextActions(options: {properties:()=>void; replace:(id:
     ...(stack.length?[{label:'Order',icon:BringToFront,divider:!(selection.length>1||groupActions.length),children:stack}]:[]),
     ...(arrange.length?[{label:'Arrange',icon:AlignHorizontalJustifyCenter,children:arrange}]:[]),
     ...(layout||group||selection.length>1?[{label:'Auto layout',icon:LayoutGrid,onselect:async()=>{if(!layout)await editor.autoLayout();options.properties();}}]:[]),
-    {label:'Lock',icon:Lock,onselect:()=>editor.patch({locked:true})},
-    ...(options.fromLayer||hidden?[{label:hidden?'Show':'Hide',icon:hidden?Eye:EyeOff,onselect:()=>editor.commit(members.map(e=>({op:'update_element' as const,slideId:slide.id,elementId:e.id,patch:{hidden:!hidden}})))}]:[]),
+    {label:'Lock',icon:Lock,shortcut:'⇧⌘L',onselect:()=>editor.patch({locked:true})},
+    ...(options.fromLayer||hidden?[{label:hidden?'Show':'Hide',icon:hidden?Eye:EyeOff,shortcut:'⇧⌘H',onselect:()=>editor.commit(members.map(e=>({op:'update_element' as const,slideId:slide.id,elementId:e.id,patch:{hidden:!hidden}})))}]:[]),
     {label:'Delete',icon:Trash2,shortcut:'⌫',tone:'danger',divider:true,onselect:()=>void objectAction(()=>editor.remove())},
   ]};
 }

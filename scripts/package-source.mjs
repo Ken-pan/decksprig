@@ -11,7 +11,7 @@ const output = process.env.DECKLEAF_SOURCE_OUTPUT ? resolve(process.env.DECKLEAF
 const candidate = join(output, '.deckleaf-stage-' + releaseId);
 const finalCandidate = join(output, 'deckleaf');
 if (relative(root, output).startsWith('..') || !relative(root, output).split(/[\\/]/).includes('output')) throw new Error('Source packages must be staged inside a project output directory.');
-const files = ['.gitignore', 'README.md', 'README.zh-CN.md', 'llms.txt', 'LICENSE', 'ASSET_LICENSES.md', 'PRIVACY.md', 'SECURITY.md', 'CONTRIBUTING.md', 'THIRD_PARTY_NOTICES.md', 'package.json', 'package-lock.json', 'index.html', 'brand.html', 'characters.html', 'svelte.config.js', 'tsconfig.json', 'vite.config.ts', 'netlify.toml', 'website.netlify.toml', 'docs/branding.md', 'docs/provenance.md'];
+const files = ['.gitignore', 'README.md', 'README.zh-CN.md', 'llms.txt', 'LICENSE', 'ASSET_LICENSES.md', 'PRIVACY.md', 'SECURITY.md', 'CONTRIBUTING.md', 'THIRD_PARTY_NOTICES.md', 'package.json', 'package-lock.json', 'index.html', 'brand.html', 'gallery.html', 'characters.html', 'svelte.config.js', 'tsconfig.json', 'vite.config.ts', 'netlify.toml', 'website.netlify.toml', 'docs/branding.md', 'docs/provenance.md'];
 const scripts = ['build-template-covers.ts', 'render-welcome-covers.mjs', 'public-assets.mjs', 'distribution.mjs', 'package-distribution.mjs', 'build-local-runtime.mjs', 'package-export-sources.mjs', 'build-template-fonts.py', 'build-icon-counts.mjs', 'build-brand.mjs', 'adopt-brand.mjs', 'build-figma-plugin.mjs', 'check-startup.mjs', 'compress-assets.mjs', 'build-browser.mjs', 'browser-preload.mjs', 'local-document-preload.mjs', 'public-origin.mjs', 'storage-maintenance.ts', 'build-browser-resources.ts', 'build-website.mjs', 'build-character-library.mjs', 'review-character-library.ts', 'package-source.mjs', 'release-content.mjs', 'generate-notices.mjs', 'build-deck-graphics.mjs', 'build-release-demo.ts'];
 const resources = new Set(['blue-black-v1', 'characters-v1', 'deck-graphics-v1', 'doodles', 'illlustrations', 'licenses']);
 const motionExamples = new Set(['modern-transitions-showcase.html', 'modern-transitions-showcase.json', 'smart-motion-studies.html', 'smart-motion-studies.json', 'motion-prototype-fixture.html', 'motion-choreography-demo.html', 'motion-choreography-demo.json', 'deckleaf-demo.deck.json','decksprig-demo.deck.json']);
@@ -42,7 +42,7 @@ for (const dir of ['src', 'server', 'tests', 'plugins', 'netlify', 'public', '.g
 }
 await mkdir(join(candidate, 'scripts'));
 for (const script of scripts) await cp(join(root, 'scripts', script), join(candidate, 'scripts', script));
-for (const script of ['website-seo.mjs', 'task-guides.mjs', 'task-guides.json', 'task-guides.css']) {
+for (const script of ['build-gallery.mjs', 'website-seo.mjs', 'website-home.mjs', 'website-home-copy.json', 'website-reading.mjs', 'task-guides.mjs', 'task-guides.json', 'task-guides.css']) {
   await cp(join(root, 'scripts', script), join(candidate, 'scripts', script));
 }
 for (const dir of ['src', 'notices']) {

@@ -91,8 +91,8 @@
 .save-state[data-saving='true'] { color: var(--info-text); }
 .save-state[data-save-error='true'] { color: var(--danger-text); }
 .canvas-meta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.font-trigger svg:last-child, .font-options summary svg { transform: none; transition: rotate var(--ui-motion-reveal) var(--ui-ease-out); }
-.font-trigger[aria-expanded='true'] svg:last-child, .font-options[open] summary svg { rotate: 180deg; }
+.font-trigger svg:last-child { transform: none; transition: rotate var(--ui-motion-reveal) var(--ui-ease-out); }
+.font-trigger[aria-expanded='true'] svg:last-child { rotate: 180deg; }
 
 @media (min-width: 1800px) { .workspace { --ui-rail-width: 240px; --ui-panel-width: 320px; } }
 @media (min-width: 761px) and (max-width: 1100px) { .workspace { --ui-rail-width: 180px; --ui-panel-width: 280px; } }

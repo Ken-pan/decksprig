@@ -2,6 +2,39 @@ import type {ResourceAttribution} from './model';
 
 /** Only project-owned AI imagery. Original files and generation records stay preserved. */
 export const TEMPLATE_MEDIA:Record<string,{src:string;resource?:ResourceAttribution}>= {
+  'studio-workspace': {
+    src: '/examples/template-assets/studio-workspace.jpg',
+    resource: {
+      id: 'template-evidence:studio-workspace',
+      kind: 'photo',
+      provider: 'Decksprig',
+      title: 'Decksprig editor with the public sample presentation',
+      creator: 'Decksprig',
+      sourceUrl: 'https://decksprig.kens-toolbox.com/examples/template-assets/studio-workspace.jpg',
+      license: 'Project-owned screenshot',
+      licenseUrl: 'https://decksprig.kens-toolbox.com/licenses.html',
+      attribution: 'Decksprig public demo workspace',
+      originalSha256: '796df9cde6faed3b14829a7d5a5a8258cd72c4c2b99bbbdc82856c929ee1f00c',
+      attributionRequired: false,
+    },
+  },
+  'monograph-gallery-entry': {
+    src: '/examples/template-assets/monograph-gallery-entry.jpg',
+    resource: {
+      id: 'template-artwork:monograph-gallery-entry',
+      kind: 'photo',
+      provider: 'Decksprig AI artwork',
+      title: 'Gallery entrance concept',
+      creator: 'Decksprig · AI-generated',
+      sourceUrl: 'http://127.0.0.1:4310/examples/template-assets/originals/monograph-gallery-entry.png',
+      license: 'CC0 1.0',
+      licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+      attribution: 'Gallery entrance concept · AI-generated for Decksprig',
+      attributionRequired: false,
+      licenseNotice: 'Illustrative image of a fictional proposal. The original AI output is preserved; JPEG is the optimized presentation copy.',
+      originalSha256: '46fd9430bbbb3b8eb3c85ac94354a1ada89d5c82cafe108270fc7db31608fbab',
+    },
+  },
   "monograph-material": {
     "src": "/examples/template-assets/monograph-material.jpg",
     "resource": {
@@ -10,7 +43,7 @@ export const TEMPLATE_MEDIA:Record<string,{src:string;resource?:ResourceAttribut
         "provider": "Deckleaf AI",
         "title": "Warm architectural material study",
         "creator": "Deckleaf \u00b7 AI-generated",
-        "sourceUrl": "http://127.0.0.1:4310/examples/template-assets/monograph-material.jpg",
+        "sourceUrl": "http://127.0.0.1:4310/examples/template-assets/originals/monograph-material-ai-original.png",
         "license": "CC0 1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
         "attribution": "Original AI material study \u2014 Deckleaf",

@@ -8,10 +8,10 @@
   import { countLabel } from "../core/ui-copy";
   import { loadLibraryFont } from '../core/font-loading';
   import DocumentFonts from './DocumentFonts.svelte';
-  import { uiIndicator, uiDisclosure, uiCollapse, uiChange } from '../ui-motion';
+  import { uiIndicator, uiCollapse, uiChange } from '../ui-motion';
   import { onMount, onDestroy, untrack } from 'svelte';
-  import { Star, Check, Type, ExternalLink, SlidersHorizontal, ChevronDown } from '@lucide/svelte';
-  import { Button, SearchField, DialogFooter, SegmentedControl , EmptyState} from './ui';
+  import { Star, Check, Type, ExternalLink, SlidersHorizontal } from '@lucide/svelte';
+  import { Button, SearchField, DialogFooter, SegmentedControl, EmptyState, Field, Disclosure} from './ui';
   import { editor } from '../core/editor.svelte';
   import { FONT_LIBRARY, FONT_CATEGORIES, WEIGHT_LABELS, fontStack, searchFonts, localFontChoices, nearestWeight } from '../core/fonts';
   import type { FontChoice } from '../core/fonts';
@@ -126,7 +126,9 @@
   }
 </script>
 
-<div class="font-library" bind:this={library}><div class="document-font-tabs"><SegmentedControl class="seg-compact" label="Font options" options={[{value:'browse',label:'Browse',ariaLabel:'Browse fonts'},{value:'document',label:'Document',ariaLabel:'Document fonts'}]} value={tab} onchange={value=>tab=value as typeof tab}/></div>
+<div class="font-library" bind:this={library}>
+  <div class="font-library-content">
+  <div class="document-font-tabs"><SegmentedControl class="seg-compact" label="Font options" options={[{value:'browse',label:'Browse',ariaLabel:'Browse fonts'},{value:'document',label:'Document',ariaLabel:'Document fonts'}]} value={tab} onchange={value=>tab=value as typeof tab}/></div>
   {#if tab==='document'}<DocumentFonts onimported={()=>target.revision=editor.deck?.revision}/>{:else}
   <div class="font-source-bar">
     <SegmentedControl label="Font source" options={[{value: 'local', label: 'Local', ariaLabel: 'Local fonts', title: 'Fonts available locally'}, {value: 'online', label: 'Online', ariaLabel: 'Online fonts', title: 'Open-source fonts from Google Fonts and Fontsource'}]} value={source} disabled={applying} onchange={value => switchSource(value as typeof source)} />
@@ -167,23 +169,21 @@
       {#if status === 'loading'}<Notice tone="progress" message="Loading font preview…"/>
       {:else if status === 'error'}<Notice tone="error" title="Font preview unavailable" message="Try again or choose a local font.">{#snippet actions()}<Button variant="secondary" onclick={() => retry++}>Try again</Button>{/snippet}</Notice>
       {:else if hasChinese && !chosen.chinese && !chosen.origin}<p class="hint">Chinese text may use a fallback font.</p>{/if}
-      <details use:uiDisclosure class="font-options">
-        <summary>More options<ChevronDown size={13} /></summary>
-        <div class="font-options-body">
+      <Disclosure class="font-options" label="More options" divided>
           <label class="font-size-control">Preview size <input aria-label="Font preview size" type="range" min="16" max="64" bind:value={size} /><span>{size}px</span></label>
-          <label class="field-label">Font weight to apply<select aria-label="Font weight to apply" bind:value={weight} onchange={() => weightEdited = true}>{#each chosen.weights as w}<option value={w}>{WEIGHT_LABELS[w] || w} · {w}</option>{/each}</select></label>
+          <Field label="Font weight to apply">{#snippet children(control)}<select {...control} aria-label="Font weight to apply" bind:value={weight} onchange={() => weightEdited = true}>{#each chosen.weights as w}<option value={w}>{WEIGHT_LABELS[w] || w} · {w}</option>{/each}</select>{/snippet}</Field>
           <div class="font-samples"><button class="text-btn ghost" onclick={() => previewText = chosen.chinese ? 'Let type tell your story\nPortfolio · Project review 2026' : 'Design with purpose\nAa Bb Cc · 0123456789'}>Sample text</button><button class="text-btn ghost" onclick={() => previewText = originalText}>{target.elements.length ? 'Use selected text' : 'Reset sample text'}</button></div>
           {#if chosen.origin}<p class="hint">{chosen.origin === 'system' ? 'System fonts vary by device.' : 'Uses this document’s font settings.'}</p>
           {:else}<div class="font-license"><span>Free and open source</span><a href={chosen.online && reference ? onlineFontItem(reference).license : chosen.license} target="_blank" rel="noreferrer">{reference?.license || chosen.licenseId || 'OFL-1.1'} <ExternalLink size={11} /></a><a href={chosen.source} target="_blank" rel="noreferrer">Source <ExternalLink size={11} /></a></div>{/if}
           {#if chosen.online}<p class="hint font-online-note">An internet connection is required on first use. Your browser may cache loaded font files.</p>{/if}
           {#if source === 'online'}<button class="text-btn ghost font-refresh" disabled={catalogLoading || applying} onclick={() => fetchCatalog(true)}>Refresh online catalog</button>{/if}
-        </div>
-      </details>
+      </Disclosure>
     </div>{/if}
   </div>
   {#if error && status !== 'error'}<Notice tone="error" title="Font could not be applied" message={error}/>{/if}
   {/if}
-  <DialogFooter class="font-library-footer" inset>
+  </div>
+  <DialogFooter class="font-library-footer" placement="inset">
     {#snippet info()}<div class="hint" role="status">{stale ? 'The document has changed. Reopen this dialog.' : tab==='document'?'Applies to this document only':target.elements.length ? `Apply to ${countLabel(target.elements.length, 'text object')}` : 'Select text to apply a font.'}</div>{/snippet}
     {#snippet actions()}<Button variant="secondary" onclick={onclose}>{tab==='browse'&&target.elements.length ? 'Cancel' : 'Close'}</Button>{#if tab==='browse'&&target.elements.length}<Button variant="primary" disabled={stale || !chosenAvailable || status !== 'ready'} busy={applying} onclick={apply}>Apply font</Button>{/if}{/snippet}
   </DialogFooter>

@@ -19,3 +19,15 @@ export function requirePreviewRevision(actual: number, expected?: number) {
     throw Object.assign(new Error('This document changed. Reopen the library to refresh its preview.'), {status: 409});
   }
 }
+
+export type LibraryDocument = Pick<Deck, 'id' | 'title' | 'width' | 'height' | 'updatedAt'> & {
+  count: number;
+  revision?: number;
+  firstSlide?: Slide;
+};
+// A closed library only needs its summaries. Embedded preview media should not
+// keep documents alive between visits; opening the library fetches fresh pages.
+export function releaseLibraryPreviews(documents: LibraryDocument[]): LibraryDocument[] {
+  if (!documents.some(document => document.firstSlide)) return documents;
+  return documents.map(({firstSlide: _preview, ...summary}) => summary);
+}

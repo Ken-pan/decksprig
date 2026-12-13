@@ -34,6 +34,7 @@
 <style>
   .crop-preview {display:flex;flex-direction:column;gap:16px;padding-block:20px}
   .crop-preview h3 {display:flex;align-items:center;gap:8px;margin:0;font-size:var(--ui-text)}
+  .crop-preview h3 :global(svg){width:var(--workspace-icon,16px);height:var(--workspace-icon,16px)}
   .crop-result {width:100%;flex:none;position:relative;margin:auto;overflow:hidden;border-radius:var(--r-item);background:var(--field-surface)}
   .crop-result img {position:absolute;display:block;max-width:none;pointer-events:none}
   dl,dd,.crop-preview p {margin:0;font-size:var(--ui-label);line-height:var(--ui-line-reading)}

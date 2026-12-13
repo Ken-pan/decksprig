@@ -11,15 +11,18 @@ export function templatePreviewNavigation(node: HTMLElement, options: PreviewNav
     const left = bounds.left + node.clientLeft + 4, right = left + node.clientWidth - 8;
     if (item.left < left) node.scrollLeft += item.left - left;
     else if (item.right > right) node.scrollLeft += item.right - right;
+    const top = bounds.top + node.clientTop + 4, bottom = top + node.clientHeight - 8;
+    if (item.top < top) node.scrollTop += item.top - top;
+    else if (item.bottom > bottom) node.scrollTop += item.bottom - bottom;
   }
   function schedule() { cancelAnimationFrame(frame); frame = requestAnimationFrame(reveal); }
   function key(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const items = buttons(), current = items.indexOf(event.target as HTMLButtonElement);
-    if (current < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (current < 0 || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault(); event.stopPropagation();
     const rtl = getComputedStyle(node).direction === 'rtl';
-    const delta = (event.key === 'ArrowRight' ? 1 : -1) * (rtl ? -1 : 1);
+    const delta = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : (event.key === 'ArrowRight' ? 1 : -1) * (rtl ? -1 : 1);
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : Math.max(0, Math.min(items.length - 1, current + delta));
     items[next]?.focus({preventScroll: true});
     options.onselect(next);

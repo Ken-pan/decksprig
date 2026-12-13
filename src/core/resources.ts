@@ -67,7 +67,7 @@ export function resourceElement(src: string, resource: ResourceAttribution | und
   const scale = Math.min(bounds.w * unit / width, bounds.h * unit / height, vector ? Infinity : 1);
   const w = Math.max(1, width * scale), h = Math.max(1, height * scale);
   const accent=defaultIllustrationColor(deck), linked=isThemedIllustration(resource)&&resource?.color?.toLowerCase()===accent&&accent===deckDesignSystem(deck).colors.accent.toLowerCase();
-  return element('image', {src, resource, ...(linked?{fill:accent,design:{fill:'accent' as const}}:{}), name: (resource?.title ?? 'Image').slice(0, 200), w, h, x: (deck.width - w) / 2, y: (deck.height - h) / 2, fit: resource && isGraphicBackground(resource.id) ? 'fill' : 'contain', ...(resource && isGraphicBackground(resource.id) ? {aspectRatioLocked: false} : {})});
+  return element('image', {src, resource,imageSize:{w:width,h:height}, ...(linked?{fill:accent,design:{fill:'accent' as const}}:{}), name: (resource?.title ?? 'Image').slice(0, 200), w, h, x: (deck.width - w) / 2, y: (deck.height - h) / 2, fit: resource && isGraphicBackground(resource.id) ? 'fill' : 'contain', ...(resource && isGraphicBackground(resource.id) ? {aspectRatioLocked: false} : {})});
 }
 export function resourceOperation(deck: Deck, slideId: string, image: SlideElement, replaceId?: string, options?: ResourceReplacementOptions): Operation {
   const slide = deck.slides.find(s => s.id === slideId);

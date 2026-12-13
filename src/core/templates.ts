@@ -1,11 +1,13 @@
 import { element,uid, blankSlide, newDeck, type Deck, type Slide, type SlideElement } from './model';
 import { type ColorRole, type TextRole } from './design-system-schema';
 import {TEMPLATE_MEDIA} from './template-media';
+import {reportCoverMeasure} from './chart-caption';
 import {TEMPLATE_PAGES} from './template-blueprints';
-import {LEDGER_METRIC_CELLS,LEDGER_METRIC_SOURCE} from './template-story-samples';
+import {LEDGER_METRIC_CELLS,LEDGER_METRIC_SOURCE,STORY_DETAIL_PAGES,STORY_OPENER_SUMMARIES,STORY_WORKSTREAMS,TEMPLATE_STORY_SAMPLES,ledgerThresholdMetrics} from './template-story-samples';
 import {composeInterior} from './template-compositions';
 import {composeExpanded} from './template-expanded-compositions';
 import {composeProfessional} from './template-professional-compositions';
+import {composeStoryOpener} from './template-story-openers';
 import {templateBlockId} from './template-block-map';
 import {composeTemplateBlock} from './template-block-compositions';
 import {PROFESSIONAL_LAYOUTS} from './template-professional-blueprints';
@@ -18,7 +20,7 @@ import { applyDeckDesignSystem } from './deck-design-system';
 import {DEFAULT_PAGE_ELEMENTS,hidePageElements,refreshPageElements} from './page-elements';
 import {matchSmartLayers} from './smart-motion';
 import {portableTemplateOwnership} from './template-ownership';
-import {inlineTextWidth} from './inline-text-width';
+import {inlineTextLines,inlineTextWidth} from './inline-text-width';
 import {galleryCaptionParts} from './template-gallery-continuation';
 import {templatePageGrid,placeTemplateOnGrid} from './template-page-grid';
 
@@ -31,7 +33,11 @@ export function createLayout(id: LayoutId, index = 1, collectionId: string = 'po
   const p={...base,heading:options.heading??base.heading,body:options.body??base.body,fields:options.items??base.fields,columns:options.items??base.columns};
   const s=blankSlide();s.background=system.colors.background;s.backgroundStyle='background';
   const pageGrid=templatePageGrid(c.id,id);s.layout=pageGrid.layout;
-  const finish=(slide:Slide)=>placeTemplateOnGrid(slide,c.id,id,pageGrid);
+  const finish=(slide:Slide)=>{
+    // Reduce motion still walks the authored cue sequence without animating it.
+    for(const e of slide.elements)if(e.animation?.trigger==='click'&&!e.animation.phase)e.animation.phase='in';
+    return placeTemplateOnGrid(slide,c.id,id,pageGrid);
+  };
   const text=(value:string,x:number,y:number,w:number,h:number,role:TextRole='body',size=system.typography[role].fontSize,color:ColorRole='ink',extra:Partial<SlideElement>={})=>{
     const style=system.typography[role],e=element('text',{text:value,name:value.split('\n')[0].slice(0,60),x,y,w,h,...style,fontSize:size,fill:system.colors[color],textSizing:role==='title'||role==='heading'?'auto-width':'auto-height',...extra});
     e.design={text:role,textScale:size/style.fontSize,fill:color,overrides:(['fontFamily','fontWeight','lineHeight','letterSpacing'] as const).filter(key=>e[key]!==style[key])};s.elements.push(e);return e;
@@ -53,15 +59,16 @@ export function createLayout(id: LayoutId, index = 1, collectionId: string = 'po
     // A grouped light mount preserves original black ink across document themes.
     return image(key,x,y,size,size);
   };
-  const mockup=(x:number,y:number,w:number,h:number,variant:'before'|'after'|'result'='after')=>{
+  const mockup=(x:number,y:number,w:number,h:number,variant:'before'|'after'|'result'='after',focus?:number)=>{
     const k=Math.min(w/600,h/300),g=`sample-${s.id}-${s.elements.length}`;
     const box=shape(x,y,w,h,'surface',{name:`${variant==='after'?'Updated':'Original'} sample interface`,group:g});
     text(variant==='result'?'Task completed':'Project workspace',x+32*k,y+26*k,w-64*k,50*k,'body',28*k,'ink',{fontWeight:600,group:g});rule(x+32*k,y+88*k,w-64*k,'line',g);
     const rows=variant==='before'?['Find a project','Find the next task','Choose an action']:variant==='result'?['Decision recorded','Handoff confirmed']:['Your next task','Review the design'];
     rows.forEach((v,i)=>{
       const step=Math.min(66*k,Math.max(32*k,(h-170*k)/Math.max(1,rows.length-1)));
-      text(v,x+32*k,y+116*k+i*step,w-150*k,42*k,'body',25*k,'ink',{group:g});
-      text(variant==='before'?'Open':'View',x+w-102*k,y+119*k+i*step,70*k,40*k,'caption',20*k,'muted',{align:'right',group:g});
+      if(focus===i)shape(x+22*k,y+108*k+i*step,w-44*k,48*k,id==='split'?'accent':'line',{name:'Matched task highlight',group:g});
+      text(focus===i?'01  '+v:v,x+32*k,y+116*k+i*step,w-150*k,42*k,'body',25*k,focus===i&&id==='split'?'dark':'ink',{group:g,...(focus===i?{fontWeight:650}:{})});
+      text(variant==='before'?'Open':'View',x+w-102*k,y+119*k+i*step,70*k,40*k,'caption',20*k,focus===i&&id==='split'?'dark':'muted',{align:'right',group:g});
     });
     if(h>=380*k){
       shape(x+32*k,y+h-104*k,w-64*k,60*k,'ink',{name:'Sample primary action',group:g});
@@ -73,11 +80,12 @@ export function createLayout(id: LayoutId, index = 1, collectionId: string = 'po
   const chart=(labels:string[],values:number[],type:'column'|'bar'|'line'|'area'='column',box={x:524,y:292,w:836,h:424},compare=false)=>{
     const roles:ColorRole[]=compare?['line','accent','background']:['accent'];
     const fill=roles[0];
-    s.elements.push(element('chart',{name:'Example results · editable data',...box,fontFamily:system.typography.body.fontFamily,fontSize:24,
+    const item=element('chart',{name:'Example results · editable data',...box,fontFamily:system.typography.body.fontFamily,fontSize:24,
       fill:system.colors[fill],stroke:system.colors.ink,design:{text:'body',textScale:24/30,fill,stroke:'ink'},
       chart:{type,adaptive:true,labels,series:[{name:'Completion',values}],title:'',subtitle:'',source:'',colors:roles.map(role=>system.colors[role]),
         ...(compare?{colorCategories:labels,colorRoles:roles}:{}),textColor:system.colors.ink,legend:false,grid:false,
-        showValues:type==='column'||type==='bar',stacked:false,categoryTitle:'',valueTitle:'',prefix:'',suffix:'%'}}));
+        showValues:type==='column'||type==='bar',stacked:false,categoryTitle:'',valueTitle:'',prefix:'',suffix:'%'}});
+    s.elements.push(item);return item;
   };
   const columns=(items:[string,string][],roadmap=false)=>items.forEach(([title,body],i)=>{
     const x=84+i*432;rule(x,310,392);
@@ -88,7 +96,7 @@ export function createLayout(id: LayoutId, index = 1, collectionId: string = 'po
   });
   const dark=id==='statement'||id==='section'||(c.id==='portfolio'&&id==='close')||(c.id==='report'&&id==='quote');
   if(dark){s.background=system.colors.dark;s.backgroundStyle='dark';}
-  s.pageSection=p.section;
+  s.pageSection=id==='workstreams'&&options.heading?options.heading:p.section;
   const hidden=hidePageElements({...s,template:{prototype:id,variant:'standard',density:options.density??'presentation'}},index-1,DEFAULT_PAGE_ELEMENTS);
   text(String(index).padStart(2,'0'),1300,764,60,30,'caption',16,dark?'onDark':'muted',{name:'Page number',align:'right',fontWeight:400,lineHeight:1.6,letterSpacing:0,textSizing:'fixed',wrap:false,clipText:true,maxLines:1,hidden,pageElement:{kind:'page-number',value:'{page:02}',coverHidden:hidden}});
   const serif=c.id==='proposal';
@@ -97,42 +105,67 @@ export function createLayout(id: LayoutId, index = 1, collectionId: string = 'po
     if(body)text(body,84,250,1180,86,'body',30,'muted');
   };
   const painter={s,text,shape,label,rule,photo,spot,image,mockup,table,chart};
-  if(composeTemplateBlock(c,p,id,painter,options))return finish(s);
+  if(options.featuredStory&&(id==='agenda'||id==='summary'||id==='problem')){
+    composeStoryOpener(c,p,id,painter,options);
+    return finish(s);
+  }
+  if(!options.featuredStory&&composeTemplateBlock(c,p,id,painter,options))return finish(s);
   // Keep the collection's authored story as the default. Task-library pages and
   // explicitly chosen variants use the configurable professional composition.
   if((PROFESSIONAL_LAYOUTS.some(layout=>layout.id===id)||Object.keys(options).length>0)&&composeProfessional(c,p,id,painter,options)){s.template={...s.template!,collection:c.id};return finish(s);}
-  if(id!=='cover'&&(composeInterior(c,p,id,painter)||composeExpanded(c,p,id,painter))){
+  if(id!=='cover'&&(composeInterior(c,p,id,painter,options)||composeExpanded(c,p,id,painter))){
     // Each collection owns its reading structure.
   }else if(id==='cover'){
     if(c.id==='portfolio'){
       photo(768,0,672,810);text(p.heading,76,210,650,278,'title',112,'ink',{lineHeight:1.06,letterSpacing:-2});
       text(p.body,84,574,660,108,'body',30);
     }else if(c.id==='review'){
-      text(p.heading,76,188,724,254,'title',110);
-      text(p.body,84,486,660,90,'body',32,'muted');
-      image('work-05-review',760,156,600,420);
-      text('Decision needed · Name the choice',84,566,650,54,'caption',25,'muted');
-      rule(84,634,1276);['01 / Context','02 / Evidence','03 / Decision'].forEach((v,i)=>text(v,84+i*432,672,398,58,'body',28));
+      const copy=pageGrid.span(0,5),art=pageGrid.span(5,7);
+      const artWidth=1440-art.x;
+      image('studio-workspace',art.x,134,artWidth,artWidth*2/3).name='Studio cover evidence';
+      text(p.heading,copy.x,194,copy.w,236,'title',100);
+      text(p.body,copy.x,452,copy.w,65,'body',29,'muted');
+      text('Decision needed · Name the choice',copy.x,638,copy.w,62,'caption',24,'muted');
     }else if(c.id==='proposal'){
-      text(p.heading,76,202,760,272,'title',104);
-      text(p.body,84,526,680,76,'body',36);
-      const group=uid('artwork');(s.groups??=[]).push({id:group,name:'Cover artwork'});
-      shape(824,156,536,504,'surface',{name:'Artwork mount',group});photo(852,184,480,448,'material').group=group;
-      text('Prepared by your name',84,644,680,58,'body',28,'muted');
+      const area=pageGrid.full;
+      text(p.heading.replace(/\n/g,' '),area.x,133,area.w,126,'title',112);
+      const project=pageGrid.span(0,7),credit=pageGrid.span(7,5);
+      text(p.body,project.x,260,project.w,52,'body',27,'muted');
+      text('Prepared by your name',credit.x,260,credit.w,52,'caption',24,'muted',{align:'right'});
+      const material=photo(0,327,1440,483,'material');
+      material.name='Monograph cover photograph';
+      material.imagePosition={x:.5,y:.58};
     }else if(c.id==='pitch'){
-      text(p.heading,76,204,790,150,'title',98);
-      photo(922,198,438,438,'glass');
-      text(p.body,84,405,772,194,'heading',62,'muted');
-      rule(84,654,1276,'accent');text('Your name · Pitch date',84,699,1100,54,'body',28,'muted');
+      const copy=pageGrid.span(0,7),art=pageGrid.span(7,5);
+      const glass=photo(art.x,0,1440-art.x,810,'glass');
+      glass.name='Signal cover artwork';
+      glass.imagePosition={x:.42,y:.5};
+      text(p.body,copy.x,151,copy.w,52,'body',27,'ink',{name:'Pitch company'});
+      text(p.heading,copy.x,273,copy.w,250,'title',107);
+      text('Your name · Pitch date',copy.x,678,copy.w,54,'body',26,'muted');
     }else if(c.id==='minimal'){
       text(p.heading,76,246,650,264,'title',120,'ink',{letterSpacing:-4});
       text(p.body,84,568,640,102,'body',32,'muted');
       photo(844,174,516,488,'minimal-orbit');
     }else{
-      text(p.heading,84,170,574,256,'title',106);
-      photo(724,192,636,424,'ledger-folio');
-      text(p.body,84,528,614,60,'body',32,'ink');
-      text('Team name · Report scope',84,602,614,42,'body',28,'muted');
+      const period=pageGrid.full, trend=pageGrid.span(6,6);
+      label('OPERATING REPORT',period.x,118,period.w,'accent');
+      text(p.heading.replace(/\n/g,' '),period.x,174,period.w,140,'title',82);
+      rule(period.x,318,period.w);
+      const values=[32,38,42,68];
+      const history=chart(['Q1','Q2','Q3','Q4'],values,'line',{...trend,y:382,h:266});
+      history.name='Report cover trend';
+      const series=history.chart!;
+      Object.assign(series,{series:[{name:'Task completion',values}],grid:true,axisRange:{min:0,max:80},axisStyle:{fontSize:21},source:'Illustrative operations data'},
+        options.chart,{sourceDisplay:'caption',colors:[system.colors.accent],colorRoles:['accent']});
+      const [latest,metric,comparison]=reportCoverMeasure(series);
+      text(latest,period.x,362,542,142,'heading',122,'accent',{name:'Report cover value'});
+      text(metric,period.x,510,542,62,'heading',42,'ink',{name:'Report cover metric'});
+      text(comparison,period.x,586,542,100,'body',29,'muted',{name:'Report cover comparison'});
+      text('PERIOD TREND',trend.x,354,trend.w,30,'caption',22,'muted');
+      rule(period.x,690,period.w);
+      text(p.body,period.x,710,period.w*.42,40,'caption',22,'muted',{name:'Report period'});
+      text(series.source,trend.x,710,trend.w,40,'caption',22,'muted',{name:'Chart context',align:'right'});
     }
   }else if(id==='statement'){
     label(c.id==='pitch'?'THE PROBLEM':c.id==='proposal'?'THE PRINCIPLE':'THE DESIGN CHALLENGE',84,174,1080,'onDark');
@@ -251,7 +284,11 @@ export function createLayout(id: LayoutId, index = 1, collectionId: string = 'po
   if(options.heading){const primary=s.elements.filter(e=>e.type==='text'&&e.fontSize>=56&&e.y>110&&e.y<400&&!/^\d+$/.test(e.text)).sort((a,b)=>a.y-b.y)[0];if(primary)primary.text=options.heading;}
   if(!s.notes)s.notes=`${p.purpose}. Replace the example copy with your own content. Text, shapes, charts, and tables are editable; generated artwork is decorative and replaceable.`;
   const configured=configureTemplateBehavior(s,c.id,id);
-  configured.template={prototype:id,variant:options.noImage?'no-image':'standard',density:options.density??'presentation',collection:c.id};
+  const variant=options.noImage?'no-image'
+    :id==='evidence'&&c.id==='portfolio'&&options.imageShape==='portrait'?'portrait-evidence'
+    :id==='cover'&&c.id==='report'&&options.heading&&(options.heading.length>52||inlineTextWidth(options.heading,82,c.display)>pageGrid.full.w*2)?'long-title'
+    :'standard';
+  configured.template={prototype:id,variant,density:options.density??'presentation',collection:c.id};
   if(id==='cover'&&options.noImage){configured.elements=configured.elements.filter(e=>e.type!=='image'&&e.name!=='Artwork mount');const flow=configured.autoLayouts?.find(l=>/introduction|author|promise/i.test(l.name));if(flow){flow.w=1276;for(const e of configured.elements.filter(e=>e.group===flow.id)){e.w=1100;if(e.layoutItem)e.layoutItem.maxWidth=1100;}}}
   return finish(configured);
 }
@@ -277,7 +314,33 @@ export function templateDeck(collectionId: string,options:Record<string,Template
   const slides=(library?c.layouts:story??c.story??c.layouts).flatMap((id,i)=>{
     const option=options[id];
     const metricTable=!library&&c.id==='report'&&id==='table'&&!option?.cells&&!option?.count;
-    return createTemplatePages(id,i+1,c.id,metricTable?{...option,cells:LEDGER_METRIC_CELLS,source:option?.source??LEDGER_METRIC_SOURCE}:option);
+    const galleryStory=c.id==='portfolio'&&id==='gallery'&&(!option?.count||option.count===3)
+      &&option?.imageShape!=='portrait'&&option?.density!=='reading'
+      &&(!option?.items||option.items.length===3&&option.items.every(([label,detail],index)=>
+        inlineTextLines([label,detail].join(' · '),23,c.body,templatePageGrid(c.id,id).span(index?7:0,index?5:7).w)<=4));
+    const dashboardStory=id==='dashboard'&&option?.structure!=='block'&&option?.density!=='reading'
+      &&(option?.count??4)===4&&(option?.items?.length??4)===4
+      &&(c.id==='report'?ledgerThresholdMetrics(option?.items):c.id==='review'?ledgerThresholdMetrics(option?.items??TEMPLATE_STORY_SAMPLES.review.dashboard,false):c.id==='minimal');
+    const openingStory=!story&&(id==='agenda'||id==='summary'||id==='problem')&&option?.structure!=='block'
+      &&option?.density!=='reading'&&(option?.items?.length??3)===3&&(option?.count??3)===3
+      &&!option?.dates?.length&&!option?.block&&(!option?.source||id==='summary'&&c.id==='report');
+    const detailPage=id===(c.id==='pitch'?'case-study':'content');
+    const detailStory=!story&&detailPage&&option?.density!=='reading'
+      &&(option?.items?.length??3)===3&&(option?.count??3)===3;
+    const featuredStory=!library&&(galleryStory||dashboardStory||openingStory||detailStory);
+    let input=option;
+    if(!library&&!story&&id==='workstreams'){
+      const {heading,items}=STORY_WORKSTREAMS[c.id];
+      input={...option,heading:option?.heading??heading,items:option?.items??(option?.count===undefined?items:undefined)};
+    }
+    if(!library&&!story&&option?.density==='reading'&&(option.count??3)===3){
+      if(id==='summary')input={...option,items:option.items??STORY_OPENER_SUMMARIES[c.id]};
+      if(detailPage){
+        const {heading,items}=STORY_DETAIL_PAGES[c.id];
+        input={...option,heading:option.heading??heading,items:option.items??items};
+      }
+    }
+    return createTemplatePages(id,i+1,c.id,metricTable?{...input,cells:LEDGER_METRIC_CELLS,source:input?.source??LEDGER_METRIC_SOURCE}:featuredStory?{...input,featuredStory:true}:input);
   });
   const deck=newDeck(c.title,slides);
   // Curated stories and the full task catalog can order pages differently from
@@ -303,7 +366,7 @@ export function createTemplatePages(id:LayoutId,index=1,collectionId='portfolio'
     if(rows.length>capacity){const pages:Slide[]=[];const size=Math.ceil(rows.length/Math.ceil(rows.length/capacity));for(let offset=0;offset<rows.length;offset+=size)pages.push(...createTemplatePages(id,index+pages.length,collectionId,{...options,cells:[header,...rows.slice(offset,offset+size)],heading:offset?`${options.heading??TEMPLATE_PAGES[collectionId][id].heading} · Continued`:options.heading}));return pages;}
   }
   const contract=templateContract(id),values=options.items,limit=contract.counts.length?Math.max(...contract.counts):Infinity;
-  if(id==='gallery'&&values){
+  if(id==='gallery'&&values&&!options.featuredStory){
     const width=templatePageGrid(collection.id,'gallery').span(8,4).w;
     const parts=values.map(([title,body])=>({title,parts:galleryCaptionParts(body,collection.body,width)}));
     if(parts.some(item=>item.parts.length>1)){
@@ -313,7 +376,7 @@ export function createTemplatePages(id:LayoutId,index=1,collectionId='portfolio'
     }
   }
   const capacity=values&&options.count?Math.max(1,Math.min(limit,options.count)):limit;
-  let max=values&&id==='gallery'&&values.some(([a,b])=>a.length>24||b.length>70)?1:values&&id==='decision'&&values.some(([,body])=>body.length>70)?Math.min(capacity,2):values&&(['gantt','workstreams','funnel','roadmap','kanban'].includes(id)&&values.some(([,body])=>body.length>90||['gantt','workstreams'].includes(id)&&inlineTextWidth(body,1,collection.body)>24)||id==='dashboard'&&values.some(([,body])=>body.split(/[\n\t]/).length>2))?Math.min(capacity,3):values&&['process','solution','timeline','annotation'].includes(id)&&values.some(([a,b])=>a.length>24||b.length>(id==='timeline'?55:id==='annotation'?100:70))?Math.min(capacity,id==='annotation'?2:id==='timeline'?4:3):capacity;
+  let max=values&&id==='gallery'&&!options.featuredStory&&values.some(([a,b])=>a.length>24||b.length>70)?1:values&&id==='decision'&&values.some(([,body])=>body.length>70)?Math.min(capacity,2):values&&(['gantt','workstreams','funnel','roadmap','kanban'].includes(id)&&values.some(([,body])=>body.length>90||['gantt','workstreams'].includes(id)&&inlineTextWidth(body,1,collection.body)>24)||id==='dashboard'&&!options.featuredStory&&values.some(([,body])=>body.split(/[\n\t]/).length>2))?Math.min(capacity,3):values&&['process','solution','timeline','annotation'].includes(id)&&values.some(([a,b])=>a.length>24||b.length>(id==='timeline'?55:id==='annotation'?100:70))?Math.min(capacity,id==='annotation'?2:id==='timeline'?4:3):capacity;
   // Native process blocks measure their text and can fit four longer step labels.
   // Let that measured composition decide before falling back to continuation pages.
   if(values?.length===4&&capacity>=4&&['process','solution'].includes(id))max=4;

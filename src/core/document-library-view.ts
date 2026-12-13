@@ -1,18 +1,8 @@
-import type { Deck, Slide } from './model';
+import {labelKey} from './search-text';
+import type {LibraryDocument} from './library-summary';
+export {releaseLibraryPreviews, type LibraryDocument} from './library-summary';
 
-export type LibraryDocument = Pick<Deck, 'id' | 'title' | 'width' | 'height' | 'updatedAt'> & {
-  count: number;
-  revision?: number;
-  firstSlide?: Slide;
-};
 export type LibrarySort = 'recent' | 'oldest' | 'title';
-
-// A closed library only needs its summaries. Embedded preview media should not
-// keep documents alive between visits; opening the library fetches fresh pages.
-export function releaseLibraryPreviews(documents: LibraryDocument[]): LibraryDocument[] {
-  if (!documents.some(document => document.firstSlide)) return documents;
-  return documents.map(({firstSlide: _preview, ...summary}) => summary);
-}
 
 const normalizedTitle=(value:string)=>value.trim().normalize('NFC').toLocaleLowerCase();
 
@@ -29,8 +19,8 @@ export function repeatedLibraryTitles(documents:readonly LibraryDocument[]) {
 const titles = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 export function libraryDocuments(documents: readonly LibraryDocument[], query: string, sort: LibrarySort): LibraryDocument[] {
-  const needle = normalizedTitle(query);
-  return documents.filter(document => normalizedTitle(document.title).includes(needle)).sort((a, b) => {
+  const needle = labelKey(query);
+  return documents.filter(document => labelKey(document.title).includes(needle)).sort((a, b) => {
     if (sort === 'title') return titles.compare(a.title, b.title) || a.id.localeCompare(b.id);
     const order = a.updatedAt.localeCompare(b.updatedAt);
     return (sort === 'oldest' ? order : -order) || titles.compare(a.title, b.title) || a.id.localeCompare(b.id);
