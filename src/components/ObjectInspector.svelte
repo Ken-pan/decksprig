@@ -23,6 +23,7 @@
   import {objectClipboardActions} from '../clipboard-actions';
   import { textProperties, textSelectionState, type TextProperty } from '../core/text-properties';
   import { editor } from '../core/editor.svelte';
+  import {revealStroke} from '../inspector-viewport';
   import { uiDisclosure } from '../ui-motion';
   import {selectionMembers,selectionFrame,scaleSelection,resizeSelectionFrame} from '../core/selection-transform';
   import {canReorderSelection} from '../core/stack-order';
@@ -106,7 +107,10 @@
   const linkedWeight=$derived(weightRole&&!mixed('fontWeight')&&textValue('fontWeight')===styleWeight&&editable.every(e=>!e.design?.overrides?.includes('fontWeight')));
   function chooseWeight(value:string){if(value==='style'){if(editor.deck&&editor.slide&&!editor.editingId)editor.commit(objectStyleWeightOperations(editor.operationDocument(),editor.slide.id,editable.map(e=>e.id)));}else patchText({fontWeight:Number(value)});}
   const colorRoles=$derived(COLOR_ROLES.map(value=>({value,label:COLOR_LABELS[value],color:deckDesignSystem(editor.deck??{}).colors[value]})));
-  const hasStroke=$derived(propertyItems.some(item=>item.stroke!=='transparent'&&(item.type==='table'||item.strokeWidth>0)));
+  // Zero is an editable width, including mid-drag. Only removing the
+  // stroke color should replace the width field with the Add action.
+  const hasStroke=$derived(propertyItems.some(item=>item.stroke!=='transparent'));
+  let strokeFields=$state<HTMLDivElement>();
   const styleEligible=$derived(editable.length>0&&editable.every(e=>!e.designPattern&&!e.resource&&!e.sourceRegion&&!['image','prototype'].includes(e.type)));
   function colorLink(property:'fill'|'stroke'){const first=editable[0]?.design?.[property]??'';return editable.every(e=>(e.design?.[property]??'')===first)?first:'mixed';}
   function linkColor(property:'fill'|'stroke',role:string){if(editor.deck&&editor.slide)editor.commit(objectColorStyleOperations(editor.operationDocument(),editor.slide.id,editable.map(e=>e.id),property,role?role as ColorRole:undefined));}
@@ -140,6 +144,14 @@
   }
 
   function flip(key:'flipX'|'flipY'){editor.patch({[key]:!editable.every(e=>e[key])});}
+  async function addStroke(event:MouseEvent){
+    const origin=scope,keyboard=event.detail===0;
+    stroke(e.stroke!=='transparent'?e.stroke:deckDesignSystem(editor.deck??{}).colors.ink);
+    await tick();
+    if (scope!==origin || !strokeFields?.isConnected) return;
+    if (keyboard) strokeFields.querySelector<HTMLButtonElement>('.color-picker')?.focus({preventScroll:true});
+    revealStroke(strokeFields);
+  }
   function stroke(value:string){
     if(!editor.slide)return;
     const origin=scope,restoreFocus=value==='transparent'&&Boolean(document.activeElement?.closest('.stroke-properties'));
@@ -287,12 +299,12 @@
       {#if capabilities.stroke}
         {@const title=e.type==='table'?'Border':'Stroke'}
         {#if hasStroke}
-          <div class="stroke-properties">
+          <div class="stroke-properties" bind:this={strokeFields}>
             <PropertyRow label={title}><ColorField label={`${title} color`} value={e.stroke} mixed={mixed('stroke')} samples={propertyItems.map(item=>item.stroke)} roles={colorRoles} roleValue={colorLink('stroke')} onrole={styleEligible&&!editor.editingId?role=>linkColor('stroke',role):undefined} clearLabel={`Remove ${title.toLowerCase()}`} onchange={stroke}/></PropertyRow>
             {#if shapes}<div class="stroke-width"><NumberField label="Stroke width" preset="stroke" prefix="Width" value={e.strokeWidth} mixed={mixed('strokeWidth')} min={0} max={100} unit="px" step="any" onchange={value=>number(value,'strokeWidth')}/></div>{/if}
           </div>
         {:else}
-          <PropertyRow label={title}><Button id={`${inspectorId}-add-stroke`} variant="quiet" onclick={()=>stroke(e.stroke!=='transparent'?e.stroke:deckDesignSystem(editor.deck??{}).colors.ink)}><Plus size={14}/>{`Add ${title.toLowerCase()}`}</Button></PropertyRow>
+          <PropertyRow label={title}><Button id={`${inspectorId}-add-stroke`} variant="quiet" onclick={addStroke}><Plus size={14}/>{`Add ${title.toLowerCase()}`}</Button></PropertyRow>
         {/if}
       {/if}
       <NumberField label="Opacity" prefix="Opacity" presets={[0,25,50,75,100]} value={Math.round(e.opacity*1000)/10} mixed={mixed('opacity')} min={0} max={100} unit="%" step="any" onchange={value=>editor.patch({opacity:value/100})}/>

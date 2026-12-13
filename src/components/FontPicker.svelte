@@ -34,6 +34,8 @@
   let start=$state(0),navigated=false,typeahead='',typedAt=0;
   let active = $state(0), error = $state(''), sample = $state('Aa Let type tell your story'), previewWeight = $state(400);
   let left = $state(0), top = $state(0), height = $state(420), width = $state(300);
+  let fixedHeight = $state<number>();
+  const compact = $derived(height < baseFontSize * 30);
   let generation = 0, disposed = false, hoverTimer: ReturnType<typeof setTimeout> | undefined;
   let targetKey = '';
   let target = $state<{deckId: string; slideId: string; revision: number; ids: string[]} | null>(null);
@@ -44,10 +46,16 @@
   const mixedFamily = $derived(familyState.mixed);
   const familyLabel=$derived(mixedFamily?'Mixed fonts':fontDisplayName(findFont(currentFamily) ?? {family:currentFamily}));
   const canApply = $derived(Boolean(target?.ids.length));
-  const documentChoices=$derived(documentFontChoices(editor.deck??{}));
-  const documentItems=$derived(documentChoices.map(c=>local.find(f=>sameFontFamily(f.family,c.family))??(editor.deck?.onlineFonts?.find(f=>sameFontFamily(f.family,c.family))?onlineFontItem(editor.deck.onlineFonts.find(f=>sameFontFamily(f.family,c.family))!):{...localFontChoices(editor.deck,c.family)[0],id:`style:${c.family}`})));
-  const fontLink=$derived(selected.length&&selected.every(e=>!e.design?.overrides?.includes('fontFamily')&&(e.design?.font??e.design?.text)===(selected[0].design?.font??selected[0].design?.text))?selected[0].design?.font??selected[0].design?.text:undefined);
   const online = $derived(onlineFontChoices(catalog, editor.deck));
+  const documentChoices=$derived(documentFontChoices(editor.deck??{}));
+  const roleFonts=$derived(documentChoices.map(c=>local.find(f=>sameFontFamily(f.family,c.family))??(editor.deck?.onlineFonts?.find(f=>sameFontFamily(f.family,c.family))?onlineFontItem(editor.deck.onlineFonts.find(f=>sameFontFamily(f.family,c.family))!):{...localFontChoices(editor.deck,c.family)[0],id:`style:${c.family}`})));
+  // A local or imported override is in use even if it has no document role.
+  // Give it a real checked option so opening and pressing Enter keeps it.
+  const currentOnly=$derived(!toolbar && canApply && !mixedFamily && !roleFonts.some(font=>sameFontFamily(font.family,currentFamily))
+    ? local.find(font=>sameFontFamily(font.family,currentFamily)) ?? online.find(font=>sameFontFamily(font.family,currentFamily))
+    : undefined);
+  const documentItems=$derived(currentOnly?[currentOnly,...roleFonts]:roleFonts);
+  const fontLink=$derived(selected.length&&selected.every(e=>!e.design?.overrides?.includes('fontFamily')&&(e.design?.font??e.design?.text)===(selected[0].design?.font??selected[0].design?.text))?selected[0].design?.font??selected[0].design?.text:undefined);
   const items = $derived.by(() => {
     const result = searchFonts(query, source==='document'?'all':category, 'all', undefined, source==='document'?documentItems:source === 'local' ? local : online) as FontChoice[];
     return query.trim() ? result : result.sort((a, b) => Number(sameFontFamily(b.family,currentFamily)) - Number(sameFontFamily(a.family,currentFamily)));
@@ -74,9 +82,13 @@
     if (!trigger) return;
     baseFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const viewport = visualBounds(); width = Math.min(300, viewport.width - 24);
-    const preferred=source==='document'?Math.min(460,180+documentItems.length*54):580;
-    const result = floatingPlacement(trigger.getBoundingClientRect(), {width, height: popup?.offsetHeight || preferred}, viewport, {maxHeight: 580, preferredHeight: preferred, minHeight: source==='document'?260:!visible.length?480:360});
-    height = result.maxHeight; left = result.left; top = result.top;
+    // Pick one side for every source and result count. Below the trigger the
+    // list grows down; above it reserve the same space as results change.
+    const stable=!toolbar && matchMedia('(min-width:1101px) and (pointer:fine)').matches;
+    const preferred=stable?Math.min(580,baseFontSize*22):source==='document'?Math.min(460,180+documentItems.length*54):580;
+    const result = floatingPlacement(trigger.getBoundingClientRect(), {width, height: stable?preferred:popup?.offsetHeight || preferred}, viewport, {maxHeight: 580, preferredHeight: preferred, minHeight: stable?320:source==='document'?260:!visible.length?480:360});
+    fixedHeight=stable && result.placement==='above'?Math.min(preferred,result.maxHeight):undefined;
+    height = fixedHeight ?? result.maxHeight; left = result.left; top = result.top;
   }
   $effect(() => { visible.length; if (open) void tick().then(() => { if (open) position(); }); });
   async function toggle() {
@@ -111,7 +123,10 @@
     void fetchCatalog(true);
   }
   function focusSource(){if(source==='document')document.getElementById(activeId!)?.focus({preventScroll:true});else search?.focus();}
-  function resetList(){active=0;start=0;navigated=false;typeahead='';const list=popup?.querySelector('[role="listbox"]');if(list)list.scrollTop=0;}
+  function resetList(){
+    active=0;start=0;navigated=false;typeahead='';
+    popup?.querySelectorAll('.font-dropdown-body,.font-dropdown-list').forEach(node=>node.scrollTop=0);
+  }
   async function switchSource(next: typeof source) { source = next; resetList(); if(next==='document')query=''; if (next === 'online' && !catalog.length && !catalogLoading) void fetchCatalog(); await tick();position();focusSource(); }
   function clearSearch() { query = ''; resetList(); search?.focus(); }
   function selectCategory(next: string) {
@@ -184,6 +199,7 @@
     if (!target?.ids.length) { preview = font; return; }
     const captured = target, session = generation;
     const documentSource=source==='document';
+    if (documentSource && currentOnly && sameFontFamily(font.family,currentOnly.family)) { close(true); return; }
     busy = true; error = ''; preview = font;
     try {
       const operations = documentSource?await documentFontSelectionOperations(editor.operationDocument(), captured.slideId, captured.ids, font):await fontSelectionOperations(editor.operationDocument(), captured.slideId, captured.ids, font);
@@ -205,9 +221,9 @@
     {#if toolbar}<Type size={16} /><span>Font</span>{:else}<span style:font-family={mixedFamily?undefined:fontStack(currentFamily)}>{familyLabel}</span><ChevronDown size={14} />{/if}
   </button>
   {#if !toolbar&&showLinkHint&&fontLink}<p class="font-link-hint">{TEXT_LABELS[fontLink]} font · Follows document</p>{/if}
-  <div bind:this={popup} id={id} use:popoverFocus={{close:()=>close(), origin:()=>trigger}} popover="auto" inert={!open} role="dialog" tabindex="-1" class="font-dropdown" class:font-dropdown-document={source==='document'} class:font-dropdown-compact={height < baseFontSize * 30} class:font-dropdown-tight={height < 320} aria-label="Font menu" style:left="{left}px" style:top="{top}px" style:max-height="{height}px" style:width="{width}px" ontoggle={toggled}>
-    {#if source!=='document'}<div class="font-dropdown-search"><Search size={14} /><input bind:this={search} role="combobox" aria-label="Search fonts" aria-autocomplete="list" aria-expanded={open} aria-controls="{id}-list" aria-activedescendant={activeId} bind:value={query} placeholder="Search fonts…" readonly={busy} aria-disabled={busy} oninput={resetList} onkeydown={key} />{#if query}<button class="font-dropdown-clear" aria-label="Clear font search" disabled={busy} onclick={clearSearch} onkeydown={quietKey}><X size={13} /></button>{/if}</div>{/if}
+  <div bind:this={popup} id={id} use:popoverFocus={{close:()=>close(), origin:()=>trigger}} popover="auto" inert={!open} role="dialog" tabindex="-1" class="font-dropdown" class:font-dropdown-document={source==='document'} class:font-dropdown-compact={compact} class:font-dropdown-tight={height < 320} aria-label="Font menu" style:left="{left}px" style:top="{top}px" style:max-height="{height}px" style:height={fixedHeight ? `${fixedHeight}px` : undefined} style:width="{width}px" ontoggle={toggled}>
     <div class="font-dropdown-sources"><button aria-pressed={source==='document'} disabled={busy} onclick={()=>switchSource('document')} onkeydown={quietKey} aria-label="Document fonts">Document</button><button aria-pressed={source === 'local'} disabled={busy} onclick={() => switchSource('local')} onkeydown={quietKey} aria-label="Local fonts">Local</button><button aria-pressed={source === 'online'} disabled={busy} onclick={() => switchSource('online')} onkeydown={quietKey} aria-label="Online fonts" title="Open-source fonts">Online</button></div>
+    {#if source!=='document'}<div class="font-dropdown-search"><Search size={14} /><input bind:this={search} role="combobox" aria-label="Search fonts" aria-autocomplete="list" aria-expanded={open} aria-controls="{id}-list" aria-activedescendant={activeId} bind:value={query} placeholder="Search fonts…" readonly={busy} aria-disabled={busy} oninput={resetList} onkeydown={key} />{#if query}<button class="font-dropdown-clear" aria-label="Clear font search" disabled={busy} onclick={clearSearch} onkeydown={quietKey}><X size={13} /></button>{/if}</div>{/if}
     <div class="font-dropdown-body">
     {#if source!=='document' && !(source === 'online' && !visible.length && (catalogLoading || catalogError))}
     <div class="font-dropdown-compact-category"><select aria-label="Font category" value={category} disabled={busy} onchange={event=>selectCategory(event.currentTarget.value as typeof category)}><option value="all">All categories</option>{#each FONT_CATEGORIES as option}<option value={option.id}>{option.label}</option>{/each}</select></div>
@@ -222,10 +238,11 @@
         <button id="{id}-option-{start+index}" role="option" aria-setsize={items.length} aria-posinset={start+index+1} aria-selected={canApply ? !mixedFamily && sameFontFamily(font.family,currentFamily) : Boolean(preview&&sameFontFamily(font.family,preview.family))} class:highlighted={active === start+index} aria-disabled={busy} tabindex={active === start+index ? 0 : -1} onclick={() => choose(font)} onpointermove={event => {if(event.pointerType!=='touch'&&!event.buttons)hover(font,start+index);}} onfocus={() => { active = start+index; navigated=true; preview = font; }} onkeydown={key}>
           <span class="font-dropdown-name" style:font-family={!font.online || loaded.includes(font.family) ? fontStack(font.family) : undefined}>{fontDisplayName(font)}</span>
           {#if canApply && !mixedFamily && sameFontFamily(font.family,currentFamily)}<Check size={13} />{/if}
-          {#if source==='document'}<small>{documentChoices.find(c=>sameFontFamily(c.family,font.family))?.label}</small>{:else if font.label || font.origin || font.chinese || (source === 'online' && !font.online)}<small>{font.label ? font.family : font.origin === 'document' ? 'Document fonts' : font.origin === 'system' ? 'System fonts' : font.chinese ? 'Chinese' : 'Built in'}</small>{/if}
+          {#if source==='document'}<small>{documentChoices.find(c=>sameFontFamily(c.family,font.family))?.label ?? 'Current font'}</small>{:else if font.label || font.origin || font.chinese || (source === 'online' && !font.online)}<small>{font.label ? font.family : font.origin === 'document' ? 'Document fonts' : font.origin === 'system' ? 'System fonts' : font.chinese ? 'Chinese' : 'Built in'}</small>{/if}
         </button>
       {:else}{#if source === 'online' && (catalogLoading || catalogError)}<FeedbackState density={height < 320 ? 'inline' : 'compact'} state={catalogLoading ? 'loading' : 'error'} title={catalogLoading ? 'Loading online fonts…' : 'Font catalog unavailable'} description={catalogLoading ? '' : 'Try again or browse local fonts.'}>
-      </FeedbackState>{:else}<EmptyState density={height < 320 ? 'inline' : 'compact'} icon={Type} title="No matching fonts" description="Try another search or choose another category.">
+      </FeedbackState>{:else}<EmptyState density={compact ? 'inline' : 'compact'} icon={compact ? undefined : Type} title="No matching fonts"
+        description={compact && query.trim() ? '' : 'Try another search or choose another category.'}>
         {#if query.trim()}<Button variant="secondary" onclick={clearSearch} onkeydown={quietKey}>Clear search</Button>{/if}{#if source === 'local' && query.trim()}<Button onclick={()=>switchSource('online')} onkeydown={quietKey}>Search online fonts<ArrowRight size={12}/></Button>{/if}
       </EmptyState>{/if}{/each}
     </div>
@@ -233,7 +250,7 @@
     {#if catalogFailed}<div class="font-dropdown-recovery"><Button variant="secondary" onclick={retryCatalog} onkeydown={quietKey}>Try again</Button><Button onclick={()=>switchSource('local')} onkeydown={quietKey}>Local fonts</Button></div>{/if}
     {#if items.length>pageSize}<div class="font-dropdown-pagination"><span role="status">{start+1}–{Math.min(start+pageSize,items.length)} of {items.length}</span><button aria-label="Previous fonts" disabled={busy||start===0} onclick={()=>pageFonts(-1)} onkeydown={quietKey}><ChevronLeft size={16}/></button><button aria-label="Next fonts" disabled={busy||start+pageSize>=items.length} onclick={()=>pageFonts(1)} onkeydown={quietKey}><ChevronRight size={16}/></button></div>{/if}
     {#if source!=='document' && preview && visible.some(font=>font.id===preview?.id)}<div class="font-dropdown-preview" aria-label="Font preview"><div><span>Preview · {fontDisplayName(preview)}</span><span role="status">{busy ? 'Applying…' : previewLoading ? 'Loading…' : ''}</span></div><p style:font-family={fontStack(preview.family, preview.category)} style:font-weight={nearestWeight(preview.weights, previewWeight)}>{sample}</p>{#if previewError}<Notice tone="error" title="Font preview unavailable" message="Try again or choose a local font.">{#snippet actions()}<Button variant="secondary" disabled={busy} onclick={()=>previewAttempt++} onkeydown={quietKey}>Try again</Button>{/snippet}</Notice>{:else if /[\u3400-\u9fff]/.test(sample) && !preview.chinese && !preview.origin}<small>Chinese text may use a fallback font.</small>{/if}</div>{/if}
-    {#if !catalogFailed}<div class="font-dropdown-footer"><span role="status">{countLabel(items.length, source === 'document'?'document font':source === 'online' ? 'open-source font' : 'local font')}</span><button onclick={() => { close(true); onbrowse(); }} onkeydown={quietKey}>Font library<ArrowRight size={12} /></button></div>{/if}
+    {#if !catalogFailed}<div class="font-dropdown-footer"><span role="status">{countLabel(items.length, source === 'document'?(currentOnly?'font':'document font'):source === 'online' ? 'open-source font' : 'local font')}</span><button onclick={() => { close(true); onbrowse(); }} onkeydown={quietKey}>Font library<ArrowRight size={12} /></button></div>{/if}
     {#if catalogError && source === 'online' && visible.length}<Notice tone="error" title="Font catalog unavailable" message={catalogError}>{#snippet actions()}<Button disabled={catalogLoading} onclick={retryCatalog} onkeydown={quietKey}>Try again</Button>{/snippet}</Notice>{/if}
     {#if error}<Notice tone="error" title="Font could not be applied" message={error}/>{/if}
   </div>

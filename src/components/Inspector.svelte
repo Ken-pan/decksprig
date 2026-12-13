@@ -1,5 +1,6 @@
 <script lang="ts">
   import '../desktop-inspector.css';
+  import {inspectorViewport} from '../inspector-viewport';
   import {rememberPanelScroll} from '../panel-scroll.svelte';
   import {slideLabel} from '../core/slide-label';
   import { editor } from '../core/editor.svelte';
@@ -30,7 +31,7 @@
   function changeView(value:string){view=value as typeof view;onviewchange?.(view);}
 </script>
 <div class="inspector-content">
-  <div bind:this={properties} class="inspector-properties" hidden={layersOnly} inert={layersOnly}>
+  <div bind:this={properties} class="inspector-properties" use:inspectorViewport hidden={layersOnly} inert={layersOnly}>
   {#if editor.sourceMode && editor.slide?.source?.render}
     <div class="panel-section reference-summary"><BookOpen size={20} /><h3>Source reference</h3><p class="hint">{editor.slide.source.provider} · {slideLabel(editor.deck?.slides.findIndex(s=>s.id===editor.slide?.id)??0)}</p><p class="hint">Switch to Editable version to make changes.</p><Button variant="secondary" onclick={onreference}>View import report</Button></div>
   {:else if e && editor.croppingId===e.id && cropPreview.value?.id===e.id}

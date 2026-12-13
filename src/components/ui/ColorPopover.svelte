@@ -11,8 +11,8 @@
   import {beginPropertyGesture} from '../../core/property-gesture';
   import type {Editor} from '../../core/editor.svelte';
   import './color-popover.css';
-  let {anchor,label,value,samples,mixed=false,opaque=false,open=$bindable(false),oninput,onchange,roles=[],roleValue='',onrole}:{
-    anchor:HTMLElement;label:string;value:string;samples?:string[];mixed?:boolean;opaque?:boolean;open?:boolean;
+  let {panelId,anchor,label,value,samples,mixed=false,opaque=false,open=$bindable(false),oninput,onchange,roles=[],roleValue='',onrole}:{
+    panelId:string;anchor:HTMLElement;label:string;value:string;samples?:string[];mixed?:boolean;opaque?:boolean;open?:boolean;
     roles?:{value:string;label:string;color?:string}[];roleValue?:string;onrole?:(role:string)=>void;
     oninput?:(value:string)=>void;onchange?:(value:string)=>void;
   }=$props();
@@ -27,9 +27,12 @@
   const tokenSelect=$derived(Math.min(520,room)<(largeTargets?148:128)+roles.length*48);
   const channelLabels=$derived(format==='rgb'?['Red','Green','Blue']:format==='hsl'?['Hue','Saturation','Lightness']:['Hue','Saturation','Brightness']);
   let expected='',wasMixed=false,frame=0,pending:Hsva|undefined,disposed=false,sample:AbortController|undefined;
-  type Drag={node:HTMLElement;id:number;before:Hsva;beforeColor:string;gesture?:ReturnType<typeof beginPropertyGesture>};
+  type Drag={node:HTMLElement;id:number;before:Hsva;beforeColor:string;beforeHex:string;gesture?:ReturnType<typeof beginPropertyGesture>};
   let drag:Drag|undefined;
-  const currentColor=$derived(hsvaToColor(hsv)),hueColor=$derived(hsvaToColor({h:hsv.h,s:1,v:1,a:1}));
+  // No fill displays as transparent. Keep the opaque HSV seed for the first painted color.
+  const empty=$derived(!mixed&&!opaque&&value==='transparent');
+  const opacity=$derived(empty?0:Math.round(hsv.a*100));
+  const currentColor=$derived(empty?'transparent':hsvaToColor(hsv)),hueColor=$derived(hsvaToColor({h:hsv.h,s:1,v:1,a:1}));
   const canSample=typeof window!=='undefined'&&'EyeDropper' in window;
   const displayedHex=$derived(mixed?'':currentColor);
   function load(color:string){
@@ -57,7 +60,7 @@
   function preview(next:Hsva){hsv=next;pending=next;if(!frame)frame=requestAnimationFrame(flush);}
   function start(event:PointerEvent){
     if(event.button!==0||!event.isPrimary||drag)return;
-    const node=event.currentTarget as HTMLElement;drag={node,id:event.pointerId,before:{...hsv},beforeColor:value,gesture:editor?beginPropertyGesture(editor):undefined};
+    const node=event.currentTarget as HTMLElement;drag={node,id:event.pointerId,before:{...hsv},beforeColor:value,beforeHex:displayedHex,gesture:editor?beginPropertyGesture(editor):undefined};
     node.setPointerCapture(event.pointerId);
   }
   function plane(event:PointerEvent){if(!drag||event.pointerId!==drag.id)return;const bounds=drag.node.getBoundingClientRect();preview({...hsv,...colorPlanePoint(event.clientX-bounds.left,event.clientY-bounds.top,bounds.width,bounds.height)});}
@@ -67,7 +70,7 @@
     if(cancel){cancelAnimationFrame(frame);frame=0;pending=undefined;}else flush();
     const previous=drag;drag=undefined;
     const current=previous.gesture?.isCurrent()??true,rolledBack=previous.gesture?.finish(cancel);
-    if(cancel&&current){hsv=previous.before;hex=hsvaToColor(hsv);expected=previous.beforeColor;if(!rolledBack)(oninput??onchange)?.(previous.beforeColor);}
+    if(cancel&&current){hsv=previous.before;hex=previous.beforeHex;expected=previous.beforeColor;if(!rolledBack)(oninput??onchange)?.(previous.beforeColor);}
     if(previous.node.hasPointerCapture(previous.id))previous.node.releasePointerCapture(previous.id);
   }
   function end(event:PointerEvent,cancel=false){if(event.pointerId===drag?.id)finish(cancel);}
@@ -76,7 +79,7 @@
     event.preventDefault();event.stopPropagation();const step=event.shiftKey?.1:.01;
     publish({...hsv,s:event.key==='Home'?0:event.key==='End'?1:Math.max(0,Math.min(1,hsv.s+(event.key==='ArrowRight'?step:event.key==='ArrowLeft'?-step:0))),v:Math.max(0,Math.min(1,hsv.v+(event.key==='ArrowUp'?step:event.key==='ArrowDown'?-step:0)))},true);
   }
-  function editHex(){if(mixed&&!hex.trim()){invalid=false;return true;}const next=propertyColor(hex);if(!next||next==='transparent'||opaque&&next.length!==7){invalid=true;return false;}publish(colorToHsva(next),true);return true;}
+  function editHex(){if(hex===displayedHex||mixed&&!hex.trim()){invalid=false;return true;}const next=propertyColor(hex);if(!next||next==='transparent'||opaque&&next.length!==7){invalid=true;return false;}publish(colorToHsva(next),true);return true;}
   function changeFormat(event:Event){
     const select=event.currentTarget as HTMLSelectElement,next=select.value as ColorFormat;
     const panel=select.closest('.ui-color-popover'),active=document.activeElement;
@@ -108,7 +111,7 @@
   onMount(()=>{const targets=matchMedia('(max-width:760px),(pointer:coarse)'),resize=()=>{room=Math.max(120,visualBounds().height-24);largeTargets=targets.matches;};resize();targets.addEventListener('change',resize);window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);return()=>{targets.removeEventListener('change',resize);window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);};});
   onDestroy(()=>{finish();disposed=true;cancelAnimationFrame(frame);sample?.abort();});
 </script>
-<PopoverPanel bind:this={surface} title={label} {anchor} place={anchor.closest('.selection-context')?positionFormattingPanel:undefined} returnFocus={()=>anchor} bind:open width={288} height={Math.min(520,room)} minHeight={520} autoHeight viewportOnly class={`ui-color-popover ${mode==='tokens'?'tokens':''} ${compact?'compact':''} ${tiny?'tiny':''} ${minimal?'minimal':''}`} onopen={initialize} onkeydown={key}>
+<PopoverPanel id={panelId} bind:this={surface} title={label} {anchor} place={anchor.closest('.selection-context')?positionFormattingPanel:undefined} returnFocus={()=>anchor} bind:open width={288} height={Math.min(520,room)} minHeight={520} autoHeight viewportOnly class={`ui-color-popover ${mode==='tokens'?'tokens':''} ${compact?'compact':''} ${tiny?'tiny':''} ${minimal?'minimal':''}`} onopen={initialize} onkeydown={key}>
   {#if onrole&&roles.length}
     <div class="picker-modes" role="tablist" aria-label="Color source">
       {#each ['custom','tokens'] as item}<button type="button" role="tab" id={`${id}-${item}-tab`} aria-controls={`${id}-${item}-panel`} aria-selected={mode===item} tabindex={mode===item?0:-1} data-mode={item} onclick={()=>mode=item as 'custom'|'tokens'} onkeydown={modeKey}>{item==='custom'?'Custom':'Tokens'}</button>{/each}
@@ -126,11 +129,11 @@
     </button>{/if}
     <span id={`${id}-plane-help`} class="sr-only">Use arrow keys to adjust saturation and brightness. Hold Shift for larger steps. Saturation {Math.round(hsv.s*100)} percent, brightness {Math.round(hsv.v*100)} percent.</span>
     {#if !tiny}<label class="picker-slider"><span>Hue</span><input class="picker-hue" type="range" min="0" max="360" step="1" value={hsv.h} aria-label="Hue" aria-valuetext={`${Math.round(hsv.h)} degrees`} onpointerdown={start} onpointerup={event=>end(event)} onpointercancel={event=>end(event,true)} onlostpointercapture={event=>end(event)} oninput={event=>publish({...hsv,h:event.currentTarget.valueAsNumber})}/><span class="picker-percent">{Math.round(hsv.h)}°</span></label>{/if}
-    {#if !opaque&&!minimal}<label class="picker-slider"><span>Opacity</span><input class="picker-alpha" style:--picker-color={hsvaToColor({...hsv,a:1})} type="range" min="0" max="100" step="1" value={Math.round(hsv.a*100)} aria-label="Color opacity" aria-valuetext={`${Math.round(hsv.a*100)} percent`} onpointerdown={start} onpointerup={event=>end(event)} onpointercancel={event=>end(event,true)} onlostpointercapture={event=>end(event)} oninput={event=>publish({...hsv,a:event.currentTarget.valueAsNumber/100})}/><span class="picker-percent">{Math.round(hsv.a*100)}%</span></label>{/if}
+    {#if !opaque&&!minimal}<label class="picker-slider"><span>Opacity</span><input class="picker-alpha" style:--picker-color={hsvaToColor({...hsv,a:1})} type="range" min="0" max="100" step="1" value={opacity} aria-label="Color opacity" aria-valuetext={`${opacity} percent`} onpointerdown={start} onpointerup={event=>end(event)} onpointercancel={event=>end(event,true)} onlostpointercapture={event=>end(event)} oninput={event=>publish({...hsv,a:event.currentTarget.valueAsNumber/100})}/><span class="picker-percent">{opacity}%</span></label>{/if}
     <div class="picker-format-row"><select aria-label="Color format" value={format} onchange={changeFormat}><option value="hex">Hex</option><option value="rgb">RGB</option><option value="hsl">HSL</option><option value="hsb">HSB</option></select><span class="picker-result" style:--property-paint={mixed?mixedColorPaint(samples):undefined} style:--property-color={currentColor} aria-hidden="true"></span>{#if canSample}<Button kind="icon" aria-label="Pick color from screen" title="Pick color from screen" busy={sampling} onclick={pickScreen}><Pipette size={16}/></Button>{/if}</div>
     {#if format==='hex'}<input class="picker-hex-input" onkeydowncapture={event=>{if(event.key==='Tab'&&!event.isComposing&&event.keyCode!==229&&hex!==displayedHex)editHex();}} type="text" aria-label="Color hex" placeholder={mixed?'Mixed':undefined} aria-invalid={invalid} aria-describedby={invalid?`${id}-error`:undefined} spellcheck="false" autocapitalize="off" autocomplete="off" bind:value={hex} oninput={event=>{
       const raw=event.currentTarget.value,color=propertyColor(raw);
-      invalid=!(mixed&&!raw.trim())&&(!color||color==='transparent'||opaque&&color.length!==7);
+      invalid=raw!==displayedHex&&!(mixed&&!raw.trim())&&(!color||color==='transparent'||opaque&&color.length!==7);
     }} onchange={editHex}/>
     {:else}<div class="picker-channels">{#each channelLabels as name,i (`${format}-${i}`)}<NumberField label={name} prefix={name[0]} scrubbable={false} {mixed} value={channels[i]} presets={[]} min={0} max={format==='rgb'?255:i===0?360:100} unit={mixed||format==='rgb'?'':i===0?'°':'%'} onvaliditychange={valid=>channelValidity={...channelValidity,[name]:valid}} onchange={channelChange(i,format as Exclude<ColorFormat,'hex'>)}/>{/each}</div>{/if}
     {#if invalid}<p id={`${id}-error`} class="picker-error" role="alert">{opaque?'Enter a six-digit hex color.':'Enter a valid hex color.'}</p>{/if}
