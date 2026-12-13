@@ -7,8 +7,8 @@
   import {nextIncrement} from '../../core/numeric-increment';
   import {beginPropertyGesture} from '../../core/property-gesture';
   import type {Editor} from '../../core/editor.svelte';
-  let {label,prefix=label,icon,value,mixed=false,automatic=false,geometry=false,unit='',min,max,step=1,increment,keyboardStep,disabled=false,hint,preset='number',presets,compact=false,scrubbable=true,invalid=false,validationMessage,descriptionId,scopeKey='',input=$bindable<HTMLInputElement>(),inputAttributes={},oninput,onkeydown,onpaste,onchange,onvaliditychange}: {
-    label:string;prefix?:string;icon?:Component<any>;value?:number|string;mixed?:boolean;automatic?:boolean;geometry?:boolean;unit?:string;min?:number;max?:number;step?:number|string;increment?:number;keyboardStep?:number;disabled?:boolean;hint?:string;preset?:NumberPresetKind;presets?:readonly NumberPreset[];compact?:boolean;scrubbable?:boolean;invalid?:boolean;validationMessage?:string;descriptionId?:string;scopeKey?:string;input?:HTMLInputElement;inputAttributes?:Record<string,unknown>;oninput?:(raw:string)=>void;onkeydown?:(event:KeyboardEvent)=>void;onpaste?:(event:ClipboardEvent)=>void;onchange:(value:number)=>unknown;onvaliditychange?:(valid:boolean)=>void;
+  let {label,prefix=label,icon,showIconLabel=false,value,mixed=false,automatic=false,geometry=false,unit='',min,max,step=1,increment,keyboardStep,disabled=false,hint,preset='number',presets,compact=false,scrubbable=true,invalid=false,validationMessage,descriptionId,scopeKey='',input=$bindable<HTMLInputElement>(),inputAttributes={},oninput,onkeydown,onpaste,onchange,onvaliditychange}: {
+    label:string;prefix?:string;icon?:Component<any>;showIconLabel?:boolean;value?:number|string;mixed?:boolean;automatic?:boolean;geometry?:boolean;unit?:string;min?:number;max?:number;step?:number|string;increment?:number;keyboardStep?:number;disabled?:boolean;hint?:string;preset?:NumberPresetKind;presets?:readonly NumberPreset[];compact?:boolean;scrubbable?:boolean;invalid?:boolean;validationMessage?:string;descriptionId?:string;scopeKey?:string;input?:HTMLInputElement;inputAttributes?:Record<string,unknown>;oninput?:(raw:string)=>void;onkeydown?:(event:KeyboardEvent)=>void;onpaste?:(event:ClipboardEvent)=>void;onchange:(value:number)=>unknown;onvaliditychange?:(valid:boolean)=>void;
   }=$props();
   const id=$props.id(),editScope=getContext<()=>string|undefined>('property-edit-scope'),documentEditor=getContext<Editor|undefined>('numeric-editor');
   const readScope=()=>`${editScope?.()??(documentEditor?`${documentEditor.deck?.id}:${documentEditor.activeId}:${documentEditor.selected.join(',')}:${documentEditor.selectedContainer}`:'')}:${scopeKey}`;
@@ -33,7 +33,7 @@
   ].filter(Boolean).join(' '));
   const feedback=$derived((invalid&&validationMessage)||error);
   const choices=$derived(numberPresets(preset,{presets,min,max,step}));
-  const menuChoices=$derived(numberMenuPresets(preset,{presets,min,max,step}));
+  const menuChoices=$derived(numberMenuPresets(preset,{presets,min,max,step,unit}));
   const enabled=()=>!disposed&&!disabled&&Boolean(input&&!input.matches(':disabled')&&!input.closest('[inert]'));
   const unitNames:Record<string,string>={px:'pixels','%':'percent','°':'degrees',ms:'milliseconds','×':'multiplier'};
   const help=$derived([mixed?'Multiple values.':automatic?'Automatic value.':'',unit?`Unit: ${unitNames[unit]??unit}.`:'',hint??'',scrubbable?'Drag the label to adjust. Snaps to common values. Shift for larger steps. Alt for precision without snapping.':'',choices.length?'Click for presets. Press Alt + Down to browse presets.':''].filter(Boolean).join(' '));
@@ -47,6 +47,8 @@
   function clearDraft(){draftStart=reportedRaw=undefined;}
   function editInput(node:HTMLInputElement){
     if(!enabled()||scope!==readScope())return;
+    // Typing takes over from the preset picker. Escape can now cancel the draft.
+    if(open&&innerWidth>1100&&node.closest('.inspector-properties'))hidePresets();
     draftStart??=displayed;
     reportedRaw=node.value;
     error='';validity(validInput());oninput?.(node.value);
@@ -162,15 +164,16 @@
 </script>
 <div class="number-property" class:compact>
   <div bind:this={field} class="number-field" class:scrubbing class:snapped={snapped!==undefined} data-snapped-value={snapped} class:has-error={Boolean(error)||invalid}>
-    {#if scrubbable}<button type="button" class="field-prefix" tabindex="-1" {disabled} aria-label={handleName?`${handleName} · Adjust ${label}`:`Adjust ${label}`} onpointerdown={down} onpointermove={move} onpointerup={event=>{if(event.pointerId===drag?.pointerId)finish();}} onpointercancel={()=>finish(true)} onlostpointercapture={()=>finish()}>{#if Icon}<Icon size={14} aria-hidden="true"/>{:else if prefix}<span class="prefix-label">{prefix}</span>{:else}<ArrowLeftRight size={14} aria-hidden="true"/>{/if}{#if automatic}<small>{' '}Auto</small>{/if}</button>{:else}<span class="field-prefix-static" aria-hidden="true">{prefix}</span>{/if}
+    {#if scrubbable}<button type="button" class="field-prefix" tabindex="-1" {disabled} aria-label={handleName?`${handleName} · Adjust ${label}`:`Adjust ${label}`} onpointerdown={down} onpointermove={move} onpointerup={event=>{if(event.pointerId===drag?.pointerId)finish();}} onpointercancel={()=>finish(true)} onlostpointercapture={()=>finish()}>{#if Icon}<Icon size={14} aria-hidden="true"/>{#if showIconLabel}<span class="icon-label" aria-hidden="true">{label}</span>{/if}{:else if prefix}<span class="prefix-label">{prefix}</span>{:else}<ArrowLeftRight size={14} aria-hidden="true"/>{/if}{#if automatic}<small>{' '}Auto</small>{/if}</button>{:else}<span class="field-prefix-static" aria-hidden="true">{prefix}</span>{/if}
     <input {...inputAttributes} bind:this={input} aria-controls={choices.length?`${id}-presets`:undefined} onclick={()=>void showPresets()} type="number" data-document-value={displayed} aria-label={label} aria-invalid={Boolean(error)||invalid} aria-describedby={[feedback?`${id}-error`:'',help?`${id}-help`:'',descriptionId??''].filter(Boolean).join(' ')||undefined} {min} {max} {step} {disabled} value={displayed} placeholder={mixed?'Mixed':automatic?'Auto':undefined} oninput={event=>editInput(event.currentTarget)} onchange={event=>commitInput(event.currentTarget)} onkeydown={key} {onpaste}/>
     {#if unit}<span class="field-unit" aria-hidden="true">{unit}</span>{/if}
   </div>
   {#if choices.length}
     <div id="{id}-presets" bind:this={menu} popover="auto" class="number-presets" role="listbox" aria-label={`${label} presets`} tabindex="-1" inert={!open} onbeforetoggle={beforeToggle} onkeydown={presetKey}>
       {#if open}{#each menuChoices as item,i}
-        <button type="button" role="option" aria-selected={!mixed&&!automatic&&Number(value)===item.value} tabindex={i===0?0:-1} onpointerdown={event=>{if(event.pointerType!=='touch')event.preventDefault();}} onclick={()=>choose(item.value)}>
-          <span>{item.label||`${item.value}${unit?` ${unit}`:''}`}</span>{#if item.label}<span class="preset-value">{item.value}{unit?` ${unit}`:''}</span>{/if}{#if !mixed&&!automatic&&Number(value)===item.value}<Check size={13} aria-hidden="true"/>{/if}
+        {@const selected=!mixed&&!automatic&&(Number(value)===item.value||unit==='°'&&item.value===180&&Number(value)===-180)}
+        <button type="button" role="option" aria-selected={selected} tabindex={i===0?0:-1} onpointerdown={event=>{if(event.pointerType!=='touch')event.preventDefault();}} onclick={()=>choose(item.value)}>
+          <span>{item.label||`${item.value}${unit?` ${unit}`:''}`}</span>{#if item.label}<span class="preset-value">{item.value}{unit?` ${unit}`:''}</span>{/if}{#if selected}<Check size={13} aria-hidden="true"/>{/if}
         </button>
       {/each}{/if}
     </div>
@@ -184,6 +187,12 @@
   .field-prefix-static{flex:none;color:var(--text-secondary)}
   .field-prefix{display:flex;align-items:center;justify-content:flex-start;gap:2px;flex:none;min-width:0;max-width:45%;margin:0;min-height:26px;height:auto;padding:0;border:0;border-radius:4px;background:transparent;font:inherit;color:var(--text-secondary);cursor:ew-resize;touch-action:none;user-select:none}
   .field-prefix :global(svg){width:14px;height:14px}
+  .icon-label{display:none}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    @container(min-width:12rem){
+      .icon-label{display:inline}
+    }
+  }
   .prefix-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .field-prefix:disabled{cursor:default}.field-prefix small{font-size:var(--ui-meta);color:var(--text-link)}
   .field-prefix:not(:disabled):hover{color:var(--text-primary);background:var(--state-hover)}

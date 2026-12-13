@@ -19,14 +19,15 @@
   button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1 1 auto;min-width:min-content;min-height:var(--property-choice-height,32px);padding:4px 8px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--ui-label);line-height:var(--ui-line-body);cursor:pointer}
   button :global(svg){flex:none}
   button[aria-checked='true']{background:var(--state-selected);color:var(--text-link)}
+  button[aria-checked='true']:enabled{background:var(--control-selected-surface);color:var(--control-selected-text);font-weight:var(--ui-weight-medium)}
   button:focus-visible{outline:2px solid var(--accent-line);outline-offset:0}
   button:disabled{cursor:default}
   @media(hover:hover) and (pointer:fine){
     button:not(:disabled):hover{background:var(--state-hover)}
-    button[aria-checked='true']:not(:disabled):hover{background:var(--state-selected-hover)}
+    button[aria-checked='true']:not(:disabled):hover{background:var(--control-selected-hover)}
   }
   button:not(:disabled):active{background:var(--state-active)}
-  button[aria-checked='true']:not(:disabled):active{background:var(--state-selected-active)}
+  button[aria-checked='true']:not(:disabled):active{background:var(--control-selected-active)}
   .icon-choices button{flex:1;min-width:32px;padding:6px}
   .icon-choices button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @media(max-width:760px),(pointer:coarse){button{min-height:44px}.icon-choices button{flex-direction:column;min-width:44px;gap:2px;padding:4px}.icon-choices button>span{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;font-size:var(--ui-meta);line-height:var(--ui-line-control)}}

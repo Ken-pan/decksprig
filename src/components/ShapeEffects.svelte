@@ -25,4 +25,7 @@
   .shape-effects,.shadow-settings{display:flex;flex-direction:column;gap:8px;min-width:0}
   .shape-effects{border:0;border-top:1px solid var(--border-subtle);margin:0;padding:8px 0 0}
   .property-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5rem),1fr));gap:8px;min-width:0}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine) {
+    .shape-effects{border-top:0;padding-top:0}
+  }
 </style>

@@ -136,7 +136,16 @@ export function createBodyTextEditor(mount:HTMLElement,options:Options):BodyText
         }
         return false;
       },
-      beforeinput:(_view,event)=>{if(event.inputType==='historyUndo'||event.inputType==='historyRedo'){event.preventDefault();(event.inputType==='historyUndo'?undo:redo)(view.state,dispatch);return true;}if(event.inputType.startsWith('format')){event.preventDefault();return true;}return false;},
+      beforeinput:(_view,event)=>{
+        // Chromium can report isComposing=false for a break from the IME's
+        // Enter key. Cancel the break, leaving the key and candidate text alone.
+        if(_view.composing&&event.cancelable&&(event.inputType==='insertParagraph'||event.inputType==='insertLineBreak')){
+          event.preventDefault();return true;
+        }
+        if(event.inputType==='historyUndo'||event.inputType==='historyRedo'){event.preventDefault();(event.inputType==='historyUndo'?undo:redo)(view.state,dispatch);return true;}
+        if(event.inputType.startsWith('format')){event.preventDefault();return true;}
+        return false;
+      },
       keydown:(_view,event)=>{if(event.isComposing||event.keyCode===229)return false;if((event.metaKey||event.ctrlKey)&&event.shiftKey&&event.key.toLowerCase()==='v')plainPaste=performance.now();return false;},
       // Internal moves keep the engine's typed slice. Foreign data uses the
       // same inert parser and target guard as clipboard paste.

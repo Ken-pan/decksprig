@@ -36,10 +36,52 @@ export function alignmentPanelArea(anchor:ScreenRect,avoid:ScreenRect,view:Scree
   return {area,bounds};
 }
 
+// A toolbar trigger should open its panel at that row. Only move it aside
+// when it would obscure the selection. Keep controls off the inspector.
+export function toolbarAlignmentArea(anchor:ScreenRect,toolbar:ScreenRect,target:ScreenRect,view:ScreenRect,viewport:ViewportBounds,size:ToolbarSize) {
+  // floatingPlacement insets the viewport by 12px. End the usable column
+  // exactly at the stage edge, including when the insert dock stacks.
+  const top=Math.max(view.top,viewport.top+12),bottom=Math.min(view.bottom,viewport.top+viewport.height-12);
+  const column={left:view.left,width:view.right-view.left,top:top-12,height:bottom-top+24};
+  if (column.width<size.width+24) return;
+  const near=formattingArea(anchor,toolbar,target,view,column,size);
+  const pos=floatingPlacement(near.bounds,size,near.viewport,{minHeight:160});
+  const panel={...pos,right:pos.left+size.width,bottom:pos.top+Math.min(pos.maxHeight,size.height)};
+  if (pos.placement!=='overlay' && !intersectRect(panel,target)) return near;
+  // At large text sizes the area between the tools and selection can be
+  // too short. Use the space beyond the selection before covering a rail.
+  const bounds={left:anchor.left,right:anchor.right,top:Math.min(toolbar.top,target.top),bottom:Math.max(toolbar.bottom,target.bottom)};
+  const outer=floatingPlacement(bounds,size,column,{minHeight:160});
+  if (outer.placement!=='overlay' && outer.maxHeight>=size.height) return {bounds,viewport:column};
+  const best=[
+    {top,bottom:Math.min(target.top,toolbar.top)-8},
+    {top:Math.max(target.bottom,toolbar.bottom)+8,bottom},
+    {top:toolbar.bottom+8,bottom:target.top-8},
+    {top:target.bottom+8,bottom:toolbar.top-8}
+  ].sort((a,b)=>(b.bottom-b.top)-(a.bottom-a.top))[0];
+  if (best.bottom-best.top>=160) {
+    const above=best.bottom<toolbar.top;
+    const edge=above?best.bottom+8:best.top-8;
+    return {bounds:{...bounds,top:edge,bottom:edge},
+      viewport:{...column,top:best.top-12,height:best.bottom-best.top+24}};
+  }
+  // A zoomed selection can fill the entire stage. Keep the panel attached
+  // to the toolbar and inside the canvas even when overlap is unavoidable.
+  return near;
+}
+
 export function positionAlignmentPanel(popup:HTMLElement,anchor:DOMRect) {
   const stage=document.querySelector<HTMLElement>('.canvas-stage');
   const view=stage&&canvasOverlayBounds(stage), selection=stage&&renderedBounds(stage);
   const avoid=view&&selection?intersectRect(selection,view)??undefined:undefined;
+  const toolbar=popup.closest('.selection-context')?.getBoundingClientRect();
+  if(toolbar && view && avoid && anchor.left>=toolbar.left && anchor.right<=toolbar.right &&
+      matchMedia('(min-width:1101px) and (pointer:fine)').matches) {
+    const body=popup.querySelector<HTMLElement>('.selection-format-body');
+    const height=popup.offsetHeight+(body?body.scrollHeight-body.clientHeight:0);
+    const area=toolbarAlignmentArea(anchor,toolbar,avoid,view,visualBounds(),{width:popup.offsetWidth,height});
+    if(area)return positionFloating(popup,area.bounds,{preferredHeight:height,minHeight:160},area.viewport);
+  }
   const options={preferredHeight:popup.scrollHeight,minHeight:160,avoid};
   const local=view&&avoid&&alignmentPanelArea(anchor,avoid,view,visualBounds(),{width:popup.offsetWidth,height:options.preferredHeight});
   if (!local) return positionFloating(popup,anchor,options);

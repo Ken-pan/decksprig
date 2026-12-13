@@ -1,6 +1,7 @@
 <script lang="ts">
   import Notice from './ui/Notice.svelte';
   import { onMount, tick } from 'svelte';
+  import { innerWidth } from 'svelte/reactivity/window';
   import {positionAlignmentPanel,revealAlignment,restoreAlignment} from '../alignment-viewport';
   import {uiDisclosure} from '../ui-motion';
   import '../selection-tools.css';
@@ -23,7 +24,8 @@
   const inGroup=$derived(Boolean(editor.editingGroup&&parent));
   const flow=$derived(editor.slide&&layoutArrangement(editor.slide,editor.selected,editor.selectionScope));
   const reference=$derived(alignmentReference(editor.alignmentReference,units.length,inGroup));
-  const references=$derived([...inGroup?[{value:'group',label:'Group',description:'Current group bounds'}]:[],{value:'selection',label:'Selection',disabled:units.length<2},{value:'content',label:dense?'Margins':'Content area (inside margins)',description:'Content area inside slide margins'},{value:'page',label:dense?'Slide':'Entire slide',description:'Entire slide'}]);
+  const desktop=$derived((innerWidth.current ?? 0)>1100);
+  const references=$derived([...inGroup?[{value:'group',label:'Group',description:'Current group bounds'}]:[],{value:'selection',label:'Selection',disabled:units.length<2},{value:'content',label:dense||desktop?'Margins':'Content area (inside margins)',description:'Content area inside slide margins'},{value:'page',label:dense||desktop?'Slide':'Entire slide',description:'Entire slide'}]);
   const actions=[
     {id:'left',icon:AlignHorizontalJustifyStart,label:'Align left',caption:'Left'},
     {id:'center',icon:AlignHorizontalJustifyCenter,label:'Align horizontal centers',caption:'Center'},
@@ -39,11 +41,11 @@
       const needed=['three objects or groups','two more objects or groups','one more object or group'][units.length];
       return `Locked objects are excluded. Select or unlock ${needed} to distribute.`;
     }
-    if(units.length<3)return 'Select at least three objects or groups to distribute.';
+    if(units.length<3)return desktop?'Select 3 or more objects to distribute.':'Select at least three objects or groups to distribute.';
     const horizontalBlocked=(horizontalGap??0)<0,verticalBlocked=(verticalGap??0)<0;
     if(horizontalBlocked&&verticalBlocked)return 'Move the outer objects farther apart before distributing.';
-    if(horizontalBlocked)return 'Move the outer objects farther apart to distribute horizontally.';
-    if(verticalBlocked)return 'Move the outer objects farther apart to distribute vertically.';
+    if(horizontalBlocked)return desktop?'Increase horizontal spacing first.':'Move the outer objects farther apart to distribute horizontally.';
+    if(verticalBlocked)return desktop?'Increase vertical spacing first.':'Move the outer objects farther apart to distribute vertically.';
     return '';
   });
   const distributions=[{axis:'x',label:'Distribute horizontally',icon:AlignHorizontalDistributeCenter},{axis:'y',label:'Distribute vertically',icon:AlignVerticalDistributeCenter}] as const;
@@ -67,6 +69,7 @@
     if(!open||!popup)return;
     const display=popup.style.display;
     popup.style.display='flex';
+    popup.querySelector('.selection-format-body')?.scrollTo(0,0);
     position();
     popup.style.display=display;
   }
@@ -113,7 +116,7 @@
 {#snippet referenceControls()}
   {#if flow}<p class="alignment-note">Auto layout · {flow.layout.name}</p>{#if !flow.complete}<p class="alignment-note">Members share alignment and spacing.</p><button class="text-btn" onclick={()=>{editor.enterGroup(flow.layout.id);editor.selectAll();}}>Select all members</button>{/if}
   {:else if quick}<label class="alignment-reference quick-reference"><span>Align to</span><select class="ui-property-input" aria-label="Align to" value={reference} onchange={event=>editor.alignmentReference=event.currentTarget.value as typeof reference}>{#each references as option}<option value={option.value} disabled={option.disabled}>{option.label}</option>{/each}</select></label>
-  {:else if dense}<div class="alignment-reference"><span>Align to</span><PropertyChoice label="Align to" options={references} value={reference} onchange={value=>editor.alignmentReference=value as typeof reference}/></div>{:else}<label class="field-label alignment-reference">Align to<select aria-label="Align to" value={reference} onchange={event=>editor.alignmentReference=event.currentTarget.value as typeof reference}>{#each references as option}<option value={option.value} disabled={option.disabled}>{option.label}</option>{/each}</select></label>{/if}
+  {:else if dense || desktop}<div class="alignment-reference">{#if !compact}<span>Align to</span>{/if}<PropertyChoice label="Align to" options={references} value={reference} onchange={value=>editor.alignmentReference=value as typeof reference}/></div>{:else}<label class="field-label alignment-reference">Align to<select aria-label="Align to" value={reference} onchange={event=>editor.alignmentReference=event.currentTarget.value as typeof reference}>{#each references as option}<option value={option.value} disabled={option.disabled}>{option.label}</option>{/each}</select></label>{/if}
 {/snippet}
 {#snippet alignmentButtons()}
   <div class="alignment-buttons" role="group" aria-label="Align objects">
@@ -130,8 +133,10 @@
   </div>
 {/snippet}
 {#snippet distributionControls()}
-  {#if compact}<span class="distribution-title">Distribute</span>{/if}
+  {#if !desktop || flow || units.length>=3 || editor.selection.some(e=>e.locked)}
+  {#if compact || desktop}<span class="distribution-title">Distribute</span>{/if}
   <div class="distribution-buttons" role="group" aria-label="Distribute objects" aria-describedby={!flow&&distributionHint?distributionHelp:undefined}>{#each distributions as action}{@const gap=action.axis==='x'?horizontalGap:verticalGap}{@const state=flow&&layoutDistribution(flow,action.axis)}<button class="text-btn" aria-label={action.label} title={flow?state?.reason??action.label:gap===null?distributionHint:gap<0?'Move the outer objects farther apart first':action.label} disabled={flow?Boolean(state?.reason):gap===null||gap<0} aria-pressed={flow&&!state?.reason?flow.layout.justify==='space-between':undefined} onclick={event=>apply(action.axis,event)}><action.icon size={16}/>{action.axis==='x'?'Horizontal':'Vertical'}</button>{/each}</div>
+  {/if}
   {#if flow&&flow.complete}<p class="alignment-note">{flow.locked?'Unlock all members to change this layout.':flow.layout.direction==='grid'?'Grid spacing follows column and row gaps.':(flow.layout.direction==='horizontal'?flow.layout.widthMode:flow.layout.heightMode)==='hug'?'Hug follows contents with equal gaps. Use Fixed to spread members.':'Alignment and distribution update the shared layout.'}</p>
   {:else if !flow&&compact}<p class="alignment-note" id={distributionHelp}>{panelHint}</p>
   {:else if !flow&&distributionHint}<p class="alignment-note" id={distributionHelp}>{distributionHint}</p>
@@ -140,14 +145,16 @@
 {#snippet content()}
   {@render referenceControls()}
   {@render alignmentButtons()}
-  {#if quick}<details class="alignment-options" bind:open={optionsOpen} use:uiDisclosure={next=>optionsOpen=next}><summary><span>Alignment options</span><ChevronDown size={14}/></summary><div>{@render distributionControls()}</div></details>{:else}{@render distributionControls()}{/if}
+  {#if quick}
+    {#if !desktop || flow || units.length>=2}<details class="alignment-options" bind:open={optionsOpen} use:uiDisclosure={next=>optionsOpen=next}><summary><span>Alignment options</span><ChevronDown size={14}/></summary><div>{@render distributionControls()}</div></details>{/if}
+  {:else}{@render distributionControls()}{/if}
   {#if error}<Notice tone="error" title="Alignment could not finish" message={error}/>{/if}
 {/snippet}
 {#if compact}
   <button bind:this={trigger} style:display={hiddenTrigger?'none':undefined} class="text-btn" aria-label="Object alignment and distribution" title="Align and distribute" aria-haspopup="dialog" aria-controls={id} aria-expanded={open} popovertarget={id} disabled={!units.length}><AlignHorizontalJustifyCenter size={16}/>Align</button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div bind:this={popup} {id} use:popoverFocus={{close:()=>popup?.hidePopover(), origin:()=>externalOrigin??trigger}} popover="auto" inert={!open} class="alignment-popover selection-tools-popover ui-property-surface canvas-controls-popover" role="dialog" tabindex="-1" aria-label="Object alignment and distribution" onbeforetoggle={beforeToggle} ontoggle={toggled} onkeydown={key}>
-    <header><strong>Alignment</strong><button class="icon-btn" aria-label="Close alignment settings" onclick={close}><X size={16}/></button></header>
+    <header><strong>{desktop && !flow?'Align to':'Alignment'}</strong><button class="icon-btn" aria-label="Close alignment settings" onclick={close}><X size={16}/></button></header>
     <div class="selection-format-body">{@render content()}</div>
   </div>
 {:else}<div class="alignment-inline">{@render content()}</div>{/if}
@@ -166,5 +173,25 @@
   .alignment-popover .distribution-buttons{margin-top:0;gap:8px}
   .alignment-popover .distribution-buttons button{min-height:36px}
   .alignment-popover .alignment-reference,.alignment-popover .alignment-note{margin:0}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine) {
+    /* Group horizontal and vertical commands without a dividing rule. */
+    .alignment-inline .alignment-buttons {grid-template-columns:repeat(3,minmax(0,1fr)) 8px repeat(3,minmax(0,1fr))}
+    .alignment-inline .alignment-buttons button:nth-child(4) {grid-column:5}
+    .alignment-inline .quick-reference {margin-bottom:4px}
+    .alignment-inline .alignment-reference:not(.quick-reference) {display:grid;gap:4px}
+    .alignment-reference > span,.alignment-inline .distribution-title {color:var(--text-secondary);font-size:var(--ui-meta);line-height:var(--ui-line-body)}
+    .alignment-inline .distribution-title {display:block;margin-top:12px}
+    .alignment-inline .distribution-buttons {margin-top:4px;gap:8px}
+    .distribution-buttons button {border:0;min-height:36px;background:var(--field-surface)}
+    .distribution-buttons button:enabled:hover {background:var(--field-surface-hover)}
+    .distribution-buttons button:enabled:active {background:var(--state-active)}
+    .alignment-inline .alignment-note {font-size:var(--ui-meta)}
+    .alignment-popover > header {border-bottom:0;padding-bottom:0}
+    .alignment-popover .selection-format-body {padding-top:4px}
+    .alignment-popover .alignment-reference {margin:0}
+    .alignment-popover .alignment-reference :global(button) {padding-inline:6px}
+    .alignment-popover .alignment-buttons button {gap:6px;padding-inline:6px}
+    .alignment-popover .selection-format-body {scroll-padding-block:12px}
+  }
   @media(max-width:760px),(pointer:coarse){.alignment-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}.alignment-buttons button,.distribution-buttons button,.alignment-options>summary{min-height:44px}}
 </style>

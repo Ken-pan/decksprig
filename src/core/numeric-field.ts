@@ -98,10 +98,14 @@ const MENU_PRESETS = {
 } satisfies Record<NumberPresetKind, readonly number[]>;
 
 /** Menus offer a few common choices; drag magnets retain the full preset set. */
-export function numberMenuPresets(kind: NumberPresetKind, options: Parameters<typeof numberPresets>[1] = {}) {
+export function numberMenuPresets(kind: NumberPresetKind, options: Parameters<typeof numberPresets>[1] & {unit?: string} = {}) {
   const all = numberPresets(kind, options);
   const preferred = options.presets ? all : all.filter(item => MENU_PRESETS[kind].includes(item.value));
-  const choices = preferred.length ? preferred : all;
+  let choices = preferred.length ? preferred : all;
+  // A single half-turn leaves room for 0° when reducing the rotation menu.
+  if (options.unit === '°' && choices.some(item => item.value === 180)) {
+    choices = choices.filter(item => item.value !== -180);
+  }
   if (choices.length <= 6) return choices;
   return Array.from({length: 6}, (_, index) => choices[Math.round(index * (choices.length - 1) / 5)]);
 }

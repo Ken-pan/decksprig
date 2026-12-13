@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {formattingArea,alignmentPanelArea,alignmentScroll,AlignmentViews,sameScrollView} from '../src/alignment-viewport';
+import {formattingArea,alignmentPanelArea,alignmentScroll,AlignmentViews,sameScrollView,toolbarAlignmentArea} from '../src/alignment-viewport';
 import {floatingPlacement} from '../src/ui-viewport';
 
 const view={left:196,top:60,right:1160,bottom:820};
@@ -80,6 +80,49 @@ test('the panel fits beside a small selection and below a large one without cove
     assert(pos.left>=avoid.right||pos.top>=avoid.bottom);
   }
   assert.equal(alignmentPanelArea(anchor,view,view,viewport,size),undefined);
+});
+
+function toolbarPanel(toolbar:typeof view,target:typeof view,canvas:typeof view,size:{width:number,height:number}) {
+  const anchor={...toolbar,left:501,right:586};
+  const area=toolbarAlignmentArea(anchor,toolbar,target,canvas,{left:0,top:0,width:1440,height:900},size);
+  assert(area);
+  const pos=floatingPlacement(area.bounds,size,area.viewport,{preferredHeight:size.height,minHeight:160});
+  assert(pos.left>=canvas.left && pos.left+size.width<=canvas.right);
+  const bottom=pos.top+Math.min(pos.maxHeight,size.height);
+  assert(pos.top>=canvas.top && bottom<=canvas.bottom);
+  return {...pos,bottom};
+}
+
+test('alignment opens 8px from either toolbar row and shifts sideways only to clear the selection',()=>{
+  const size={width:284,height:290},target={left:310,right:700,top:400,bottom:520};
+  for(const top of [107,750]) {
+    const toolbar={left:390,right:886,top,bottom:top+46};
+    const panel=toolbarPanel(toolbar,target,view,size);
+    assert.equal(top===107?panel.top-toolbar.bottom:toolbar.top-panel.bottom,8);
+    assert.equal(panel.left,target.right+12);
+    assert.equal(toolbarPanel(toolbar,{...target,right:485},view,size).left,501);
+  }
+});
+
+test('three selected objects at 150% text use the largest clear gap above the stacked insert dock',()=>{
+  const canvas={left:222,right:1056,top:0,bottom:776};
+  const toolbar={left:390,right:886,top:114,bottom:163.3};
+  const target={left:307,right:753,top:432,bottom:498.6};
+  const size={width:384,height:313.4};
+  const panel=toolbarPanel(toolbar,target,canvas,size);
+  assert.equal(panel.top,target.bottom+8);
+  assert.equal(panel.bottom,canvas.bottom);
+  assert(panel.maxHeight<size.height);
+  const between=toolbarPanel(toolbar,{...target,bottom:570},canvas,size);
+  assert.equal(between.top,toolbar.bottom+8);
+  assert.equal(between.bottom,target.top-8);
+});
+
+test('a selection filling the stage keeps alignment over the canvas and clear of the dock and inspector',()=>{
+  const toolbar={left:390,right:886,top:114,bottom:163};
+  const panel=toolbarPanel(toolbar,view,view,{width:512,height:700});
+  assert.equal(panel.top,toolbar.bottom+8);
+  assert.equal(panel.bottom,view.bottom);
 });
 
 test('a formatting palette clears the artwork and stays attached to either toolbar row',()=>{

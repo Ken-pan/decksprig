@@ -12,7 +12,7 @@
     padding-inline:var(--properties-inset);
     border-bottom:0;
   }
-  .inspector-properties .panel-section h3,
+  .inspector-properties .panel-section:not(.inspector-section) h3,
   .inspector-content .inspector-layers .layers-disclosure > span {font-weight:var(--ui-weight-semibold)}
   /* Keep slide and object titles centred opposite the slide counter. */
   .inspector-properties .panel-section.slide-properties {padding-top:12px}
@@ -58,6 +58,57 @@
       padding-inline-start:6px;
       gap:4px;
       max-width:50%;
+    }
+  }
+
+  /* Let the object name anchor the panel. Section titles sit between that
+     heading and the smaller, quieter labels on the controls. */
+  .inspector-properties .inspector-section h3 {font-weight:var(--ui-weight-medium)}
+  .inspector-content .inspector-properties .object-properties > .inspector-section,
+  .inspector-content .inspector-properties .inline-type > .inspector-section {padding-block:8px}
+  .inspector-content .inspector-properties .object-properties > .inspector-section.layout-section {padding-top:4px}
+  .inspector-properties .layout-section > .section-heading {min-height:20px}
+  .inspector-properties .inspector-section > summary + .section-body {padding-top:4px}
+
+  /* Keep action glyphs optically distinct from the small disclosure marks. */
+  .inspector-properties :is(.object-type-icon,h3) > svg.lucide {stroke-width:1.5}
+  .inspector-properties :is(.inspector-disclosure, .inspector-section, .alignment-options) > summary > svg.lucide,
+  .inspector-properties :is(.property-link,.page-layout-trigger,.current-style) > svg.lucide-chevron-right,
+  .inspector-properties :is(.font-trigger,.inline-type .choice) > svg.lucide-chevron-down,
+  .inspector-content .layers-disclosure > svg.lucide-chevron-down {
+    width:14px;height:14px;stroke-width:2;color:var(--text-secondary)
+  }
+  .inspector-properties .font-trigger {padding-inline:9px 10px}
+  .inspector-properties .inline-type .choice > svg.lucide-chevron-down {inset-inline-end:11px}
+  .inspector-properties .layout-property-row .ratio-toggle {color:var(--text-secondary)}
+  .inspector-properties .layout-property-row .ratio-toggle[aria-pressed=true] {color:var(--text-primary)}
+  .inspector-properties .layout-property-row .ratio-toggle > svg,
+  .inspector-properties .field-prefix:has(.icon-label) > svg {
+    width:var(--workspace-icon);height:var(--workspace-icon);flex:none
+  }
+  .inspector-properties .number-property .number-field .field-prefix:has(.icon-label) {
+    gap:8px;max-width:65%
+  }
+  .inspector-properties .object-properties :is(.alignment-buttons,.inspector-actions,.decoration-buttons,.emphasis) button:not(:disabled):not([aria-pressed=true]) {
+    color:var(--text-primary)
+  }
+  /* Match the label rail of PropertyRow and the value type of the font picker. */
+  @container (min-width:13.5rem) {
+    .inspector-properties :is(.alignment-inline .quick-reference,.image-position-controls) {
+      grid-template-columns:minmax(3rem,max-content) minmax(0,1fr)
+    }
+  }
+  .inspector-properties .object-properties :is(select.ui-property-input, .color-hex),
+  .inspector-properties .slide-properties .color-hex {font-size:var(--ui-text)}
+  @container (min-width:6.5rem) {
+    .inspector-properties .number-property:not(.compact) .number-field input {font-size:var(--ui-text)}
+  }
+  .inspector-properties .property-choice button {border-radius:calc(var(--r-control) - 2px)}
+  @media (forced-colors:none) {
+    /* Disabled choices retain the value with a quieter fill than live ones. */
+    :root .editor-app .inspector-properties .property-choice[aria-disabled=true] button[aria-checked=true]:disabled {
+      background:color-mix(in srgb,var(--field-surface),var(--text-primary) 7%);
+      color:var(--text-secondary)
     }
   }
 }
