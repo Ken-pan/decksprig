@@ -88,7 +88,7 @@
 .resource-shelves button.active{color:var(--text-primary);font-weight:var(--ui-weight-semibold)}
 .resource-multi-toggle{min-height:32px;font-size:var(--ui-meta);color:var(--text-secondary);padding:0 8px}
 .resource-multi-toggle[aria-pressed=true]{background:var(--accent-muted);color:var(--accent)}
-.resource-workspace{display:grid;grid-template-columns:minmax(0,1fr) 308px;gap:24px;min-height:0;flex:1}
+.resource-workspace{--resource-detail-width:308px;display:grid;grid-template-columns:minmax(0,1fr) var(--resource-detail-width);gap:24px;min-height:0;flex:1}
 .resource-result-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
 .resource-results{min-width:0;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:2px 8px 8px 2px;scrollbar-gutter:stable;}
 .resource-result-head{display:flex;flex:none;justify-content:space-between;gap:12px;padding:2px 8px 0 2px;color:var(--text-secondary);margin:0 0 12px;font-size:var(--ui-meta)}
@@ -192,6 +192,9 @@
 .resource-footer{flex-shrink:0;background:var(--surface-top);border-top:1px solid var(--border-subtle);padding:12px 0;margin-top:16px}
 .resource-footer-main{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:34px}
 .resource-footer-main>p{font-size:var(--ui-meta);color:var(--text-tertiary);line-height:var(--ui-line-body)}
+.resource-footer-main.replace-footer{flex-wrap:wrap}
+.replace-footer .resource-keep-open{margin-inline-start:auto}
+.resource-library.replacing:not(.compact) .resource-detail{scroll-padding-block:8px}
 .resource-keep-open{display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--text-secondary);font-size:var(--ui-meta);min-height:32px;cursor:pointer}
 .resource-keep-open input{accent-color:var(--accent);width:15px;height:15px}
 .resource-batch-actions{display:flex;align-items:center;justify-content:space-between;flex:1;gap:12px}
@@ -393,6 +396,67 @@
 /* A library docked in the inspector inherits its inset. Only results scroll.
    Leave the scrollbar in the gutter, independent of the system scrollbar width. */
 @media (min-width:1101px) and (hover:hover) and (pointer:fine) {
+  /* The expanded library scrolls its results and preview independently.
+     Keep the header, search, source and footer on the same dialog gutters. */
+  /* Scale the browser and the preview column with interface text. Leave
+     room for native scrollbars and a complete keyboard focus outline. */
+  :root .modal.resource-modal {
+    width:min(max(1180px,55rem),1504px,calc(100vw - 48px));
+    height:min(max(820px,33rem),calc(var(--ui-viewport-height) - 32px));
+  }
+  .resource-modal .resource-workspace {--resource-detail-width:clamp(308px,15rem,460px)}
+  .resource-modal :is(.resource-search,.resource-browse-tools) {--ui-action-size:max(36px,1.125rem + 14px)}
+  .resource-modal .resource-query {
+    --property-control-height:var(--ui-action-size);
+    --property-choice-height:calc(var(--ui-action-size) - 4px);
+  }
+  .resource-modal .resource-detail .hint + .resource-color {margin-top:16px}
+  @container resource-library (max-height:30rem) {
+    .resource-modal .resource-content {margin-inline:-4px -20px}
+    .resource-modal .resource-content > * {max-inline-size:100cqw}
+    .resource-modal .resource-content > .resource-workspace {flex:1 0 min(11rem,300px);height:auto}
+  }
+  @container resource-library (width < 51rem) {
+    .resource-modal .resource-preview-button > strong {
+      display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere
+    }
+  }
+  .resource-modal .ui-dialog-header:has(.resource-dock-action) {gap:4px}
+  .resource-modal .ui-dialog-header .resource-dock-action {margin-left:auto}
+  .modal.resource-modal .modal-body {scrollbar-gutter:auto}
+  .resource-modal .resource-replacement-target {padding:16px 0 0;margin-bottom:4px;border:0}
+  .resource-modal .resource-replacement-target > div > span {display:none}
+  .resource-modal .resource-preview-button > small {align-self:flex-start}
+  .resource-modal .resource-browse-tools {flex-wrap:wrap}
+  .resource-modal .resource-browse-tools .resource-graphics-categories {margin:0 0 0 auto;flex:0 1 auto}
+  .resource-modal .resource-mode-tools:not(:has(*)), .resource-modal .graphic-type-filter {display:none}
+  .resource-modal .resource-result-head {padding:0;min-height:var(--ui-action-size);align-items:center;margin-bottom:8px}
+  /* Use the dialog gutter for native scrollbars. On short layouts the
+     parent itself scrolls, so retain the inner tracks there. */
+  @container resource-library (height > 30rem) {
+    .resource-modal .resource-result-panel {container-type:inline-size}
+    .resource-modal .resource-results {margin-inline:-4px -20px;padding:4px 4px 8px}
+    .resource-modal .resource-results > * {max-inline-size:100cqw}
+    .resource-modal .resource-detail {margin-right:-20px;padding-right:4px}
+    .resource-modal .resource-detail > * {max-inline-size:calc(var(--resource-detail-width) - var(--dialog-gutter) - 1px)}
+  }
+  .resource-modal .resource-filters {background:transparent;padding:4px 0 0}
+  .resource-modal .resource-search-submit {border:0}
+  .resource-modal .resource-filter-toggle[aria-expanded=true] {background:var(--state-selected)}
+  /* A failed thumbnail has no artwork. Pair the status with the current
+     appearance, independent of light or dark artwork preview backings. */
+  .resource-library .resource-thumb.failed {background:var(--surface-sunken)}
+  .resource-library .resource-thumb.failed::after {text-align:center;line-height:var(--ui-line-body);overflow-wrap:anywhere}
+  /* The frame shares the available preview height with its title, fit
+     controls and caption. The original aspect ratio stays intact. */
+  .resource-modal .resource-detail .resource-frame-stage {--frame-height:clamp(96px,100cqh - 15rem,220px)}
+  .resource-modal .resource-detail-head h3 {
+    margin:0 auto 0 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .resource-modal .resource-detail .resource-replacement-fit + .hint {margin-bottom:16px}
+  .resource-modal .resource-grid .resource-tile {scroll-margin-block:4px}
+  .resource-modal .resource-detail {border-color:var(--border-subtle)}
+  .resource-modal .resource-nav {border-color:var(--border-subtle)}
   .workspace:not(.right-hidden) > .resource-popover {
     --popover-gutter:var(--workspace-inset);
     --library-width:calc(var(--ui-panel-width) - 1px - 2 * var(--workspace-inset));
@@ -426,6 +490,8 @@
   .resource-replacement-views {
     display:grid;
     grid-template-columns:1.16fr 1fr .84fr 1.4fr 1fr;
+  }
+  .resource-replacement-views, .resource-graphics-categories {
     --control-selected-surface:var(--state-selected);
     --control-selected-hover:var(--state-selected-hover);
     --control-selected-active:var(--state-selected-active);

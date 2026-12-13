@@ -769,6 +769,7 @@
     pickerAnchor=pick.point;
     await tick();if(!picker?.isConnected)return;picker.showPopover();await tick();
     positionPicker();
+    picker.scrollTop=0;
     picker.querySelector<HTMLElement>('button')?.focus({preventScroll:true});
   }
   function positionPicker(){
@@ -1112,6 +1113,17 @@
   .canvas-layer-picker button[aria-pressed=true]{background:var(--state-selected)}
   @media(hover:hover) and (pointer:fine){.canvas-layer-picker button:not([aria-pressed=true]):hover{background:var(--state-hover)}}
   .canvas-layer-picker button:focus-visible{outline:2px solid var(--accent-line);outline-offset:-2px}
+  @media(min-width:1101px) and (hover:hover) and (pointer:fine){
+    .canvas-layer-picker{
+      width:max(280px,17.5rem);padding:0 4px 4px;scrollbar-gutter:auto;
+      scroll-padding-block:calc(1.5rem + 20px) 4px;font-size:var(--ui-text)
+    }
+    .canvas-layer-picker p{
+      position:sticky;top:0;z-index:1;gap:12px;padding:12px 12px 8px;
+      font-size:var(--ui-text);font-weight:var(--ui-weight-semibold);background:var(--surface-overlay)
+    }
+    .canvas-layer-picker button{padding-inline:12px;border-radius:var(--r-control);align-items:baseline}
+  }
   .element-motion,.element-visual{width:100%;height:100%;transform-origin:center}
   .slide-render{cursor:default}
   .editable .slide-element{cursor:default;touch-action:none}

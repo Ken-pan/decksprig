@@ -33,6 +33,7 @@
     scrollbar-gutter:auto;
   }
   .workspace :is(.document-controls,.rail-actions,.object-heading,.selection-context) > .ui-action-menu button {gap:12px}
+  .workspace .ui-action-menu > button {flex-shrink:0}
   /* Reserve the leading icon column only in menus that use it. Trailing
      check marks in radio menus don't change the text inset. */
   .ui-action-menu:has(> button > svg:first-child) > button:has(> span:first-child)::before {

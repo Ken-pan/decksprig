@@ -23,6 +23,8 @@
 .workspace .thumb-selection-mark { left:8px; }
 .workspace .thumb-hidden-mark { top:8px; bottom:auto; }
 @media(min-width:1101px) {
+ /* Keep the full drag target inside the rail so focusing it cannot scroll the pane. */
+ .workspace .left-resizer { right:0; }
  .workspace .rail-head { padding-inline:12px; }
  .workspace .rail-actions > .text-btn { background:var(--field-surface); }
  .workspace .rail-actions > .text-btn:enabled:hover { background:var(--field-surface-hover); }

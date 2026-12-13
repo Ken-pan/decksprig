@@ -120,6 +120,8 @@
   function resourceViewChanged(view: ResourceQuickView, label: string) { resourceActiveView = view; resourceTitle = label; }
   let resourcePanel = $state<{show: () => void; close: () => void}>(), resourceTrigger = $state<HTMLButtonElement>(), resourceOpen = $state(false);
   let resourcePreviewSlide = $derived(resourcePreview && (resourceOpen || modal === 'resources') && editor.deck?.id === resourcePreview.deckId && editor.slide?.id === resourcePreview.slide.id && editor.deck.revision === resourcePreview.baseRevision && !editor.sourceMode ? resourcePreview.slide : undefined);
+  let resourceReturnControl = $state<{run: () => void; disabled: boolean}>();
+  function resourceReturnControlChanged(control?: typeof resourceReturnControl) { resourceReturnControl = control; }
   let resourceExpandControl = $state<{run: () => void; disabled: boolean}>();
   function resourceExpandControlChanged(control?: {run: () => void; disabled: boolean}) { resourceExpandControl = control; }
   function configureResources(replaceId?: string, kind?: typeof resourceInitialKind) { cancelInsertion(); closeModal(); resourceQuickView=undefined; resourceActiveView=undefined; resourceTitle='Resource library'; resourceContextAnchor=undefined; resourceView = undefined; resourceReplaceId = replaceId; resourceInitialKind = kind; resourceInitialId = undefined; resourceInitialColor = undefined; resourceInitialBlueBlack = false; resourceInitialRecipe=undefined; resourcePreview=undefined; const source=editor.slide?.elements.find(e=>e.id===replaceId)?.resource; if(replaceId){resourceInitialKind=kind??source?.kind??'photo';resourceInitialId=source?.id;resourceInitialColor=source?.color;resourceInitialRecipe=source?.graphicRecipe;} if(source?.id.startsWith('deck-graphics:')){resourceInitialId=source.id;resourceInitialColor=source.color;resourceInitialRecipe=source.graphicRecipe;resourceInitialKind='illustration';} }
@@ -134,6 +136,18 @@
     await tick(); resourcePanel?.show();
   }
   function expandResources(view: ResourceLibraryView) { resourceView = view; resourcePanel?.close(); modal = 'resources'; }
+  function dockResources(view: ResourceLibraryView) {
+    const dialog = document.querySelector('dialog.resource-modal[open]');
+    if (!dialog) return;
+    // A native modal makes the workspace inert until it releases focus.
+    dialog.addEventListener('close', () => {
+      if (modal || !editor.deck) return;
+      resourceView = view;
+      resourceQuickView = resourceActiveView = undefined;
+      resourcePanel?.show();
+    }, {once:true});
+    closeModal();
+  }
   let panel = $state<'design' | 'ai' | 'motion'>('design');
   const panelOptions = [{id:'design',label:'Design'},{id:'motion',label:'Motion'},{id:'ai',label:'AI'}] as const;
   let inspectorView = $state<'properties'|'layers'>('properties');
@@ -1014,6 +1028,11 @@
       event.preventDefault();canvasToolsExpanded=false;document.querySelector<HTMLElement>('.insert-disclosure > summary')?.focus();return;
     }
     if (event.key === 'Escape' && proposalDeck && !typing) { event.preventDefault(); returnCurrentVersion(); return; }
+    if (event.key === 'Escape' && target.id === 'editing-panel' && editor.selected.length && viewportWidth > 1100) {
+      event.preventDefault();
+      void focusCanvasSelection();
+      return;
+    }
     if (event.key === 'Escape' && compactPanelOpen && target.closest('.property-panel') && !typing) { event.preventDefault(); closeEditingPanel(); return; }
     if (event.key === 'Escape' && insertTool && !modal && !typing) { event.preventDefault(); cancelInsertion(); void focusCanvasSelection(); return; }
     if (event.key === 'Escape' && (editor.editingId || insertingText) && !modal && !typing) { event.preventDefault(); finishInlineText(true); return; }
@@ -1145,7 +1164,7 @@
 </script>
 
 {#snippet resourceContent(compact: boolean)}
-  <AsyncFeature feature="resources" props={{initialConnectionProvider:!compact&&workflowRequest?.action.kind==='account'&&workflowRequest.action.provider==='photos'&&workflowRequest.status==='waiting_for_user'?workflowRequest.action.photoProvider??'unsplash':undefined,onconnection:(statuses:any[])=>{if(workflowRequest?.action.kind==='account'&&workflowRequest.action.provider==='photos'){const source=statuses.find(item=>item.id===(workflowRequest!.action.kind==='account'?workflowRequest!.action.photoProvider??'unsplash':''));if(source?.configured)void workflowResult('completed',{message:'Photo provider connection verified',provider:source.id,state:'connected'});}},replaceId: resourceReplaceId, initialKind: resourceInitialKind, initialResourceId: resourceInitialId, initialColor: resourceInitialColor, initialGraphicRecipe:resourceInitialRecipe, initialBlueBlack: resourceInitialBlueBlack, compact, quickView: compact ? resourceQuickView : undefined, onviewchange: compact ? resourceViewChanged : undefined, onpreview: (preview?: ResourceReplacementPreview) => { resourcePreview = preview; }, initialView: compact ? undefined : resourceView, onexpand: expandResources, onexpandcontrol: compact ? resourceExpandControlChanged : undefined, onclose: () => { if (compact) resourcePanel?.close(); else closeModal(); }, onplace: prepareImages, onlocal: (continueBrowsing?: boolean, view?: ResourceLibraryView) => { if (view) resourceView = view; resourceLocalKeepOpen = continueBrowsing === true; imageInput.click(); }}} />
+  <AsyncFeature feature="resources" props={{initialConnectionProvider:!compact&&workflowRequest?.action.kind==='account'&&workflowRequest.action.provider==='photos'&&workflowRequest.status==='waiting_for_user'?workflowRequest.action.photoProvider??'unsplash':undefined,onconnection:(statuses:any[])=>{if(workflowRequest?.action.kind==='account'&&workflowRequest.action.provider==='photos'){const source=statuses.find(item=>item.id===(workflowRequest!.action.kind==='account'?workflowRequest!.action.photoProvider??'unsplash':''));if(source?.configured)void workflowResult('completed',{message:'Photo provider connection verified',provider:source.id,state:'connected'});}},replaceId: resourceReplaceId, initialKind: resourceInitialKind, initialResourceId: resourceInitialId, initialColor: resourceInitialColor, initialGraphicRecipe:resourceInitialRecipe, initialBlueBlack: resourceInitialBlueBlack, compact, quickView: compact ? resourceQuickView : undefined, onviewchange: compact ? resourceViewChanged : undefined, onpreview: (preview?: ResourceReplacementPreview) => { resourcePreview = preview; }, initialView: resourceView, onexpand: compact ? expandResources : dockResources, onexpandcontrol: compact ? resourceExpandControlChanged : resourceReturnControlChanged, onclose: () => { if (compact) resourcePanel?.close(); else closeModal(); }, onplace: prepareImages, onlocal: (continueBrowsing?: boolean, view?: ResourceLibraryView) => { if (view) resourceView = view; resourceLocalKeepOpen = continueBrowsing === true; imageInput.click(); }}} />
 {/snippet}
 
 {#snippet settingsContent(compact: boolean)}
@@ -1314,7 +1333,7 @@
 <div class="pane-resizer right-resizer" class:gesture-pane={resizing&&paneGesture?.side==='right'} role="separator" tabindex="0" aria-label="Resize editing panel" aria-orientation="vertical" aria-valuemin={panes.rightMin} aria-valuemax={panes.rightMax} aria-valuenow={panes.right} onpointerdown={event=>resizePane(event,'right')} onpointermove={movePane} onpointerup={finishPane} onpointercancel={cancelPane} onlostpointercapture={cancelPane} onkeydown={event=>paneKey(event,'right')}></div></aside>
 {#if !presenting}
   <PopoverPanel onerror={popoverError} bind:this={resourcePanel} bind:open={resourceOpen} anchor={resourceContextAnchor??resourceTrigger} avoid={() => resourceReplaceId ? stage?.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(resourceReplaceId)}"]`) : undefined} returnFocus={() => resourceReplaceId ? document.querySelector<HTMLElement>('.selection-context [aria-label="Replace image"]') ?? stage : resourceContextAnchor ?? resourceTrigger} id="workspace-resource-popover" title={resourceReplaceId ? 'Replace image' : resourceTitle} class="resource-popover" width={400} height={800} minHeight={240} mobileSheet={Boolean(resourceReplaceId)} autoHeight>
-    {#snippet headerActions()}<Button kind="icon" size="sm" aria-label="Expand resource library" disabled={!resourceExpandControl || resourceExpandControl.disabled} onclick={() => resourceExpandControl?.run()}><Maximize2 size={16} /></Button>{/snippet}
+    {#snippet headerActions()}<Button kind="icon" size="sm" aria-label="Expand resource library" data-popover-autofocus={resourceView ? true : undefined} disabled={!resourceExpandControl || resourceExpandControl.disabled} onclick={() => resourceExpandControl?.run()}><Maximize2 size={16} /></Button>{/snippet}
     {@render resourceContent(true)}
   </PopoverPanel>
 {/if}
@@ -1353,7 +1372,7 @@
     <AsyncFeature feature="slide-sorter" props={{onclose:closeModal}} onclose={closeModal} modalTitle="Slide sorter" />
   {/if}
 {:else if modal && modal !== 'auto-layout' && modal !== 'deck-styles' && modal !== 'page-elements' && modal !== 'chart' && modal !== 'blocks'}
-  <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'templates' || modal === 'layout' ? 'template-picker-dialog' : modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
+  <Dialog showToast={modal!=='notifications'} title={{library: 'Document library', templates: 'Start with a template', layout: 'Add slide', import: 'Import document', export: 'Export document', fidelity: 'Import report', help: 'Keyboard shortcuts', resources: resourceReplaceId ? 'Replace image' : 'Resource library', search: 'Search and commands', prototype: prototypeTarget ? 'Prototype preview' : 'Embed interactive prototype', fonts: 'Font library', history:'Version history', notifications:'Recent notifications', 'illustration-colors':'Illustration colors'}[modal]} wide={['library', 'templates', 'layout', 'fonts', 'prototype', 'fidelity','history','search'].includes(modal)} class={modal === 'templates' || modal === 'layout' ? 'template-picker-dialog' : modal === 'library' ? 'document-library-dialog' : modal === 'fonts' ? 'font-library-dialog' : ''} review={modal === 'fidelity'} resource={modal === 'resources'} resourceDock={modal === 'resources' && resourceView && viewportWidth > 1100 ? resourceReturnControl : undefined} onclose={closeModal} returnFocus={() => insertTool ? stage : undefined}>
     {#if modal === 'prototype'}
       {#if prototypeTarget?.prototype}<div class="prototype-focus"><AsyncFeature feature="prototype-embed" props={{prototype:prototypeTarget.prototype,label:prototypeTarget.name,live:true,clientId:prototypeClientId,onexit:()=>modal=''}} /></div>
       {:else}<p class="dialog-intro">Embed a Figma or web prototype in a slide. Interact with it during a presentation or open a larger preview.</p><label class="field-label">Prototype link or embed code<textarea aria-label="Prototype link or embed code" bind:value={prototypeUrl} rows="3" placeholder="https://www.figma.com/proto/…"></textarea></label><p class="hint">Use a prototype share link with viewing access enabled. Web prototypes must allow iframe embedding.</p>{/if}

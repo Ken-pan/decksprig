@@ -35,7 +35,7 @@
   }
   async function toggled(event: ToggleEvent) {
     open = event.newState === 'open';
-    if (open) { await tick(); if (!menu?.matches(':popover-open')) return; position(); const controls = buttons(); (controls[fromEnd ? controls.length - 1 : 0] ?? menu).focus({preventScroll: true}); fromEnd = false; }
+    if (open) { await tick(); if (!menu?.matches(':popover-open')) return; position(); menu.scrollTop=fromEnd?menu.scrollHeight:0; const controls = buttons(); (controls[fromEnd ? controls.length - 1 : 0] ?? menu).focus({preventScroll: true}); fromEnd = false; }
   }
   function select(item: Item, event: MouseEvent) { menu?.hidePopover(); trigger?.querySelector('button')?.focus({preventScroll: true}); item.onselect(event); }
   function key(event: KeyboardEvent) {

@@ -127,7 +127,8 @@
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.key !== 'Escape' || !visible) return;
       hide();
       if (document.querySelector('[data-context-menu]:popover-open')) return;
-      // Modal/popover owners and fields receive the same Escape after help hides.
+      // Rail selection, modal/popover owners and fields share Escape with help.
+      if (innerWidth > 1100 && event.target instanceof Element && event.target.closest('.workspace.selecting-slides .slide-rail')) return;
       if (event.target instanceof HTMLElement && event.target.closest('dialog:modal,[popover]:popover-open:not([role="tooltip"]),input,textarea,select,[contenteditable="true"]')) return;
       event.preventDefault(); event.stopImmediatePropagation();
     }

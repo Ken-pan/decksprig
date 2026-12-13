@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount, getContext, setContext, type Snippet } from 'svelte';
   import { uiPresence, uiChange } from '../ui-motion';
+  import {Minimize2} from '@lucide/svelte';
+  import IconButton from './ui/IconButton.svelte';
   import DialogHeader from './ui/DialogHeader.svelte';
   import { restoreFocus } from '../ui-focus';
   import { modalFocus } from '../ui-modal-focus';
   import NotificationOutlet from './NotificationOutlet.svelte';
   import { registerNotificationDialog } from '../notification-ui.svelte';
-  let {title, onclose, returnFocus, children, footer, subtitle, descriptionId, wide = false, resource = false, review = false, workspace = false, showToast = true, closeLabel = 'Close', element = $bindable(), class: className = ''}: {title: string; onclose: () => void; returnFocus?: () => HTMLElement | undefined; children: Snippet; footer?: Snippet; subtitle?: string; descriptionId?: string; wide?: boolean; resource?: boolean; review?: boolean; workspace?: boolean; showToast?: boolean; closeLabel?: string; element?: HTMLDialogElement; class?: string} = $props();
+  let {title, onclose, returnFocus, children, footer, resourceDock, subtitle, descriptionId, wide = false, resource = false, review = false, workspace = false, showToast = true, closeLabel = 'Close', element = $bindable(), class: className = ''}: {title: string; onclose: () => void; returnFocus?: () => HTMLElement | undefined; children: Snippet; footer?: Snippet; resourceDock?: {run: () => void; disabled: boolean}; subtitle?: string; descriptionId?: string; wide?: boolean; resource?: boolean; review?: boolean; workspace?: boolean; showToast?: boolean; closeLabel?: string; element?: HTMLDialogElement; class?: string} = $props();
   const featureReturnFocus=getContext<(()=>HTMLElement|null)|undefined>('deck-studio-feature-focus');
   setContext('deck-studio-feature-focus',undefined);
   const returnTarget=()=>returnFocus?.()??featureReturnFocus?.()??undefined;
@@ -70,7 +72,13 @@
   });
 </script>
 <dialog bind:this={element} use:modalFocus={returnTarget} aria-modal="true" transition:modalPresence={{y: 8, surface: true}} class="modal {className}" class:wide class:review class:resource-modal={resource} class:dialog-workspace={workspace} aria-labelledby={titleId} aria-describedby={descriptionId} onkeydown={event => { if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && event.target instanceof Element && event.target.closest('dialog') === element && !event.target.closest('[popover]:popover-open:not([role="tooltip"])')) { event.preventDefault(); event.stopPropagation(); onclose(); } }} oncancel={(e) => { e.preventDefault(); onclose(); }}>
-  <DialogHeader {title} {subtitle} {titleId} {closeLabel} {onclose} bind:heading />
+  <DialogHeader {title} {subtitle} {titleId} {closeLabel} {onclose} bind:heading>
+    {#snippet headerActions()}
+      {#if resourceDock}
+        <IconButton size="lg" class="resource-dock-action" label="Return to side panel" title="Return to side panel" disabled={resourceDock.disabled} onclick={resourceDock.run}><Minimize2 size={16}/></IconButton>
+      {/if}
+    {/snippet}
+  </DialogHeader>
   <!-- Scrollable dialog prose has a keyboard reading position. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div tabindex={scrollable?0:undefined} role={scrollable?'region':undefined} aria-label={scrollable?`${title} content`:undefined} class="modal-body" class:dialog-workspace-body={workspace} bind:this={body} use:uiChange={title}><NotificationOutlet kind="feedback" owner={element}/>{@render children()}</div>

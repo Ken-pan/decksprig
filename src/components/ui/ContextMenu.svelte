@@ -5,6 +5,7 @@
   import { visualBounds } from '../../ui-viewport';
   import { contextMenuPlacement, contextSubmenuPlacement } from '../../context-menu-viewport';
   import { restoreFocus,popoverFocus } from '../../ui-focus';
+  import { towardSubmenu } from './context-menu-aim';
   let {resolve, contextKey, onerror, allowRegistered=true}: {resolve:(request:ContextRequest)=>ContextActions|undefined|Promise<ContextActions|undefined>; contextKey:string; onerror:(message:string)=>void;allowRegistered?:boolean} = $props();
   const id=$props.id();
   let host: HTMLDivElement, menu: HTMLDivElement;
@@ -16,8 +17,13 @@
   let search = '', searchedAt = 0;
   const panelAt=(level:number)=>cascade&&level?panels[level-1]:menu;
   const controls = (level=cascade?0:path.length) => [...(panelAt(level)?.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)')??[])];
-  let hovered:EventTarget|null=null;
-  const clearHover=()=>{clearTimeout(hoverTimer);hovered=null;};
+  let hovered:HTMLButtonElement|undefined, crossing:HTMLButtonElement|undefined;
+  let start:typeof point|undefined,previous=point;
+  function clearHover(){
+    clearTimeout(hoverTimer);
+    crossing?.removeAttribute('data-crossing');
+    crossing=hovered=start=undefined;
+  }
   function hideChildren(from=0){for(const panel of panels.slice(from).reverse())if(panel?.matches(':popover-open'))panel.hidePopover();}
   export function openAt(request:ContextRequest) {void show(request).catch(()=>onerror('The context menu could not load. Refresh and try again.'));}
   async function position() {
@@ -94,7 +100,8 @@
   }
   function release() { const next = pending; pending = undefined; clearTimeout(timer); next?.(); }
   async function enter(item: ContextMenuItem,level:number,focus=true) {
-    clearHover();if(!open||item.disabled||!item.children)return;
+    if(focus)clearHover();
+    if(!open||item.disabled||!item.children)return;
     if(path[level]!==item){hideChildren(level);path=[...path.slice(0,level),item];}
     search='';await tick();await position();
     if(open&&focus)(controls(level+1)[cascade?0:1]??controls(level+1)[0])?.focus({preventScroll:true});
@@ -104,16 +111,50 @@
     await tick();await position();(controls(level-1).find(button=>button.dataset.label===label)??controls(level-1)[0])?.focus({preventScroll:true});
   }
   function hover(item:ContextMenuItem,level:number,event:PointerEvent){
-    if(!cascade||event.pointerType!=='mouse'||hovered===event.currentTarget)return;
-    clearHover();
-    hovered=event.currentTarget;
-    if(item.disabled)return;
-    // Move focus before hiding a previously focused child panel. Otherwise
-    // native popover dismissal can drop focus onto the document body.
-    menu.dataset.input='pointer';
-    (event.currentTarget as HTMLButtonElement).focus({preventScroll:true});
-    search='';
-    hoverTimer=setTimeout(()=>{if(!open)return;if(item.children)void enter(item,level,false);else {hideChildren(level);path=path.slice(0,level);}},160);
+    if(!cascade||event.pointerType!=='mouse')return;
+    const row=event.currentTarget as HTMLButtonElement;
+    const cursor={x:event.clientX,y:event.clientY};
+    if(hovered===row&&!crossing){
+      if(item.children)start=previous=cursor;
+      return;
+    }
+    function activate(){
+      if(!open)return;
+      if(item.children)void enter(item,level,false);
+      else {hideChildren(level);path=path.slice(0,level);}
+    }
+    function focusRow(){
+      clearHover();
+      hovered=row;
+      if(item.disabled)return;
+      if(item.children)start=previous=cursor;
+      // Move focus before hiding a focused child panel so native dismissal
+      // cannot drop it onto the document body.
+      menu.dataset.input='pointer';
+      row.focus({preventScroll:true});
+      search='';
+    }
+    // While crossing another row on the way to the child, leave the open
+    // trigger focused. A pause over a sibling still takes the usual 160 ms.
+    const child=panels[level];
+    if(start&&hovered!==row&&hovered?.getAttribute('aria-expanded')==='true'&&
+       child?.matches(':popover-open')&&towardSubmenu(start,previous,cursor,child.getBoundingClientRect())){
+      previous=cursor;
+      clearTimeout(hoverTimer);
+      if(crossing!==row){
+        crossing?.removeAttribute('data-crossing');
+        crossing=row;
+        row.setAttribute('data-crossing','');
+      }
+      hoverTimer=setTimeout(()=>{
+        if(!open||!row.matches(':hover')){clearHover();return;}
+        focusRow();
+        if(!item.disabled)activate();
+      },160);
+      return;
+    }
+    focusRow();
+    if(!item.disabled&&path[level]!==item)hoverTimer=setTimeout(activate,160);
   }
   function select(item: ContextMenuItem,level:number) {
     if (item.disabled) return;
@@ -185,11 +226,16 @@
   @media (min-width:1101px) and (hover:hover) and (pointer:fine) {
     .ui-context-menu { width:max(280px,17.5rem); scrollbar-gutter:auto; }
     .ui-context-menu button { gap:12px; }
+    /* Desktop ActionMenu already reserves a leading slot for mixed rows. */
+    .ui-context-menu button > .ui-context-icon { display:none; }
     .ui-context-menu-title { font-weight:var(--ui-weight-medium); }
     button[aria-expanded='true']:global([data-submenu-side='left']) > :global(svg[data-ui-marker]) { rotate:180deg; }
   }
 
   /* Native :focus-visible can inherit the previous surface's input mode. */
+  :global(:root) .ui-context-menu button:global([data-crossing]):hover:not(:active,[aria-checked='true']) {
+    background:transparent;
+  }
   :global(:root) .ui-context-menu:global([data-input='pointer']) button:not(:disabled):focus-visible {
     outline:none;
   }

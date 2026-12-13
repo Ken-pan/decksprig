@@ -35,6 +35,12 @@
   }
   .inspector-content .inspector-layers.layersOnly .layers-disclosure {min-height:56px}
   .inspector-content .inspector-layers .layer-browser-header {margin-inline:calc(var(--workspace-inset,16px) - 4px)}
+  /* Keyboard entry into properties should highlight the selected object's
+     heading, keeping the workspace divider independent of focus. */
+  .property-panel:focus-visible:has(.object-heading) {outline:none}
+  .property-panel:focus-visible .object-heading {
+    outline:2px solid var(--accent-line);outline-offset:4px;border-radius:var(--r-control)
+  }
   .inspector-content .inspector-properties .object-summary {padding-block:10px}
   .inspector-properties .object-summary .object-heading {gap:8px;min-height:calc(var(--workspace-heading) - 20px)}
   .inspector-properties .object-summary .object-heading .object-name {min-height:calc(var(--workspace-heading) - 20px);padding-block:2px;line-height:1.35}

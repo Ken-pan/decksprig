@@ -139,6 +139,17 @@
     if (draggedSlide) return stopScroll;
   });
 
+  function actionEscape(event: KeyboardEvent) {
+    if (horizontal || !slideSelecting || event.key !== 'Escape' || event.repeat ||
+      event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+      event.altKey || event.ctrlKey || event.metaKey) return;
+    // The first Escape belongs to the open menu. Only exit from a rail button.
+    if (event.target instanceof Element && event.target.closest('[popover]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    endSlideSelection();
+  }
+
   function slideKey(event: KeyboardEvent) {
     if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
     if(event.altKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();event.stopPropagation();if(!proposalDeck){editor.moveSlides(editor.selectedSlides,event.key==='Home'?'start':event.key==='End'?'end':['ArrowLeft','ArrowUp'].includes(event.key)?'earlier':'later');focusCurrentSlide();}return;}
@@ -168,7 +179,7 @@
             <span>Slides</span>
           {:else}
             <div class="sorter-slot">
-              <Button size="sm" class="sorter-trigger" aria-label="Slides · Open slide sorter" title="Slide sorter" onclick={onSort}>
+              <Button size="sm" class="sorter-trigger" aria-label="Slides · Open slide sorter" title="Slide sorter" onkeydown={actionEscape} onclick={onSort}>
                 <Grid2X2 size={16} /><span>Slides</span>
               </Button>
             </div>
@@ -187,7 +198,7 @@
           {#if jumpError}<small class="jump-error" role="alert">Enter 1–{shownIds.length}</small>{/if}
           {#if hiddenSlideCount}<small class="rail-hidden-count">{hiddenSlideCount} hidden</small>{/if}
         </div>
-        {#if slideSelecting}<div class="slide-selection-status" class:narrow-rail={leftWidth<180&&viewportWidth>1100}><span role="status" aria-live="polite" aria-atomic="true">{touchMoving||draggedSlide?'Moving ':''}{selectedSlidePages.length}{touchMoving||draggedSlide?' slides':' selected'}</span><div class="slide-selection-grip" use:slideSelectionDrag={{start:()=>!proposalDeck&&editor.deck&&selectedSlidePages.length?{ids:[...editor.selectedSlides],deckId:editor.deck.id,revision:editor.deck.revision}:undefined,preview:(target,after,moving)=>{touchDrop=target;touchAfter=after;touchMoving=moving;},drop:(snapshot,target,after)=>{if(!proposalDeck&&editor.deck?.id===snapshot.deckId){editor.dropSlides(snapshot.ids,target,after,snapshot.revision);focusCurrentSlide();}}}}><Button kind="icon" aria-label="Drag selected slides to reorder" title="Drag selected slides to reorder" aria-description="Use Alt and an arrow key to move selected slides." disabled={!selectedSlidePages.length||proposalDeck} onkeydown={slideKey}><GripVertical size={16}/></Button></div><Button kind="text" aria-label="Done selecting slides" onclick={endSlideSelection}>Done</Button></div>{/if}
+        {#if slideSelecting}<div class="slide-selection-status" class:narrow-rail={leftWidth<180&&viewportWidth>1100}><span role="status" aria-live="polite" aria-atomic="true">{touchMoving||draggedSlide?'Moving ':''}{selectedSlidePages.length}{touchMoving||draggedSlide?' slides':' selected'}</span><div class="slide-selection-grip" use:slideSelectionDrag={{start:()=>!proposalDeck&&editor.deck&&selectedSlidePages.length?{ids:[...editor.selectedSlides],deckId:editor.deck.id,revision:editor.deck.revision}:undefined,preview:(target,after,moving)=>{touchDrop=target;touchAfter=after;touchMoving=moving;},drop:(snapshot,target,after)=>{if(!proposalDeck&&editor.deck?.id===snapshot.deckId){editor.dropSlides(snapshot.ids,target,after,snapshot.revision);focusCurrentSlide();}}}}><Button kind="icon" aria-label="Drag selected slides to reorder" title="Drag selected slides to reorder" aria-description="Use Alt and an arrow key to move selected slides." disabled={!selectedSlidePages.length||proposalDeck} onkeydown={slideKey}><GripVertical size={16}/></Button></div><Button kind="text" aria-label="Done selecting slides" onkeydown={actionEscape} onclick={endSlideSelection}>Done</Button></div>{/if}
         <div class="slide-list" role="listbox" tabindex="-1" aria-label="Slides" aria-multiselectable="true" aria-orientation={horizontal?'horizontal':'vertical'}
           ondragover={dragEdge} ondragleave={leaveEdge}
           bind:this={list} class:windowed={windowReady} style:--rail-item-size={windowReady?`${size}px`:undefined} style:--rail-item-count={windowReady?shownIds.length:undefined}
@@ -201,7 +212,12 @@
             <div class="thumb-image" aria-hidden="true"><SlideThumbnail deck={shownDeck!} {slide} active={slide.id === shownActiveId} original={editor.sourceMode&&!proposalDeck} /></div>
             {#if horizontal&&slideSelecting}<span class="thumb-selection-mark" aria-hidden="true">{#if selectedSlideIds.has(slide.id)}<Check size={12}/>{/if}</span>{/if}
             {#if slide.hidden}<span class="thumb-hidden-mark" aria-hidden="true"><EyeOff size={14}/></span>{/if}</button>{/each}</div>
-        <div class="rail-foot rail-actions" role="group" aria-label="Slide actions"><button class="text-btn full" disabled={!editor.deck||Boolean(proposalDeck)} aria-label="Add slide" title="Add slide" onclick={event=>{event.currentTarget.focus({preventScroll:true});onAdd();}}><Plus /><span>Add<span class="add-scope">{' slide'}</span></span></button><ActionMenu label={slideSelecting?'Selected slide actions':'Current slide actions'} iconOnly disabled={!editor.slide||Boolean(proposalDeck)} items={slideActions()}><Ellipsis size={16} /></ActionMenu></div>
+        <!-- Child buttons keep their native tab stops and share Escape. -->
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <div class="rail-foot rail-actions" role="group" aria-label="Slide actions" onkeydown={actionEscape}>
+          <button class="text-btn full" disabled={!editor.deck||Boolean(proposalDeck)} aria-label="Add slide" title="Add slide" onclick={event=>{event.currentTarget.focus({preventScroll:true});onAdd();}}><Plus /><span>Add<span class="add-scope">{' slide'}</span></span></button>
+          <ActionMenu label={slideSelecting?'Selected slide actions':'Current slide actions'} iconOnly disabled={!editor.slide||Boolean(proposalDeck)} items={slideActions()}><Ellipsis size={16} /></ActionMenu>
+        </div>
 
 <style>
   .rail-head :global(.sorter-trigger) {

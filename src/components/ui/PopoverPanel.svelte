@@ -38,7 +38,7 @@
     open = event.newState === 'open';
     if (!panel) return;
     panel.inert = !open;
-    if (open) { invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null; onopen?.(); const display = panel.style.display; panel.style.display = 'flex'; position(); panel.style.display = display; }
+    if (open) { invoker = origin?.querySelector('button') ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null); onopen?.(); const display = panel.style.display; panel.style.display = 'flex'; position(); panel.style.display = display; }
   }
   async function toggled(event: ToggleEvent) {
     if (event.newState !== 'open') {

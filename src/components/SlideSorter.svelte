@@ -298,7 +298,7 @@
 <Dialog title="Slide sorter" workspace {onclose} class="sorter-dialog"
   returnFocus={()=>returnToCanvas ? document.querySelector<HTMLElement>('.canvas-stage') ?? undefined : undefined}>
   {#if deck}
-    <section class="sorter" aria-label="Organize slides">
+    <section class="sorter" aria-label="Organize slides" data-modal-tabs>
       <div class="sorter-bar">
         <SearchField label="Find slides" placeholder="Find text or #page" value={query}
           oninput={event=>filter(event.currentTarget.value)} onkeydown={searchKey} count={filtered ? pages.length : undefined} />
