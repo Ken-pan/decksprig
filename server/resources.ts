@@ -3,7 +3,7 @@ import {assetPath,readAsset,readAssetText} from './runtime-assets';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { getIconData, iconToSVG } from '@iconify/utils';
 import { ResourceAttributionSchema, type ResourceAttribution } from '../src/core/model';
-import { DOODLES, ICON_SETS, PHOTO_SOURCES, isStockPhotoSource, resourceQuery, resourceMatches, resourceMetadata, attributionText, type ResourceItem, type ResourcePage } from '../src/core/resources';
+import { DOODLES, ICON_SETS, PHOTO_SOURCES, isStockPhotoSource, resourceQuery, resourceMatcher, resourceMetadata, attributionText, type ResourceItem, type ResourcePage } from '../src/core/resources';
 import { photoProviders } from './photo-providers';
 import { matchesIllustrationView } from '../src/core/resource-taxonomy';
 
@@ -107,13 +107,14 @@ export async function searchResources(params: URLSearchParams): Promise<Resource
   if (kind === 'illustration') {
     const collection = params.get('collection') || 'all', category = params.get('category') || '';
     const view = params.get('view') || '', illustrationType = params.get('illustrationType') || '';
+    const matches = resourceMatcher(query);
     const doodles = DOODLES.map(([id, title, tags]) => ({...doodleItem(id, title), collection: 'doodles', category: illustrationCategory(tags), tags: tags.split(' ')}));
     const graphics=(await graphicLibrary()).map(graphicItem),family=params.get('family')||'',graphicQuery=(params.get('q')||'').trim().slice(0,120);
     const all = [...(await blueBlackLibrary()).map(blueBlackItem), ...graphics, ...doodles, ...(await illustrationLibrary()).map(illustrationItem)].filter(item =>
       matchesIllustrationView(item, view, illustrationType) &&
       (collection === 'all' || item.collection === collection) && (!category || item.category === category) &&
       (!family || (item.collection==='deck-graphics' && graphicInfo(item).family===family)) &&
-      (item.collection==='deck-graphics'?Number.isFinite(graphicSearchScore(item,graphicQuery)):resourceMatches(`${item.title} ${item.tags?.join(' ')} ${item.id}`, query)));
+      (item.collection==='deck-graphics'?Number.isFinite(graphicSearchScore(item,graphicQuery)):matches(`${item.title} ${item.tags?.join(' ')} ${item.id}`)));
     if(collection==='deck-graphics')all.sort((a,b)=>graphicSearchScore(a,graphicQuery)-graphicSearchScore(b,graphicQuery));
     const size = 48;
     result = {items: all.slice((page - 1) * size, page * size), page, hasMore: page * size < all.length, total: all.length,...(collection==='deck-graphics'?{facets:{families:graphicFacets(graphics.filter(item => matchesIllustrationView(item, view, illustrationType)),graphicQuery,category)}}:{})};
@@ -131,14 +132,14 @@ export async function searchResources(params: URLSearchParams): Promise<Resource
   remember(cache, key, {expires: Date.now() + 300_000, page: result}, 80);
   return result;
 }
-async function downloadResource(id: string, color = '#26362c', preview = false, recipe?:GraphicRecipe, detail=false): Promise<{bytes: Buffer; type: string; resource: ResourceAttribution}> {
+async function downloadResource(id: string, color = '#26362c', preview = false, recipe?:GraphicRecipe, detail=false, webp=false): Promise<{bytes: Buffer; type: string; resource: ResourceAttribution}> {
   if(id.startsWith('character:')||id.startsWith('character-saved:'))return characterResource(id);
   if (!/^#[\da-fA-F]{6}$/.test(color)) throw new Error('Invalid color format.');
   let item: ResourceItem, bytes: Buffer, type: string;
   if (id.startsWith('deck-graphics:')) {
     const graphic = await graphicImage(id, color,recipe,detail); item = graphic.item; bytes = Buffer.from(sanitizeSvg(graphic.svg)); type = 'image/svg+xml';
   } else if (id.startsWith('blue-black:')) {
-    const image = await blueBlackImage(id, color, preview); item = image.item; bytes = image.bytes; type = 'image/png';
+    const image = await blueBlackImage(id, color, preview, webp); item = image.item; bytes = image.bytes; type = image.type;
   } else if (id.startsWith('doodles:')) {
     const name = id.slice(8), found = DOODLES.find(([key]) => key === name);
     if (!found) throw new Error('This illustration does not exist.');
@@ -192,13 +193,14 @@ export function imageMime(bytes: Buffer): string | null {
 }
 
 const previewCache = new Map<string, {expires: number; data: Awaited<ReturnType<typeof downloadResource>>}>();
-export async function loadResource(id: string, color = id.startsWith('blue-black:') ? ORIGINAL_ACCENT : '#26362c', preview = false, raw?:unknown, detail=false) {
+export async function loadResource(id: string, color = id.startsWith('blue-black:') ? ORIGINAL_ACCENT : '#26362c', preview = false, raw?:unknown, detail=false, acceptWebp=false) {
   if(raw!==undefined&&!id.startsWith('deck-graphics:'))throw new Error('Graphic settings apply to graphics only.');
   const recipe=raw===undefined?undefined:normalizeGraphicRecipe(GraphicRecipeSchema.parse(raw));
-  const key = `${id}:${color}:${preview ? 'thumbnail' : 'original'}:${JSON.stringify(recipe)}:${detail}`;
+  const webp = acceptWebp && preview && id.startsWith('blue-black:') && color.toLowerCase() === ORIGINAL_ACCENT;
+  const key = `${id}:${color}:${webp ? 'webp' : preview ? 'thumbnail' : 'original'}:${JSON.stringify(recipe)}:${detail}`;
   const cached = previewCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.data;
-  const data = await downloadResource(id, color, preview,recipe,detail);
+  const data = await downloadResource(id, color, preview,recipe,detail,webp);
   // Keep small previews and vectors; original photos are embedded without a server cache.
   if (data.bytes.length < 500_000) remember(previewCache, key, {expires: Date.now() + 600_000, data}, 60);
   return data;

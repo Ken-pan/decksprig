@@ -98,9 +98,20 @@ function attribution(recipe:CharacterRecipe,sourceSha256:string,characterLabel:s
 }
 export async function renderCharacter(raw:unknown,preview=false){
   const recipe=CharacterRecipeSchema.parse(raw),manifest=await characterManifest(),variant=characterVariant(manifest,recipe);
-  const {data,signature}=await prepare(variant),palette=variant.palette??DEFAULT_CHARACTER_PALETTE;
+  const palette=variant.palette??DEFAULT_CHARACTER_PALETTE;
   const resource=attribution(recipe,variant.sha256,manifest.characters.find(c=>c.id===recipe.characterId)!.label,manifest.scenes.find(s=>s.id===recipe.sceneId)!.label);
   const unchanged=recipe.skinMode==='classic'&&recipe.clothesColor===palette.clothes&&(recipe.renderVersion==='3'||recipe.hairColor===palette.hair)&&recipe.accentColor===palette.accent;
+  // A reviewed, unmodified preview needs no pixel buffers. Check the
+  // original and every approved mask before serving the original bytes.
+  if (preview && unchanged && variant.maskSha256 && Math.max(variant.width, variant.height) <= 1536) {
+    const [bytes, ...masks] = await Promise.all([variant.file, ...REGION_NAMES.map(region => variant.masks[region])]
+      .map(path => readAsset(file(path))));
+    if (hash(bytes) !== variant.sha256) throw new Error('The original character image has changed. Review the asset again.');
+    if (REGION_NAMES.some((region, i) => hash(masks[i]) !== variant.maskSha256![region])) throw new Error('The character mask has changed. Review the asset again.');
+    if (bytes.readUInt32BE(16) !== variant.width || bytes.readUInt32BE(20) !== variant.height) throw new Error('The character image dimensions do not match the catalog.');
+    return {bytes, resource, width:variant.width, height:variant.height};
+  }
+  const {data,signature}=await prepare(variant);
   const key=JSON.stringify([signature,palette,variant.calibration,recipe,preview]);
   let bytes=renderCache.get(key);
   if(bytes){renderCache.delete(key);renderCache.set(key,bytes);}

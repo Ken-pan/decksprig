@@ -1,9 +1,11 @@
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import { libraryAssetCopy } from '../src/core/library-copy';
 import { resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { ORIGINAL_ACCENT, normalizeAccent } from '../public/resources/accent-engine.js';
 import { attributionText, type ResourceItem } from '../src/core/resources';
-import { assetPath, assetStamp, packagedRoot, readAsset, packedImage, restoreImage } from './runtime-assets';
+import { assetPath, assetStamp, displayImage, packagedRoot, readAsset, packedImage, restoreImage } from './runtime-assets';
 
 export type BlueBlackAsset = {id: string; file: string; title: string; type: string; theme: string; keywords: string[]; alt: string; suggestedUsage: string; width: number; height: number; sha256: string};
 const root = assetPath('resources/blue-black-v1'), manifestPath = resolve(root, 'manifest.json');
@@ -73,7 +75,7 @@ function idle(worker: ImageWorker, slot: number) {
   }, 60_000).unref();
 }
 
-function renderImage(path: string, accent: string, preview: boolean, previewPath?: string, original?: Buffer, previewWebpSha256?: string) {
+function renderImage(path: string, accent: string, preview: boolean, previewPath?: string, original?: Buffer, previewWebpSha256?: string, fullWebp?: boolean) {
   // Keep a file's color variants on the same thread so they reuse its pixels.
   let hash = 0;
   for (let i = 0; i < path.length; i++) hash = (Math.imul(hash, 31) + path.charCodeAt(i)) >>> 0;
@@ -84,7 +86,7 @@ function renderImage(path: string, accent: string, preview: boolean, previewPath
     clearTimeout(worker.idleTimer);
     thread.ref();
     jobs.set(id, {resolve, reject});
-    try { thread.postMessage({id, path, accent, preview, previewPath, original, previewWebpSha256}); }
+    try { thread.postMessage({id, path, accent, preview, previewPath, original, previewWebpSha256, fullWebp}); }
     catch (error) {
       jobs.delete(id);
       if (!jobs.size) idle(worker, slot);
@@ -93,15 +95,25 @@ function renderImage(path: string, accent: string, preview: boolean, previewPath
   });
 }
 
-export async function blueBlackImage(id: string, color: string, preview: boolean) {
+export async function blueBlackImage(id: string, color: string, preview: boolean, webp = false) {
   const asset = (await readCatalog()).find(a => `blue-black:${a.id}` === id);
   if (!asset || !/^png\/[\w-]+\.png$/.test(asset.file)) throw new Error('This illustration does not exist.');
   const path = resolve(root, asset.file);
   const accent = normalizeAccent(color);
   const image = await packedImage(path);
+  // A browser can decode the original-color preview directly. The worker
+  // still handles custom pigments and clients that request PNG.
+  if (preview && webp && accent === ORIGINAL_ACCENT && image?.previewWebpSha256 && image.previewPath) {
+    const bytes = await readFile(image.previewPath);
+    if (createHash('sha256').update(bytes).digest('hex') !== image.previewWebpSha256) throw new Error('Packaged illustration thumbnail integrity check failed.');
+    return {item: blueBlackItem(asset), bytes, type: 'image/webp'};
+  }
+  // Recolor lossless pixels directly. Only exact source requests require
+  // reconstructing the original compressed PNG stream.
+  const display = !preview && image?.displaySha256 ? image : undefined;
   const bytes = accent === ORIGINAL_ACCENT && !preview ? await readAsset(path)
     : await renderImage(path, accent, preview, preview ? image?.previewPath : undefined,
-      image && (!preview || !image.previewPath) ? await restoreImage(image) : undefined,
-      preview ? image?.previewWebpSha256 : undefined);
-  return {item: blueBlackItem(asset), bytes};
+      display ? await displayImage(display) : image && (!preview || !image.previewPath) ? await restoreImage(image) : undefined,
+      preview ? image?.previewWebpSha256 : undefined, Boolean(display));
+  return {item: blueBlackItem(asset), bytes, type: 'image/png'};
 }

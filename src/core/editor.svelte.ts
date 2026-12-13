@@ -21,6 +21,14 @@ import {selectedSlideOrder,reorderSelectedSlides,moveSelectedSlides,type SlideMo
 
 type EditorContext = {activeId: string; selected: string[]; selectedGroup?:string; editingGroup?:string; individualSelection?:boolean; sourceMode: boolean; selectedSlides?:string[]; slideAnchor?:string; slideSelectionMode?:boolean};
 
+// Keep the requested selection order across edits, undo and redo.
+function retainedSelection(ids: string[], slide?: Slide) {
+  if (!ids.length || !slide) return [];
+  if (ids.length <= 3) return ids.filter(id => slide.elements.some(e => e.id === id));
+  const present = new Set(slide.elements.map(e => e.id));
+  return ids.filter(id => present.has(id));
+}
+
 let preparedFontEpoch = $state(0);
 export const preparedTextSizingEpoch = () => preparedFontEpoch;
 
@@ -149,7 +157,7 @@ export class Editor {
     else if(!this.deck?.slides.some(s=>s.id===this.activeId))this.activeId=this.deck?.slides[0].id||'';
     this.selectedSlides=context?.selectedSlides??[this.activeId];this.slideAnchor=context?.slideAnchor??this.activeId;this.slideSelectionMode=context?.slideSelectionMode??false;this.pruneSlideSelection();
     this.selectedGroup=context?.selectedGroup??'';this.individualSelection=context?.individualSelection??false;this.editingGroupId=context?.editingGroup??'';if(!this.editingGroup)this.editingGroupId='';
-    this.selected=(context?.selected||[]).filter(id=>this.slide?.elements.some(e=>e.id===id));
+    this.selected=retainedSelection(context?.selected ?? [], this.slide);
     this.sourceMode=Boolean(context?.sourceMode);
     this.editingId='';this.hovered='';this.layerPickerId='';this.lastMerge='';this.lastMergeTime=0;
     this.rememberPosition();
@@ -300,7 +308,11 @@ export class Editor {
     else if(this.editingGroup&&id!==this.editingGroup&&!tree.ancestors(id).includes(this.editingGroup))this.editingGroupId='';
     const target=selectionTarget(slide,id,this.editingGroup,individual,tree),unit=treeSelection(slide,target,true,tree);
     this.individualSelection=individual;
-    this.selected=multiple?(unit.every(id=>this.selected.includes(id))?this.selected.filter(id=>!unit.includes(id)):[...new Set([...this.selected,...unit])]):unit;
+    if(!multiple)this.selected=unit;
+    else if(unit.every(id=>this.selectedIds.has(id))){
+      const remove=new Set(unit);
+      this.selected=this.selected.filter(id=>!remove.has(id));
+    }else this.selected=[...new Set([...this.selected,...unit])];
     this.selectedGroup=!multiple&&tree.groupById.has(target)?target:'';
   }
   chooseGroup(id:string,multiple=false){this.choose(id,multiple);}
@@ -321,7 +333,7 @@ export class Editor {
   selectParent():boolean {
     if(!this.slide)return false;
     if(this.editingGroup)return this.exitGroup();
-    const roots=selectionRoots(this.slide,this.selected,this.selectionScope),parents=roots.map(id=>ancestorIds(this.slide!,id)[0]);
+    const tree=this.containerTree!,roots=selectionRoots(this.slide,this.selected,this.selectionScope,tree),parents=roots.map(id=>tree.ancestors(id)[0]);
     const parent=parents[0];if(!parent||!parents.every(id=>id===parent))return false;
     this.chooseGroup(parent);return true;
   }
@@ -343,7 +355,7 @@ export class Editor {
       this.future = []; this.deck = after; if(operations.some(op=>!['rename_deck','register_local_font','register_online_font','reorder_slides'].includes(op.op)&&!(op.op==='update_slide'&&Object.keys(op.patch).every(key=>key==='hidden'))))this.sourceMode = false;
       this.futureContext=[];this.futureBeforeContext=[];
       if(this.editingGroupId&&!this.editingGroup)this.editingGroupId=ancestorIds(before.slides.find(s=>s.id===this.activeId)!,this.editingGroupId).find(id=>slideGroups(this.slide!).some(g=>g.id===id))??'';
-      this.selected = this.selected.filter(id => this.slide?.elements.some(e => e.id === id));
+      if (this.selected.length) this.selected = retainedSelection(this.selected, this.slide);
       if (!this.deck.slides.some(s => s.id === this.activeId)) this.activeId = this.deck.slides[0].id;
       this.pruneSlideSelection();
       if(operations.some(op=>['add_slide','delete_slide','reorder_slides'].includes(op.op)))this.rememberPosition();
@@ -352,7 +364,9 @@ export class Editor {
   }
   patch(patch: Partial<SlideElement>, merge = '') {
     const members=this.selectedContainer&&this.slide?descendants(this.slide,this.selectedContainer):this.selection;
-    this.commit(members.filter(e => !e.locked || Object.keys(patch).every(k => k === 'locked')).map(e => ({op: 'update_element', slideId: this.slide!.id, elementId: e.id, patch})), merge);
+    const slideId = this.slide?.id;
+    if (!slideId) return;
+    this.commit(members.filter(e => !e.locked || Object.keys(patch).every(k => k === 'locked')).map(e => ({op: 'update_element', slideId, elementId: e.id, patch})), merge);
   }
   async group(ungroup=false,wrap=false) {
     await this.containerCommand('group',ungroup,wrap);
@@ -394,7 +408,7 @@ export class Editor {
     if(!this.slide)return[];
     const selected=new Set(selection);
     const tree=this.containerTree!;
-    for(const id of selectionRoots(this.slide,selection,this.selectionScope))if(tree.groupById.has(id))for(const e of tree.descendants(id))selected.add(e.id);
+    for(const id of selectionRoots(this.slide,selection,this.selectionScope,tree))if(tree.groupById.has(id))for(const e of tree.descendants(id))selected.add(e.id);
     return this.slide.elements.filter(e=>selected.has(e.id));
   }
   private duplicateObjects(source:SlideElement[],layouts:GroupLayout[],containers:SlideGroup[],offset:number|{x:number;y:number}=24,placement:'paste'|'duplicate'|'canvas'='paste',extra:Operation[]=[],detach=false) {
@@ -433,7 +447,7 @@ export class Editor {
   }
   private copiedContent(selection=this.selected) {
     const members=this.copyMembers(selection),copied=new Set(members.map(e=>e.id)),tree=this.containerTree;
-    const roots=new Set(this.slide?selectionRoots(this.slide,selection,this.selectionScope):[]);
+    const roots=new Set(this.slide?selectionRoots(this.slide,selection,this.selectionScope,tree):[]);
     const groups=tree?tree.groups.filter(g=>(roots.has(g.id)||tree.ancestors(g.id).some(id=>roots.has(id)))&&tree.descendants(g.id).every(e=>copied.has(e.id))):[];
     const groupIds=new Set(groups.map(g=>g.id)),layouts=(this.slide?.autoLayouts??[]).filter(l=>groupIds.has(l.id));
     return {members,groups,layouts};
@@ -528,7 +542,9 @@ export class Editor {
     if(current.slides.some(s=>!originals.has(s.id)))return this.context();
     const slide=current.slides.find(s=>s.id===context.activeId),old=originals.get(context.activeId);
     if(!slide)return context;
-    const added=slide.elements.filter(e=>!e.hidden&&!old?.elements.some(v=>v.id===e.id)).map(e=>e.id),selected=added.length?added:context.selected.filter(id=>slide.elements.some(e=>e.id===id));
+    const originalIds = new Set(old?.elements.map(e => e.id));
+    const added = slide.elements.filter(e => !e.hidden && !originalIds.has(e.id)).map(e => e.id);
+    const selected = added.length ? added : retainedSelection(context.selected, slide);
     const group=added.length?slideGroups(slide).filter(g=>descendants(slide,g.id).filter(e=>!e.hidden).length===selected.length&&descendants(slide,g.id).filter(e=>!e.hidden).every(e=>selected.includes(e.id))).find(g=>!g.parent||!added.some(id=>ancestorIds(slide,id).includes(g.parent!)))?.id:context.selectedGroup;
     return {...context,selected,selectedGroup:group};
   }

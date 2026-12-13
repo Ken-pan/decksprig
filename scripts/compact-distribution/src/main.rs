@@ -1,4 +1,5 @@
-use std::io::{self, BufReader, BufWriter, Read, Write};
+mod rows;
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 
 use preflate_container::{
     PreflateContainerConfig, PreflateContainerProcessor, ProcessBuffer, RecreateContainerProcessor,
@@ -16,27 +17,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             PreflateContainerProcessor::new(&config, 9, false)
                 .copy_to_end(&mut input, &mut output)?;
         }
+        Some("unpack") if input.fill_buf()?.starts_with(rows::MAGIC) => {
+            rows::restore(&mut input, &mut output)?
+        }
         Some("unpack") => {
             RecreateContainerProcessor::new(config.chunk_plain_text_limit)
                 .copy_to_end(&mut input, &mut output)?;
         }
-        Some("pack-thumbnail") => pack_thumbnail(&mut input, &mut output)?,
-        _ => return Err("Use pack, unpack or pack-thumbnail with the input on stdin.".into()),
+        Some("pack-thumbnail") => pack_pixels(&mut input, &mut output, 480)?,
+        Some("pack-pixels") => pack_pixels(&mut input, &mut output, 2048)?,
+        _ => {
+            return Err(
+                "Use pack, unpack, pack-pixels or pack-thumbnail with the input on stdin.".into(),
+            );
+        }
     }
     output.flush()?;
     Ok(())
 }
 
-fn pack_thumbnail(
+fn pack_pixels(
     mut input: impl Read,
     mut output: impl Write,
+    max_edge: u32,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    const MAX_EDGE: u32 = 480;
     let mut size = [0; 8];
     input.read_exact(&mut size)?;
     let width = u32::from_le_bytes(size[..4].try_into()?);
     let height = u32::from_le_bytes(size[4..].try_into()?);
-    if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
+    if width == 0 || height == 0 || width > max_edge || height > max_edge {
         return Err("Invalid thumbnail dimensions.".into());
     }
     let expected = (width * height * 4) as usize;

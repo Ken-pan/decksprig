@@ -12,7 +12,9 @@ export function canvasFooterLayout(footer: HTMLElement) {
     let stacked = false;
     if (desktop.matches && dock && left && right && (footer.hasAttribute('data-canvas-tools') || getComputedStyle(dock).visibility !== 'hidden')) {
       const style = getComputedStyle(footer);
-      const width = (node: HTMLElement) => Math.max(node.getBoundingClientRect().width, node.scrollWidth);
+      // A popover can temporarily contribute its viewport coordinates to
+      // scrollWidth. Only the visible toolbar boxes compete for row space.
+      const width = (node: HTMLElement) => node.getBoundingClientRect().width;
       const available = footer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       // A small release margin prevents fit-zoom digit changes from oscillating
       // between rows as the available canvas height changes.

@@ -43,3 +43,13 @@ test('multiple auto-layout groups share a padded outer frame and individual scop
  const layout=(id:string,x:number):GroupLayout=>({id,name:id,x,y:100,w:150,h:100,direction:'horizontal',columns:1,gap:24,padding:{top:20,right:20,bottom:20,left:20},align:'start',justify:'start',widthMode:'fixed',heightMode:'fixed',order:[id==='one'?'a':'b']});s.autoLayouts=[layout('one',100),layout('two',300)];
  assert.deepEqual(selectionFrame(s,['a','b']),{x:100,y:100,w:350,h:100});assert.deepEqual(selectionFrame(s,['a'],'@leaves'),{x:120,y:120,w:60,h:40});assert.deepEqual(selectionFrame(s,['a'],'a'),{x:120,y:120,w:60,h:40});
 });
+
+test('stack order uses the frontmost descendant rank and keeps interleaved groups intact', () => {
+  const s=blankSlide();
+  s.groups=[{id:'parent',name:'Parent'},{id:'child',name:'Child',parent:'parent'}];
+  s.elements=[element('rect',{id:'a',group:'child'}),element('rect',{id:'b'}),element('rect',{id:'c',group:'child'}),element('rect',{id:'d'})];
+  assert.deepEqual(reorderedSelection(s,['a','c'],'front'),['b','d','a','c']);
+  assert.deepEqual(reorderedSelection(s,['a','c'],'back'),['a','c','b','d']);
+  s.elements[2].locked=true;
+  assert.deepEqual(reorderedSelection(s,['a','c'],'back'),['a','b','c','d']);
+});

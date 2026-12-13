@@ -27,7 +27,7 @@
   details[open] > summary:not([aria-expanded="false"]) :global(svg) { transform: rotate(180deg); }
   summary:hover { background: var(--state-hover); }
   summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
-  .ui-disclosure-body { display: flex; flex-direction: column; min-width: 0; gap: var(--ui-group-gap, var(--space-3)); padding-block: var(--space-2); }
+  .ui-disclosure-body { display: flex; flex-direction: column; min-width: 0; gap: var(--ui-group-gap); padding-block: var(--space-2); }
   :global([data-ui-motion="reduced"]) summary :global(svg) { transition: none; }
   @media(prefers-reduced-motion:reduce) { summary :global(svg) { transition: none; } }
 </style>

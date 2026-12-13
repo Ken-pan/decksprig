@@ -1,5 +1,6 @@
 <script lang="ts">
-  import {getContext,onDestroy,tick,untrack,type Component} from 'svelte';
+  import {preparePopover, revealPopover, watchPopover} from './popover-layout';
+  import {getContext,onDestroy,untrack,type Component} from 'svelte';
   import {Check,ArrowLeftRight} from '@lucide/svelte';
   import {positionFloating} from '../../ui-viewport';
   import {holdPointerCursor} from '../../pointer-cursor';
@@ -18,7 +19,7 @@
   let draftStart:string|undefined, reportedRaw:string|undefined;
   let error=$state(''),field=$state<HTMLDivElement>(),menu=$state<HTMLDivElement>(),open=$state(false),scrubbing=$state(false),pointerHeld=$state(false);
   let snapped=$state<number|undefined>();
-  let positionFrame=0,valueFrame=0,restoringFocus=false;
+  let valueFrame=0,restoringFocus=false;
   type Gesture=ReturnType<typeof beginPropertyGesture>;
   type Drag={pointerId:number;node:HTMLButtonElement;startX:number;lastX:number;base:number;lastValue:number;original:number;originalRaw:string;targets:number[];snap?:number;precision:string;active:boolean;applied:boolean;scope:string;gesture?:Gesture;release?:()=>void;pending?:number};
   let drag:Drag|undefined;
@@ -38,11 +39,21 @@
   const unitNames:Record<string,string>={px:'pixels','%':'percent','°':'degrees',ms:'milliseconds','×':'multiplier'};
   const help=$derived([mixed?'Multiple values.':automatic?'Automatic value.':'',unit?`Unit: ${unitNames[unit]??unit}.`:'',hint??'',scrubbable?'Drag the label to adjust. Snaps to common values. Shift for larger steps. Alt for precision without snapping.':'',choices.length?'Click for presets. Press Alt + Down to browse presets.':''].filter(Boolean).join(' '));
   function focusInput(){restoringFocus=true;input?.focus({preventScroll:true});restoringFocus=false;}
-  function position(){if(menu&&field&&open){menu.style.width=`${Math.max(menuChoices.some(item=>item.label)?192:128,field.offsetWidth)}px`;positionFloating(menu,field.getBoundingClientRect(),{maxHeight:240,preferredHeight:Math.min(240,menu.scrollHeight),minHeight:44});}}
-  function schedulePosition(){if(!open)return;cancelAnimationFrame(positionFrame);positionFrame=requestAnimationFrame(position);}
-  async function showPresets(focus=false){if(restoringFocus||!enabled()||!choices.length||drag)return;if(!menu?.matches(':popover-open'))menu?.showPopover();await tick();if(!open)return;position();if(focus)menu?.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});}
+  function position(){if(menu?.matches(':popover-open')&&field&&open){menu.style.width=`${Math.max(menuChoices.some(item=>item.label)?192:128,field.offsetWidth)}px`;positionFloating(menu,field.getBoundingClientRect(),{maxHeight:240,preferredHeight:Math.min(240,menu.scrollHeight),minHeight:44});}}
+  $effect(() => {
+    if (open && menu) return watchPopover(menu, field, position);
+  });
+  async function showPresets(focus=false) {
+    if(restoringFocus || !enabled() || !choices.length || drag || !menu) return;
+    if(!menu.matches(':popover-open')) menu.showPopover();
+    if(await revealPopover(menu,position) && focus) menu.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});
+  }
   function hidePresets(){const previous=restoringFocus;restoringFocus=true;try{menu?.hidePopover();}finally{restoringFocus=previous;}}
-  function beforeToggle(event:ToggleEvent){open=event.newState==='open';if(!open){restoringFocus=true;queueMicrotask(()=>restoringFocus=false);}if(menu){menu.inert=!open;if(open){const display=menu.style.display;menu.style.display='flex';position();menu.style.display=display;}}}
+  function beforeToggle(event:ToggleEvent) {
+    open=event.newState==='open';
+    if(!open){restoringFocus=true;queueMicrotask(()=>restoringFocus=false);}
+    if(menu) preparePopover(menu,open);
+  }
   function validInput(){return Boolean(input&&!input.validity.badInput&&(input.value.trim()?input.validity.valid&&Number.isFinite(input.valueAsNumber):mixed||automatic));}
   function clearDraft(){draftStart=reportedRaw=undefined;}
   function editInput(node:HTMLInputElement){
@@ -151,15 +162,12 @@
     if(input)input.value=next;
     untrack(()=>validity(validInput()));
   });
-  onDestroy(()=>{reportValidity?.(id,undefined);disposed=true;finish();cancelAnimationFrame(positionFrame);cancelAnimationFrame(valueFrame);});
+  onDestroy(()=>{reportValidity?.(id,undefined);disposed=true;finish();cancelAnimationFrame(valueFrame);});
   $effect(()=>{
     if(!open&&!pointerHeld)return;
     window.addEventListener('keydown',gestureKey,true);
     const blur=()=>finish(true);window.addEventListener('blur',blur);
-    const observer=new ResizeObserver(schedulePosition);if(field)observer.observe(field);if(menu)observer.observe(menu);
-    window.addEventListener('resize',schedulePosition);window.addEventListener('scroll',schedulePosition,true);
-    window.visualViewport?.addEventListener('resize',schedulePosition);window.visualViewport?.addEventListener('scroll',schedulePosition);
-    return()=>{window.removeEventListener('blur',blur);window.removeEventListener('keydown',gestureKey,true);observer.disconnect();window.removeEventListener('resize',schedulePosition);window.removeEventListener('scroll',schedulePosition,true);window.visualViewport?.removeEventListener('resize',schedulePosition);window.visualViewport?.removeEventListener('scroll',schedulePosition);};
+    return()=>{window.removeEventListener('blur',blur);window.removeEventListener('keydown',gestureKey,true);};
   });
 </script>
 <div class="number-property" class:compact>

@@ -119,3 +119,71 @@ test('the packaged server boots outside the repository and serves only its front
     await done;
   }
 });
+
+test('row artwork preserves PNG provenance and framing, and leaves unrelated encoders untouched', async () => {
+  const {rowEnvelope} = await import('../scripts/compact-distribution/row-artwork.mjs');
+  const root = 'public/resources/blue-black-v1/png';
+  const original = await readFile(join(root, 'spot-01-search.png'));
+  const envelope = rowEnvelope(original);
+  assert(envelope);
+  assert.equal(envelope.toString('ascii',0,4), 'DSR1');
+  const start = envelope.readUInt32BE(4);
+  assert.deepEqual(envelope.subarray(8,8+start), original.subarray(0,start));
+  assert.equal(original.toString('ascii',start-4,start), 'IDAT');
+  assert.deepEqual(envelope.subarray(8+start,24+start), original.subarray(-16));
+  assert.equal(envelope.length,24+start+original.readUInt32BE(20));
+  assert.equal(rowEnvelope(original.subarray(0,-1)),undefined);
+  const chunked = await readFile(join(root, 'ai-01-context.png'));
+  const multi = rowEnvelope(chunked);
+  assert(multi);
+  assert.equal(multi.toString('ascii',0,4), 'DSR2');
+  const prefix = multi.readUInt32BE(4);
+  assert.deepEqual(multi.subarray(8, 8 + prefix), chunked.subarray(0, prefix));
+  assert.deepEqual(multi.subarray(8 + prefix, 24 + prefix), chunked.subarray(-16));
+  assert.equal(rowEnvelope(chunked.subarray(0, -1)), undefined);
+  const invalid = Buffer.from(chunked);
+  invalid.writeUInt32BE(65537, prefix + 65536 + 4);
+  assert.equal(rowEnvelope(invalid), undefined);
+  const oversized = Buffer.from(original);
+  oversized.writeUInt32BE(2049,16);
+  assert.equal(rowEnvelope(oversized),undefined);
+});
+
+test('shared template illustrations retain hard links instead of a second artwork payload', async () => {
+  const {rowCandidates} = await import('../scripts/compact-distribution/row-artwork.mjs');
+  const gallery='resources/blue-black-v1/png/';
+  const files={
+    [gallery+'one.png.stored.br']:{bytes:200000,sha256:'shared'},
+    'examples/template-assets/illustrations/one.png.stored.br':{bytes:200000,sha256:'shared'},
+    [gallery+'two.png.stored.br']:{bytes:200000,sha256:'unique'},
+    [gallery+'three.png']:{bytes:200000,sha256:'packed'},
+  };
+  assert.deepEqual(rowCandidates(files,{[gallery+'three.png']:{}}), [gallery+'two.png.stored.br']);
+});
+
+test('shared header compression preserves each artwork envelope and leaves its pixels directly readable', async t => {
+  const {shareRowHeaders} = await import('../scripts/compact-distribution/row-artwork.mjs');
+  const {brotliDecompressSync} = await import('node:zlib');
+  const store = await mkdtemp(join(tmpdir(), 'deck-headers-'));
+  t.after(() => rm(store, {recursive:true, force:true}));
+  const rows = await Promise.all([32, 9200, 9510].map(async length => {
+    const header = Buffer.alloc(length, length % 256), pixels = Buffer.from('image-' + length);
+    const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+    const packed = Buffer.concat([header, pixels]);
+    const entry = {sha256: hash(packed), displaySha256: hash(pixels), headerOffset: undefined as number|undefined, headerBytes: undefined as number|undefined};
+    await writeFile(join(store, entry.sha256 + '.bin'), packed);
+    return {header, entry, packed};
+  }));
+  assert.equal(await shareRowHeaders(store, rows.slice(0, 2)), 0);
+  assert(await shareRowHeaders(store, rows) > 0);
+  const table = brotliDecompressSync(await readFile(join(store, 'headers.br')));
+  for (const {entry, packed} of rows) {
+    const bytes = await readFile(join(store, entry.sha256 + '.bin'));
+    const offset = entry.headerOffset;
+    if (offset === undefined) assert.deepEqual(bytes, packed);
+    else {
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), entry.displaySha256);
+      assert.deepEqual(Buffer.concat([table.subarray(offset, offset + entry.headerBytes!), bytes]), packed);
+    }
+  }
+});

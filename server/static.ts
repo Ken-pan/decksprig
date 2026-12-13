@@ -4,7 +4,7 @@ import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createBrotliDecompress, createGzip } from 'node:zlib';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { packedImage, restoreImage, packagedExample, restoreExample } from './runtime-assets';
+import { displayImage, packedImage, restoreImage, packagedExample, restoreExample } from './runtime-assets';
 
 const mime: Record<string, string> = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.txt': 'text/plain'};
 const compressible = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.txt', '.ttf', '.otf']);
@@ -28,6 +28,12 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, fil
     throw error;
   });
   const artwork = original ? undefined : await packedImage(file);
+  // Gallery cards and version pickers can consume the verified, pre-scaled artwork directly.
+  // Plain PNG URLs, saved recipes and exports still resolve to the original.
+  if (artwork?.previewPath && req.url?.endsWith('?thumbnail')) {
+    return serveStatic(req, res, artwork.previewPath);
+  }
+  const display = artwork?.displaySha256 && artwork.displayBytes && req.url?.endsWith('?display') ? artwork : undefined;
   const example = original || artwork ? undefined : await packagedExample(file);
   const reconstructed = artwork ?? example;
   const packed = !original && !reconstructed && compactTypes.has(extension);
@@ -46,8 +52,8 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, fil
       }
     }
   }
-  const etag = reconstructed ? `"${reconstructed.sha256}"` : `W/"${info.size.toString(16)}-${info.mtimeMs.toString(16)}-${packed?'stored-':''}${encoding || 'identity'}"`;
-  res.setHeader('Content-Type', mime[extension] || 'application/octet-stream');
+  const etag = reconstructed ? `"${display?.displaySha256 ?? reconstructed.sha256}"` : `W/"${info.size.toString(16)}-${info.mtimeMs.toString(16)}-${packed?'stored-':''}${encoding || 'identity'}"`;
+  res.setHeader('Content-Type', display ? 'image/webp' : mime[extension] || 'application/octet-stream');
   res.setHeader('Cache-Control', /\/assets\/[^/]+-[\w-]{8,}\.(js|css)$/.test(file)
     ? 'public, max-age=31536000, immutable' : 'no-cache');
   res.setHeader('ETag', etag);
@@ -60,8 +66,8 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, fil
     : modifiedSince && Math.floor(source.mtimeMs / 1000) * 1000 <= Date.parse(modifiedSince);
   if (unchanged) { res.writeHead(304); res.end(); return; }
   if (artwork || example) {
-    const bytes = req.method === 'HEAD' ? undefined : artwork ? await restoreImage(artwork) : await restoreExample(example!);
-    res.setHeader('Content-Length', reconstructed!.bytes);
+    const bytes = req.method === 'HEAD' ? undefined : display ? await displayImage(display) : artwork ? await restoreImage(artwork) : await restoreExample(example!);
+    res.setHeader('Content-Length', display?.displayBytes ?? reconstructed!.bytes);
     res.writeHead(200);
     res.end(bytes);
     return;

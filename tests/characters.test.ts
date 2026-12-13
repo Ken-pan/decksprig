@@ -126,7 +126,10 @@ test('character recipes travel with undoable document transactions and locked im
 test('server stores immutable local variants and explicit pending requests, preserving original bytes',async()=>{
  const directory=await mkdtemp(join(tmpdir(),'deck-character-test-'));process.env.DECK_STUDIO_DATA=directory;
  try{const {renderCharacter,saveCharacterVariant,savedCharacterImage,savedCharacterEmbedded,characterCatalog,saveCharacterRequest}=await import('../server/characters');
-  const variant=manifest.variants[0],recipe=defaultCharacterRecipe(variant),original=await renderCharacter(recipe);assert.deepEqual(original.bytes,await readFile(`${root}/${variant.file}`));
+  const variant=manifest.variants[0],recipe=defaultCharacterRecipe(variant);
+  const preview=await renderCharacter(recipe,true);
+  const original=await renderCharacter(recipe);
+  assert.deepEqual(preview.bytes,original.bytes);assert.deepEqual(original.bytes,await readFile(`${root}/${variant.file}`));
   const custom=twoColorCharacterRecipe({...recipe,skinMode:'natural',clothesColor:'#35664d'}),saved=await saveCharacterVariant({name:'Pilot',recipe:custom,baseSha256:variant.sha256}),image=await savedCharacterImage(saved.id);
   assert.deepEqual(image.record.recipe,custom);assert.deepEqual(image.bytes,(await renderCharacter(custom)).bytes);assert.equal(image.record.originalSha256,variant.sha256);
   assert.equal(createHash('sha256').update(image.bytes).digest('hex'),saved.imageSha256);

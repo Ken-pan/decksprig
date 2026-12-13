@@ -1,5 +1,5 @@
 import type {Slide} from './model';
-import {slideGroups,descendants,selectionRoots} from './container-tree';
+import {createContainerTree,selectionRoots} from './container-tree';
 export type StackDirection=1|-1|'front'|'back';
 function move<T>(items:T[],selected:(item:T)=>boolean,direction:StackDirection):T[]{
   const next=[...items];
@@ -10,13 +10,15 @@ function move<T>(items:T[],selected:(item:T)=>boolean,direction:StackDirection):
 }
 /** Groups occupy one stack position, while an individual child sorts within its group. */
 export function reorderedSelection(slide:Slide,ids:string[],direction:StackDirection,context=''):string[]{
-  const groups=slideGroups(slide),picked=new Set(selectionRoots(slide,ids,context)),index=new Map(slide.elements.map((e,i)=>[e.id,i]));let changed=false;
-  const rank=(id:string)=>index.get(id)??Math.max(-1,...descendants(slide,id).map(e=>index.get(e.id)!));
-  const editable=(id:string)=>{const members=descendants(slide,id);return members.length?members.every(e=>!e.locked):!slide.elements.find(e=>e.id===id)?.locked;};
+  const tree=createContainerTree(slide),picked=new Set(selectionRoots(slide,ids,context,tree));
+  let changed=false;
+  const rank=(id:string)=>tree.rank.get(id)??-1;
+  const editable=(id:string)=>!(tree.stats.get(id)??tree.elements.get(id))?.locked;
   function walk(parent:string|undefined):string[]{
-    const original=[...slide.elements.filter(e=>e.group===parent).map(e=>e.id),...groups.filter(g=>g.parent===parent).map(g=>g.id)].sort((a,b)=>rank(a)-rank(b));
+    const original=[...(tree.directElements.get(parent)??[]),...(tree.childGroups.get(parent)??[])]
+      .map(node=>node.id).sort((a,b)=>rank(a)-rank(b));
     const ordered=move(original,id=>picked.has(id)&&editable(id),direction);if(ordered.some((id,i)=>id!==original[i]))changed=true;
-    return ordered.flatMap(id=>groups.some(g=>g.id===id)?walk(id):[id]);
+    return ordered.flatMap(id=>tree.groupById.has(id)?walk(id):[id]);
   }
   const ordered=walk(undefined);return changed?ordered:slide.elements.map(e=>e.id);
 }

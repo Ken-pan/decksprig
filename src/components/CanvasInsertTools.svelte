@@ -23,12 +23,6 @@
   const currentShape = $derived(isShapeTool(insertTool) && insertTool !== 'line' ? insertTool : lastShape);
   const ShapeIcon = $derived(shapeToolIcons[currentShape]);
   $effect(() => { if (isShapeTool(insertTool) && insertTool !== 'line') lastShape = insertTool; });
-  // A blur can commit the draft and reflow the dock before WebKit delivers click.
-  // Direct tool commands finish inline editing themselves. Leave menus and Tab alone.
-  function preserveDraft(event: MouseEvent) {
-    if (event.button !== 0) return;
-    if (document.activeElement?.closest('.canvas-stage [contenteditable="true"], .canvas-stage .insertion-text-draft')) event.preventDefault();
-  }
   function openResource(view: ResourceQuickView) { const anchor = moreGroup?.querySelector<HTMLButtonElement>('button'); if (anchor) onresource(view, anchor); }
   const resourceTools = [
     {id: 'photo', label: 'Photos', title: 'Photos', icon: resourceIcons.photo},
@@ -38,17 +32,17 @@
 </script>
       <InsertToolsFrame {compact}>
         {#snippet primary()}
-        <Button kind="icon" class="dock-select" onmousedown={preserveDraft} aria-label="Select" title="Select · Esc" aria-pressed={!insertTool && !resourceOpen} onclick={onselect}><MousePointer2 size={16} /><span class="dock-label">Select</span></Button>
-        <Button kind="icon" class="text-entry" onmousedown={preserveDraft} aria-pressed={insertTool === 'text'} {disabled} onclick={() => oninsert('text')} title="Place text · T" aria-label="Insert text"><Type size={16} /><span class="dock-label">Text</span></Button>
+        <Button kind="icon" class="dock-select" aria-label="Select" title="Select · Esc" aria-pressed={!insertTool && !resourceOpen} onclick={onselect}><MousePointer2 size={16} /><span class="dock-label">Select</span></Button>
+        <Button kind="icon" class="text-entry" aria-pressed={insertTool === 'text'} {disabled} onclick={() => oninsert('text')} title="Place text · T" aria-label="Insert text"><Type size={16} /><span class="dock-label">Text</span></Button>
         <div class="drawing-split" role="group" aria-label="Drawing tools">
-        <Button kind="icon" class="draw-entry" onmousedown={preserveDraft} aria-pressed={insertTool === 'draw'} {disabled} onclick={() => oninsert('draw')} title={drawingState.settings.mode==='erase'?'Erase strokes':`Draw · ${drawingLabel}`} aria-label={drawingState.settings.mode==='erase'?'Erase strokes':'Draw'}><DrawingIcon size={16}/><span class="dock-label">{drawingState.settings.mode==='erase'?'Erase':'Draw'}</span></Button>
+        <Button kind="icon" class="draw-entry" aria-pressed={insertTool === 'draw'} {disabled} onclick={() => oninsert('draw')} title={drawingState.settings.mode==='erase'?'Erase strokes':`Draw · ${drawingLabel}`} aria-label={drawingState.settings.mode==='erase'?'Erase strokes':'Draw'}><DrawingIcon size={16}/><span class="dock-label">{drawingState.settings.mode==='erase'?'Erase':'Draw'}</span></Button>
         <div class="drawing-options"><DrawingTools settings={drawingState.settings} onchange={settings => {drawingState.settings=settings;if(insertTool!=='draw')oninsert('draw',false);}} active={insertTool === 'draw'} ondone={onselect} {disabled}/></div>
         </div>
         <div class="shape-split" role="group" aria-label="Shape tools">
-          <Button kind="icon" class="shape-entry" onmousedown={preserveDraft} aria-label={`Insert shapes · ${SHAPE_LABELS[currentShape]}`} title={`Place ${SHAPE_LABELS[currentShape].toLowerCase()}`} aria-pressed={isShapeTool(insertTool) && insertTool !== 'line'} {disabled} onclick={() => oninsert(currentShape)}><ShapeIcon size={16} /><span class="dock-label">Shapes</span></Button>
+          <Button kind="icon" class="shape-entry" aria-label={`Insert shapes · ${SHAPE_LABELS[currentShape]}`} title={`Place ${SHAPE_LABELS[currentShape].toLowerCase()}`} aria-pressed={isShapeTool(insertTool) && insertTool !== 'line'} {disabled} onclick={() => oninsert(currentShape)}><ShapeIcon size={16} /><span class="dock-label">Shapes</span></Button>
           <ActionMenu class="shape-options" iconOnly label="More shapes" {disabled} items={SHAPE_TOOLS.filter(tool=>tool!=='line').map(tool=>({label:SHAPE_LABELS[tool],icon:shapeToolIcons[tool],shortcut:tool==='rect'?'R':undefined,checked:currentShape===tool,onselect:()=>{lastShape=tool;oninsert(tool);}}))}><ChevronUp size={13} /></ActionMenu>
         </div>
-        <LineTools onmousedown={preserveDraft} active={insertTool==='line'} {disabled} oninsert={()=>oninsert('line')}/>
+        <LineTools active={insertTool==='line'} {disabled} oninsert={()=>oninsert('line')}/>
         {/snippet}
         {#snippet resources()}
         {#each resourceTools as tool}

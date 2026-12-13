@@ -1,7 +1,7 @@
 import type {Deck,SlideElement} from './model';
 import type {Operation} from './operations';
 import {selectionBounds,type Bounds} from './interactions';
-import {selectionRoots,descendants,groupBox,arrangementParent} from './container-tree';
+import {selectionRoots,createContainerTree,groupBox,arrangementParent} from './container-tree';
 import {contentBounds} from './page-layout-geometry';
 import {layoutArrangement,layoutArrangementOperations} from './arrangement-layout';
 
@@ -11,10 +11,11 @@ export type AlignmentDirection = 'left' | 'center' | 'right' | 'top' | 'middle' 
 export type ArrangementUnit = {elements: SlideElement[]; bounds: Bounds};
 export function arrangementUnits(deck: Deck, slideId: string, ids: string[],context=''): ArrangementUnit[] {
   const slide=deck.slides.find(s=>s.id===slideId);if(!slide)return[];
-  return selectionRoots(slide,ids,context).flatMap(id=>{
-    const children=descendants(slide,id),elements=children.length?children:slide.elements.filter(e=>e.id===id);
+  const tree=createContainerTree(slide);
+  return selectionRoots(slide,ids,context,tree).flatMap(id=>{
+    const children=tree.descendants(id),leaf=tree.elements.get(id),elements=children.length?children:leaf?[leaf]:[];
     if(elements.some(e=>e.locked))return[];
-    const visible=elements.filter(e=>!e.hidden),bounds=children.length?groupBox(slide,id):selectionBounds(visible);
+    const visible=elements.filter(e=>!e.hidden),bounds=tree.layouts.get(id)??selectionBounds(visible);
     return visible.length&&bounds?[{elements,bounds}]:[];
   });
 }
@@ -31,7 +32,7 @@ export function alignElements(deck: Deck, slideId: string, ids: string[], direct
   const flow=layoutArrangement(slide,ids,context);if(flow)return layoutArrangementOperations(slideId,flow,direction);
   // Legacy callers retain page alignment for a single unit; UI passes an explicit reference.
   const target = reference === 'auto' ? units.length === 1 ? 'page' : 'selection' : reference;
-  const parent=arrangementParent(slide,ids,context),group=parent&&groupBox(slide,parent);
+  const parent=target==='group'&&arrangementParent(slide,ids,context),group=parent&&groupBox(slide,parent);
   const box = target === 'group'&&group?group:target === 'page' ? {x: 0, y: 0, w: deck.width, h: deck.height} : target === 'content' ? contentBounds(deck,slide) : {x:Math.min(...units.map(u=>u.bounds.x)),y:Math.min(...units.map(u=>u.bounds.y)),w:Math.max(...units.map(u=>u.bounds.x+u.bounds.w))-Math.min(...units.map(u=>u.bounds.x)),h:Math.max(...units.map(u=>u.bounds.y+u.bounds.h))-Math.min(...units.map(u=>u.bounds.y))};
   return units.flatMap(unit => {
     const b = unit.bounds; let dx = 0, dy = 0;

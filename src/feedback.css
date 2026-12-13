@@ -45,11 +45,11 @@
 :root .resource-skeleton > div { animation: none; }
 
 /* Choice feedback preserves the current selection through hover and press. */
-:is(.appearance-options, .palette-options, .quick-palette, .settings-layout nav) > button { --feedback-rest: transparent; }
-:is(.appearance-options, .palette-options, .settings-layout nav) > button[aria-pressed='true'] { --feedback-rest: var(--state-selected); }
-:root :is(.appearance-options, .palette-options, .quick-palette, .settings-layout nav) > button:is(:disabled, [aria-disabled='true']):is(:hover, :active) { background: var(--feedback-rest); }
-:root :is(.appearance-options, .palette-options, .quick-palette, .settings-layout nav) > button:not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
-:root :is(.appearance-options, .palette-options, .quick-palette, .settings-layout nav) > button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):active { background: var(--state-selected-active); }
+:is(.appearance-options, .settings-layout nav) > button { --feedback-rest: transparent; }
+:is(.appearance-options, .settings-layout nav) > button[aria-pressed='true'] { --feedback-rest: var(--state-selected); }
+:root :is(.appearance-options, .settings-layout nav) > button:is(:disabled, [aria-disabled='true']):is(:hover, :active) { background: var(--feedback-rest); }
+:root :is(.appearance-options, .settings-layout nav) > button:not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
+:root :is(.appearance-options, .settings-layout nav) > button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):active { background: var(--state-selected-active); }
 :root .seg button:not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
 :root .seg:not([data-ui-indicator]) button:is([aria-pressed='true'],[aria-checked='true']):not(:disabled):not([aria-disabled='true']):active { background: var(--state-selected-active); }
 :root :is(.doc-library-open, .welcome-template):not(:disabled):not([aria-disabled='true']):active { background: var(--state-active); }
@@ -105,7 +105,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   :root :is(.icon-btn.on, .icon-btn.active, .text-btn.active, .icon-btn[aria-pressed='true'], .text-btn[aria-pressed='true'], .ui-filter-chip[aria-pressed='true']):not(:disabled):not([aria-disabled='true']):not(:active):hover { background: var(--state-selected-hover); }
-  :root :is(.appearance-options, .palette-options, .settings-layout nav) > button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):hover:not(:active) { background: var(--state-selected-hover); }
+  :root :is(.appearance-options, .settings-layout nav) > button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):hover:not(:active) { background: var(--state-selected-hover); }
   :root :is(.number-field, .color-field, .ui-property-input, .font-trigger, .ui-search-field, .doc-library-search, .layer-search-field, .font-query, .font-dropdown-search, .resource-query):not(.dimensions-linked .number-field):not(:disabled):not([aria-disabled='true']):not(:has(input:is(:disabled, [aria-disabled='true']))):hover { background: var(--field-surface-hover); }
   :root .color-clear:not(:disabled):hover:not(:active) { background: var(--state-hover); color: var(--text-primary); }
   :root :is(.transition-option, .layout-style-options > button)[aria-pressed='true']:not(:disabled):not(:active):hover { background: var(--state-selected-hover); }
@@ -113,7 +113,7 @@
   .resource-tile:not(.selected):not(.picked) .resource-preview-button:not(:disabled):hover .resource-thumb { outline: 1px solid var(--border-strong); outline-offset: -1px; }
 }
 @media (hover: none) {
-  :root :is(.appearance-options, .palette-options, .quick-palette, .settings-layout nav) > button:hover:not(:active) { background: var(--feedback-rest); }
+  :root :is(.appearance-options, .settings-layout nav) > button:hover:not(:active) { background: var(--feedback-rest); }
   :root .icon-btn:hover:not(:active):not(:focus-visible):not(.on):not(.layer-state):not([aria-pressed='true']):not([aria-pressed='mixed']) { color: var(--text-secondary); }
   :root :is(.transition-option, .layout-style-options > button):hover:not(:active) { background: var(--feedback-rest); border-color: var(--feedback-border); }
   /* Touch retains pressed, selected and keyboard feedback without sticky hover. */
@@ -137,7 +137,7 @@
 @media (forced-colors: active) {
   :root :is(.editor-app, .modal, [popover], .brand-guide) :is(button, input, select, textarea):disabled:not([aria-busy='true']) { opacity: 1; color: GrayText; }
   :root :is(.editor-app, .modal, [popover], .brand-guide) :focus-visible { outline-color: Highlight; }
-  :root :is(.icon-btn, .text-btn, .ui-filter-chip, .seg button, .appearance-options > button, .palette-options > button, .quick-palette > button, .settings-layout nav > button)[aria-pressed='true']:not(:focus-visible) { outline: 1px solid Highlight; outline-offset: -2px; }
+  :root :is(.icon-btn, .text-btn, .ui-filter-chip, .seg button, .appearance-options > button, .settings-layout nav > button)[aria-pressed='true']:not(:focus-visible) { outline: 1px solid Highlight; outline-offset: -2px; }
 }
 
 .skip-link{position:fixed;top:12px;left:12px;z-index:2000;translate:0 -160%;padding:8px 12px;background:var(--surface-overlay);border:1px solid var(--border-default);border-radius:var(--r-control)}.skip-link:focus{translate:none;outline:2px solid var(--accent-line);outline-offset:2px}.property-panel:focus-visible{outline:2px solid var(--accent-line);outline-offset:-2px}
@@ -191,7 +191,6 @@
 @media(forced-colors:active) {
   :root :is(.editor-app,.modal,[popover]) svg.lucide-icon { color:inherit; }
   :root .seg[data-ui-indicator]::before { background:Highlight; forced-color-adjust:none; }
-  :is(.palette-swatch,.quick-palette>button>span) { --palette-swatch-edge:CanvasText; forced-color-adjust:none; }
   :root :is(.seg,.property-choice,.picker-modes) button:is([aria-pressed='true'],[aria-checked='true'],[aria-selected='true']) { color:HighlightText; background:Highlight; forced-color-adjust:none; }
 }
 

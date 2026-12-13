@@ -13,13 +13,6 @@
     resetScroll();
     input?.focus({ preventScroll: true });
   }
-  function searchKey(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || !query || event.isComposing || event.keyCode === 229) return;
-    event.preventDefault();
-    event.stopPropagation();
-    clearSearch();
-  }
-
   const sections: ShortcutSections = [
     ['Clipboard and movement', [
       ['Option + Drag', 'Duplicate objects or slide thumbnails'],
@@ -152,7 +145,7 @@
 <div class="shortcut-search">
   <SearchField label="Search shortcuts" placeholder="Search actions or keys…" data-dialog-autofocus
     onready={node => node.focus({ preventScroll: true })} spellcheck={false} bind:input bind:value={query}
-    onkeydown={searchKey} oninput={resetScroll} onclear={clearSearch} clearLabel="Clear shortcut search"
+    clearOnEscape oninput={resetScroll} onclear={clearSearch} clearLabel="Clear shortcut search"
     count={filtered.reduce((n, [, rows]) => n + rows.length, 0)} />
 </div>
 <p class="hint">Click the canvas for drawing and alignment shortcuts. On Windows and Linux, use Ctrl for ⌘ and Alt for ⌥ Option.</p>

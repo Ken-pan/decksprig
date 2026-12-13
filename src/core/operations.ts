@@ -10,7 +10,7 @@ import { editedTextStyle } from './text-editing';
 import { ElementSchema, SlideSchema, DeckSchema, PageElementsSchema, GroupLayoutSchema, GroupSchema, OnlineFontSchema, DocumentFontSchema, validateDeck, assertDeckInvariants, type Deck, type SlideElement } from './model';
 import {setSlidePageElements, refreshPageElements} from './page-elements';
 import { resolveGroupLayouts, dragLayoutMember, manualLayoutSizing } from './object-layout';
-import {slideGroups,descendants,directMembers,selectionRoots,ancestorIds,groupBox} from './container-tree';
+import {slideGroups,descendants,directMembers,createContainerTree,ancestorIds} from './container-tree';
 import { manualTextSizing, resolveTextElement, browserTextSize, type TextSizeMeasure } from './text-layout';
 import { DesignSystemSchema } from './design-system-schema';
 import { applyDeckDesignSystem, deckDesignSystem, styleOverrides, styleSlide } from './deck-design-system';
@@ -24,9 +24,13 @@ import {isShape} from './shapes';
 import {createRevisionValidator,isOwnedDocumentData} from './document-revision';
 
 const patch = z.extend(patchSchema(z.omit(ElementSchema, {id: true, type: true})), {type:z.optional(ElementSchema.shape.type)});
+const updateElement = z.strictObject({op: z.literal('update_element'), slideId: z.string(), elementId: z.string(), patch, unset:z.optional(z.array(z.enum(['crop','resource','src','imageSize'])).check(z.maxLength(4)))});
+// Pointer and arrow moves only supply x/y. Keep the same strict operation
+// envelope and validators without walking every optional style field.
+const positionUpdate = z.extend(updateElement, {patch: z.pick(patch, {x: true, y: true})});
 export const OperationSchema = z.discriminatedUnion('op', [
   z.strictObject({op: z.literal('set_page_elements'), settings: PageElementsSchema, slideIds: z.optional(z.array(z.string()).check(z.minLength(1),z.maxLength(500)))}),
-  z.strictObject({op: z.literal('update_element'), slideId: z.string(), elementId: z.string(), patch, unset:z.optional(z.array(z.enum(['crop','resource','src','imageSize'])).check(z.maxLength(4)))}),
+  updateElement,
   z.strictObject({op: z.literal('add_element'), slideId: z.string(), element: ElementSchema}),
   z.strictObject({op: z.literal('delete_element'), slideId: z.string(), elementId: z.string()}),
   z.strictObject({op: z.literal('update_slide'), slideId: z.string(), patch: patchSchema(z.omit(SlideSchema, {id: true, title: true, elements: true, source: true, autoLayouts: true, groups: true}))}),
@@ -80,9 +84,26 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
     }
     return next.slides[index];
   }
+  // Reordering, filtering and styling replace the array. Appends change
+  // its length. Ordinary updates keep the ID and slot, so a batch needs
+  // only one scan. Preserve first-match semantics until validation.
+  const positions = new WeakMap<SlideElement[], Map<string, number>>();
+  function position(elements: SlideElement[], id: string) {
+    if (operations.length < 4 || elements.length < 32) return elements.findIndex(e => e.id === id);
+    let index = positions.get(elements);
+    if (!index || index.size !== elements.length) {
+      index = new Map();
+      for (let i = elements.length - 1; i >= 0; i--) index.set(elements[i].id, i);
+      positions.set(elements, index);
+    }
+    return index.get(id) ?? -1;
+  }
   const resize = new Set<string>();
-  for (const raw of operations) {
-    const op = OperationSchema.parse(raw);
+  const deleting = new Set<string>();
+  for (const [index, raw] of operations.entries()) {
+    const moving = raw?.op === 'update_element' && raw.patch && typeof raw.patch === 'object'
+      && Object.keys(raw.patch).every(key => key === 'x' || key === 'y');
+    const op: Operation = moving ? positionUpdate.parse(raw) : OperationSchema.parse(raw);
     if (op.op === 'set_page_elements') {
       if (op.slideIds?.some(id => !next.slides.some(s => s.id === id))) throw new Error('Slide no longer exists');
       if (actor === 'ai' && next.slides.some(s => (!op.slideIds || op.slideIds.includes(s.id)) && s.elements.some(e => e.pageElement && e.locked))) throw new Error('AI cannot change locked page elements.');
@@ -145,10 +166,10 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
     }
     if (op.op === 'set_group_layout' || op.op === 'remove_group_layout') {
       const groupId = op.op === 'set_group_layout' ? op.layout.id : op.groupId;
-      const members = directMembers(slide,groupId);
-      if (!members.length) throw new Error('Select a group before editing auto layout.');
+      const members = new Set(directMembers(slide,groupId).map(e=>e.id));
+      if (!members.size) throw new Error('Select a group before editing auto layout.');
       if (descendants(slide,groupId).some(e => e.locked)) throw new Error('Unlock all group members before changing auto layout.');
-      if (op.op === 'set_group_layout' && (op.layout.order.length !== members.length || new Set(op.layout.order).size !== members.length || op.layout.order.some(id => !members.some(e => e.id === id)))) throw new Error('Auto layout order must include each group member exactly once.');
+      if (op.op === 'set_group_layout' && (op.layout.order.length !== members.size || new Set(op.layout.order).size !== members.size || op.layout.order.some(id => !members.has(id)))) throw new Error('Auto layout order must include each group member exactly once.');
       slide.autoLayouts = (slide.autoLayouts ?? []).filter(l => l.id !== groupId);
       if (op.op === 'set_group_layout') slide.autoLayouts.push(op.layout);
       if (!slide.autoLayouts.length) delete slide.autoLayouts;
@@ -185,21 +206,36 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
     }
     if (op.op === 'reorder_elements') { slide.elements = reorder(slide.elements, op.ids); continue; }
     if (op.op === 'add_element') { slide.elements.push(op.element); resize.add(op.element.id); continue; }
-    const elementIndex = slide.elements.findIndex(e => e.id === op.elementId);
+    const elementIndex = position(slide.elements, op.elementId);
     if (elementIndex < 0) throw new Error('Element no longer exists');
     const previous=slide.elements[elementIndex];
-    const geometryOnly=immutable&&op.op==='update_element'&&!op.unset?.length&&isOwnedDocumentData(previous)&&Object.keys(op.patch).every(key=>['x','y','rotation','flipX','flipY'].includes(key));
+    if (op.op === 'delete_element') {
+      // Validate in order, but compact the array once per consecutive run.
+      if (deleting.has(op.elementId)) throw new Error('Element no longer exists');
+      if (previous.locked) throw new Error('This layer is locked. Unlock it to edit.');
+      deleting.add(op.elementId);
+      const following = operations[index + 1];
+      if (following?.op !== 'delete_element' || following.slideId !== slide.id) {
+        slide.elements = slide.elements.filter(e => !deleting.has(e.id));
+        deleting.clear();
+      }
+      continue;
+    }
+    const geometryOnly=immutable&&!op.unset?.length&&isOwnedDocumentData(previous)&&Object.keys(op.patch).every(key=>['x','y','rotation','flipX','flipY'].includes(key));
+    if (geometryOnly && !previous.locked && !Object.hasOwn(previous,'layoutItem')) {
+      slide.elements[elementIndex] = {...previous, ...op.patch};
+      continue;
+    }
     const e = geometryOnly?{...previous}:cloneDocumentData(previous);
     slide.elements[elementIndex] = e;
-    if (op.op === 'update_element' && op.patch.prototype && e.type !== 'prototype') throw new Error('Only prototype objects support embed links.');
-    if(op.op==='update_element'&&op.patch.type){
+    if (op.patch.prototype && e.type !== 'prototype') throw new Error('Only prototype objects support embed links.');
+    if(op.patch.type){
       if(!isShape(e)||!isShape({type:op.patch.type}))throw new Error('Only shapes can change shape type.');
       if(op.patch.type!=='rect')op.patch.shape=undefined;
     }
-    if (e.locked && (actor === 'ai' || op.op === 'delete_element' || Object.keys(op.patch).some(k => k !== 'locked'))) throw new Error('This layer is locked. Unlock it to edit.');
-    if (actor === 'ai' && op.op === 'update_element' && op.patch.locked === false) throw new Error('AI cannot unlock layers');
-    if (op.op === 'delete_element') slide.elements = slide.elements.filter(e => e.id !== op.elementId);
-    else {
+    if (e.locked && (actor === 'ai' || Object.keys(op.patch).some(k => k !== 'locked'))) throw new Error('This layer is locked. Unlock it to edit.');
+    if (actor === 'ai' && op.patch.locked === false) throw new Error('AI cannot unlock layers');
+    {
       const binding=styleOverrides(e,op.patch);if(binding)e.design=binding;
       op.patch = manualTextSizing(e, manualLayoutSizing(e, op.patch));
       // Legacy snapshots predate this policy in their geometry fingerprint.
@@ -245,7 +281,7 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
   }
   const contentEdits=new Set(operations.flatMap(op=>op.op==='update_element'&&(op.patch.text!==undefined||op.patch.src!==undefined)?[op.elementId]:[]));
   next.slides=next.slides.map(s=>{
-    if(!writable.has(s))return s;
+    if(!writable.has(s)||!s.template||s.source)return s;
     const before=deck.slides.find(v=>v.id===s.id);
     const deleted=operations.some(op=>op.op==='delete_element'&&op.slideId===s.id&&before?.elements.some(e=>e.id===op.elementId&&e.type==='image'));
     const result=adaptTemplateText(adaptLedgerThresholds(s,before,contentEdits,resize),contentEdits,deleted,next);
@@ -254,10 +290,18 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
   });
   for(const s of next.slides)if(writable.has(s)) {
     // Remove empty containers bottom-up, then reconcile direct membership in one transaction.
-    let groups=s.groups??[];
-    for(let pass=0;pass<32;pass++){const retained=groups.filter(g=>s.elements.some(e=>e.group===g.id)||groups.some(child=>child.parent===g.id));if(retained.length===groups.length)break;groups=retained;}
-    if(s.groups)s.groups=groups.length?groups:undefined;
-    if(s.autoLayouts)s.autoLayouts=s.autoLayouts.map(l=>{const ids=directMembers(s,l.id).map(e=>e.id);return {...l,order:[...l.order.filter(id=>ids.includes(id)),...ids.filter(id=>!l.order.includes(id))]};}).filter(l=>l.order.length);
+    if(s.groups){
+      const occupied=new Set(s.elements.map(e=>e.group));
+      let groups=s.groups;
+      for(let pass=0;pass<32;pass++){
+        const parents=new Set(groups.map(g=>g.parent));
+        const retained=groups.filter(g=>occupied.has(g.id)||parents.has(g.id));
+        if(retained.length===groups.length)break;
+        groups=retained;
+      }
+      s.groups=groups.length?groups:undefined;
+    }
+    if(s.autoLayouts)s.autoLayouts=s.autoLayouts.map(l=>{const ids=new Set(directMembers(s,l.id).map(e=>e.id));const retained=l.order.filter(id=>ids.delete(id));return {...l,order:[...retained,...ids]};}).filter(l=>l.order.length);
     if(!s.autoLayouts?.length)delete s.autoLayouts;
   }
   // Reject cycles and invalid references before recursive measurement.
@@ -269,6 +313,7 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
     const before = deck.slides.find(v => v.id === s.id);
     // Uniform movement of every visible child translates the group's frame.
     // Individual geometry edits are resolved back into the persistent flow.
+    const current = new Map(s.elements.map(e=>[e.id,e]));
     const autoLayouts = s.autoLayouts.map(l => {
       if (operations.some(op => op.op === 'set_group_layout' && op.slideId === s.id && op.layout.id === l.id)) return l;
       const previous = before?.autoLayouts?.find(v => v.id === l.id);
@@ -277,10 +322,10 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
       // Native content adaptation has already positioned its saved frame.
       // Applying the child delta again would translate a one-item flow twice.
       if(Math.abs(l.x-previous.x)+Math.abs(l.y-previous.y)>.0001)return l;
-      const first = s.elements.find(e => e.id === members[0].id);
+      const first = current.get(members[0].id);
       if (!first) return l;
       const dx = first.x - members[0].x, dy = first.y - members[0].y;
-      if (Math.abs(dx) + Math.abs(dy) < .0001 || !members.every(e => {const v=s.elements.find(v=>v.id===e.id);return v&&v.group===e.group&&Math.abs(v.x-e.x-dx)<.0001&&Math.abs(v.y-e.y-dy)<.0001;})) return l;
+      if (Math.abs(dx) + Math.abs(dy) < .0001 || !members.every(e => {const v=current.get(e.id);return v&&v.group===e.group&&Math.abs(v.x-e.x-dx)<.0001&&Math.abs(v.y-e.y-dy)<.0001;})) return l;
       return {...l, x:l.x+dx, y:l.y+dy};
     });
     return resolveGroupLayouts({...s, autoLayouts}, true, e=>resolveTextElement(e,next,measure));
@@ -323,11 +368,11 @@ function executeOperations(deck: Deck, operations: Operation[], baseRevision: nu
 // Review copy lives in proposal-copy and loads with the AI panel; transactions
 // must not pull that optional presentation layer into the editor startup graph.
 export function moveElements(deck: Deck, slideId: string, ids: string[], dx: number, dy: number,context=''): Operation[] {
-  ids=selectionMembers(deck.slides.find(s=>s.id===slideId)!,ids,false,context).map(e=>e.id);if(!ids.length)return[];
-  const reorder = dragLayoutMember(deck.slides.find(s => s.id === slideId)!, ids, dx, dy,context);
-  if (reorder) return reorder;
-  const slide=deck.slides.find(s=>s.id===slideId)!;
-  const selected=new Set(ids);for(const id of selectionRoots(slide,ids,context))for(const e of descendants(slide,id))selected.add(e.id);
-  return slide.elements.filter(e=>selected.has(e.id)).map(e=>({op:'update_element',slideId,elementId:e.id,patch:{x:e.x+dx,y:e.y+dy}}));
+  const slide=deck.slides.find(s=>s.id===slideId)!,tree=createContainerTree(slide);
+  const members=selectionMembers(slide,ids,false,context,tree);
+  if(!members.length)return [];
+  const reorder=dragLayoutMember(slide,members.map(e=>e.id),dx,dy,context,tree);
+  if(reorder)return reorder;
+  return members.map(e=>({op:'update_element',slideId,elementId:e.id,patch:{x:e.x+dx,y:e.y+dy}}));
 }
 export type {AlignmentReference,AlignmentDirection,ArrangementUnit} from './arrangement-operations';

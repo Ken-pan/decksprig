@@ -34,6 +34,12 @@ export function editorToolbar(node: HTMLElement) {
     }
     if (repairFocus) (current ?? node.closest<HTMLElement>('.canvas-stage'))?.focus({preventScroll: true});
   }
+  // WebKit can blur the text editor on mousedown and replace this row
+  // before mouseup. Let the command or the opened popup take focus on click.
+  function preserveDraft(event: MouseEvent) {
+    if (event.button !== 0 || !(event.target instanceof Element) || !event.target.closest('button') || event.target.closest('[popover]')) return;
+    if (document.activeElement?.closest('.canvas-stage [contenteditable="true"], .canvas-stage .insertion-text-draft')) event.preventDefault();
+  }
   function trackFocus(event: FocusEvent) { ownsFocus = event.target instanceof HTMLButtonElement && controls().includes(event.target); }
   function focus(event: FocusEvent) {
     if (event.target instanceof HTMLButtonElement && controls().includes(event.target)) { current = event.target; sync(); }
@@ -48,9 +54,10 @@ export function editorToolbar(node: HTMLElement) {
   }
   const observer = new MutationObserver(sync);
   observer.observe(node, {subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'class', 'style', 'inert']});
+  if (node.matches('.canvas-insert-dock')) node.addEventListener('mousedown', preserveDraft);
   node.addEventListener('focusin', focus); node.addEventListener('keydown', key);
   document.addEventListener('focusin', trackFocus);
   window.addEventListener('resize', sync);
   sync();
-  return {destroy() { observer.disconnect(); node.removeEventListener('focusin', focus); node.removeEventListener('keydown', key); document.removeEventListener('focusin', trackFocus); window.removeEventListener('resize', sync); }};
+  return {destroy() { observer.disconnect(); node.removeEventListener('mousedown', preserveDraft); node.removeEventListener('focusin', focus); node.removeEventListener('keydown', key); document.removeEventListener('focusin', trackFocus); window.removeEventListener('resize', sync); }};
 }

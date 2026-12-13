@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { palettes } from './ui/palettes';
+  import InterfacePreferences from './InterfacePreferences.svelte';
   import Notice from './ui/Notice.svelte';
   import AsyncFeature from './AsyncFeature.svelte';
-  import { Monitor, PanelLeft, PanelRight, Sparkles, AppWindow, Link2, Info, Check, BookOpen, ExternalLink, ArrowRight } from '@lucide/svelte';
+  import { Monitor, Sparkles, AppWindow, Link2, Info, BookOpen, ExternalLink, ArrowRight } from '@lucide/svelte';
   import BrandLockup from './BrandLockup.svelte';
   import { isBrowserEdition } from '../core/runtime';
   import { BRAND } from '../branding';
-  import { Button, Checkbox, CheckboxGroup, Disclosure, Field, SegmentedControl } from './ui';
+  import { Button, Disclosure, Field, PreferenceGroup } from './ui';
   import { uiChange, type UIMotionPreference } from '../ui-motion';
   import type { AISettings } from '../../server/ai';
   let {compact = false, onMoreSettings, settingsTab, onTab, theme, palette, uiMotion, leftOpen, rightOpen, setPaneVisibility, onTheme, onPalette, onMotion, aiSettings, onAISettings, serverConfigured, aiModels, aiConnection, modelsBusy = false, modelsFailed = false, applyAppearance, findAIModels, onOpenAI, aiOpenLabel = 'Open AI editor', prototypeClientId, onPrototypeClientId, onPrototype, hasDocument, previewing, onLibrary, onHelp}: {
@@ -23,48 +23,57 @@
   let figmaControlsOpen=$state(false);
   $effect(()=>{if(hasPrototypeClientId)figmaControlsOpen=true;});
   const mcpConfig = isBrowserEdition ? null : {mcpServers:{'deck-studio':{command:'npm',args:['--prefix','/absolute/path/to/decksprig','run','--silent','mcp'],env:{DECK_STUDIO_DATA:'/absolute/path/to/decksprig/.data'}}}};
-  const appearances = [{id: 'light', label: 'Light'}, {id: 'dark', label: 'Dark'}, {id: 'system', label: 'System'}];
+  const categories = [
+    { id: 'appearance', label: 'Interface', icon: Monitor },
+    { id: 'ai', label: 'AI models', icon: Sparkles },
+    { id: 'embeds', label: 'Prototypes', ariaLabel: 'Prototypes and embed settings', icon: AppWindow },
+    ...(isBrowserEdition ? [] : [{ id: 'agents', label: 'Agents', ariaLabel: 'Agents and MCP connection settings', icon: Link2 }]),
+    { id: 'storage', label: 'Storage', icon: BookOpen },
+    { id: 'about', label: 'About', icon: Info }
+  ];
 </script>
+
+{#snippet preferences()}
+  <InterfacePreferences {compact} {theme} {palette} {uiMotion} {leftOpen} {rightOpen}
+    {onTheme} {onPalette} {onMotion} {setPaneVisibility}/>
+{/snippet}
 
 {#if compact}
   <div class="quick-settings ui-control-surface ui-property-surface">
-    <section class="quick-settings-group" aria-label="Appearance">
-      <h3>Appearance</h3>
-      <SegmentedControl label="Appearance" options={appearances.map(({id, label}) => ({value: id, label}))} value={theme} onchange={onTheme} />
-    </section>
-    <section class="quick-settings-group" aria-label="Accent color">
-      <div class="quick-settings-label"><h3>Accent color</h3><span aria-live="polite">{palettes.find(option => option.id === palette)?.label}</span></div>
-      <div class="quick-palette" role="group" aria-label="Accent color">
-        {#each palettes as option}<button type="button" aria-label={option.label} title={option.label} aria-pressed={palette === option.id} onclick={() => onPalette(option.id)}><span style:background={option.color} aria-hidden="true">{#if palette === option.id}<Check data-ui-marker size={14} />{/if}</span></button>{/each}
-      </div>
-    </section>
-    <section class="quick-settings-group" aria-label="Workspace panels">
-      <h3>Workspace panels</h3>
-      <CheckboxGroup label="Workspace panels" columns={2}>
-        <Checkbox label="Slides" checked={leftOpen} onchange={event => setPaneVisibility('left', event.currentTarget.checked)} />
-        <Checkbox label="Editing panel" checked={rightOpen} onchange={event => setPaneVisibility('right', event.currentTarget.checked)} />
-      </CheckboxGroup>
-    </section>
-    <div class="quick-settings-more ui-popover-more"><Button variant="quiet" onclick={onMoreSettings}>More settings…<ArrowRight size={16} /></Button></div>
+    {@render preferences()}
+    <div class="quick-settings-more ui-popover-more">
+      <Button variant="quiet" onclick={onMoreSettings}>More settings…<ArrowRight size={16}/></Button>
+    </div>
   </div>
 {:else}
-<div class="settings-frame"><div class="settings-layout ui-control-surface ui-property-surface"><nav aria-label="Settings categories">{#each [{id:'appearance',label:'Interface',icon:Monitor},{id:'ai',label:'AI models',icon:Sparkles},{id:'embeds',label:'Prototypes',ariaLabel:'Prototypes and embed settings',icon:AppWindow},...(isBrowserEdition?[]:[{id:'agents',label:'Agents',ariaLabel:'Agents and MCP connection settings',icon:Link2}]),{id:'storage',label:'Storage',icon:BookOpen},{id:'about',label:'About',icon:Info}] as tab}<button class:active={settingsTab===tab.id} aria-pressed={settingsTab===tab.id} aria-label={tab.ariaLabel ?? tab.label} title={tab.ariaLabel} onclick={()=>onTab(tab.id)}><tab.icon size={16} />{tab.label}</button>{/each}</nav><div class="settings-body" use:uiChange={settingsTab}>
+  <div class="settings-frame">
+    <div class="settings-layout ui-control-surface ui-property-surface">
+      <nav aria-label="Settings categories">
+        {#each categories as tab}
+          <button class:active={settingsTab === tab.id} aria-pressed={settingsTab === tab.id}
+            aria-label={tab.ariaLabel ?? tab.label} title={tab.ariaLabel}
+            onclick={event => {
+              event.currentTarget.closest('.modal-body')?.scrollTo({top: 0});
+              onTab(tab.id);
+            }}>
+            <tab.icon size={16}/>{tab.label}
+          </button>
+        {/each}
+      </nav>
+      <div class="settings-body" use:uiChange={settingsTab}>
         {#if settingsTab==='appearance'}
           <h3>Interface and workspace</h3>
-          <section class="appearance-section"><h4 id="workspace-panes-label">Workspace panels</h4><div class="workspace-pane-options" role="group" aria-labelledby="workspace-panes-label"><label class="ui-property-check"><span><PanelLeft size={16}/>Slides</span><input type="checkbox" checked={leftOpen} onchange={event=>setPaneVisibility('left',event.currentTarget.checked)}/></label><label class="ui-property-check"><span><PanelRight size={16}/>Editing panel</span><input type="checkbox" checked={rightOpen} onchange={event=>setPaneVisibility('right',event.currentTarget.checked)}/></label></div></section>
-          <section class="appearance-section"><h4 id="appearance-label">Appearance</h4><SegmentedControl class="seg-compact" label="Appearance" options={appearances.map(({id,label})=>({value:id,label}))} value={theme} onchange={onTheme} /></section>
-          <section class="appearance-section"><h4 id="palette-label">Accent color</h4><div class="palette-options" role="group" aria-labelledby="palette-label">{#each palettes as option}<button aria-pressed={palette===option.id} onclick={()=>onPalette(option.id)}><span class="palette-swatch" style:background={option.color} aria-hidden="true"></span><span>{option.label}</span>{#if palette===option.id}<Check data-ui-marker size={14}/>{/if}</button>{/each}</div></section>
-          <section class="appearance-section"><h4 id="ui-motion-label">Interface motion</h4><SegmentedControl class="seg-compact" label="Interface motion" options={[{value:'system',label:'System'},{value:'reduced',label:'Reduce motion'}]} value={uiMotion} onchange={value=>onMotion(value as UIMotionPreference)}/><p class="hint settings-control-hint">Does not affect slide animations.</p></section>
+          {@render preferences()}
           <p class="hint settings-footnote">Saved in this browser.</p>
         {:else if settingsTab==='ai'}
           <h3>AI models</h3>
-          <section class="settings-section" aria-labelledby="ai-connection-label"><h4 id="ai-connection-label">Connect provider</h4>
+          <PreferenceGroup title="Connect provider">
             <Field label="Provider type">{#snippet children(control)}<select {...control} class="ui-property-input" aria-label="AI provider type" disabled={modelsBusy} value={aiSettings.provider} onchange={event=>onAISettings({provider:event.currentTarget.value as AISettings['provider']})}><option value="compatible">{isBrowserEdition?'OpenAI-compatible':'Local / OpenAI-compatible'}</option><option value="openai">OpenAI Responses API</option></select>{/snippet}</Field>
             {#if aiSettings.provider==='compatible'}<Field label="API base URL">{#snippet children(control)}<input {...control} class="ui-property-input" aria-label="AI API base URL" disabled={modelsBusy} value={aiSettings.baseUrl} onchange={event=>onAISettings({baseUrl:event.currentTarget.value})} placeholder={isBrowserEdition?'https://api.example.com/v1':'http://127.0.0.1:11434/v1'} spellcheck="false"/>{/snippet}</Field>{/if}
             <Field label="API key" hint="Used for this session only.">{#snippet children(control)}<input {...control} class="ui-property-input" aria-label="API key" disabled={modelsBusy} type="password" value={aiSettings.apiKey} oninput={event=>onAISettings({apiKey:event.currentTarget.value})} autocomplete="off" placeholder="Enter a key if required"/>{/snippet}</Field>
             <p class="hint settings-connection-state">{serverConfigured?'A key is already available.':aiSettings.provider==='compatible'?'Local models may not need a key.':'Enter your provider’s API key.'}</p>
-          </section>
-          <section class="settings-section" aria-labelledby="ai-model-label"><h4 id="ai-model-label">Choose model</h4><Field label="Model name">{#snippet children(control)}<input {...control} class="ui-property-input" aria-label="Model name" disabled={modelsBusy} list="available-ai-models" value={aiSettings.model} oninput={event=>onAISettings({model:event.currentTarget.value})} placeholder="Provider’s model name" spellcheck="false"/>{/snippet}</Field><datalist id="available-ai-models">{#each aiModels as model}<option value={model}></option>{/each}</datalist><Button variant="quiet" busy={modelsBusy} onclick={findAIModels}>Find models</Button>{#if aiConnection}<Notice tone={modelsFailed?'error':'info'} title={modelsFailed?'Models could not be found':undefined} message={aiConnection}/>{/if}</section>
+          </PreferenceGroup>
+          <PreferenceGroup title="Choose model"><Field label="Model name">{#snippet children(control)}<input {...control} class="ui-property-input" aria-label="Model name" disabled={modelsBusy} list="available-ai-models" value={aiSettings.model} oninput={event=>onAISettings({model:event.currentTarget.value})} placeholder="Provider’s model name" spellcheck="false"/>{/snippet}</Field><datalist id="available-ai-models">{#each aiModels as model}<option value={model}></option>{/each}</datalist><Button variant="quiet" busy={modelsBusy} onclick={findAIModels}>Find models</Button>{#if aiConnection}<Notice tone={modelsFailed?'error':'info'} title={modelsFailed?'Models could not be found':undefined} message={aiConnection}/>{/if}</PreferenceGroup>
           <div class="settings-actions"><Button variant="primary" onclick={onOpenAI}>{aiOpenLabel}</Button></div>
         {:else if settingsTab==='embeds'}
           <h3>Prototype embeds</h3><p class="hint">Add a share link. Choose Interact while presenting.</p><div class="settings-actions"><Button variant="secondary" disabled={!hasDocument || previewing} onclick={onPrototype}>Add prototype to slide</Button></div>
@@ -76,25 +85,28 @@
         {:else if settingsTab==='about'}
           <div class="brand-about"><BrandLockup size="large" caption={BRAND.description}/><p class="brand-about-intro">{isBrowserEdition?'A browser editor':'A local editor'} for portfolios, reviews, and presentations.</p><dl class="brand-facts"><div><dt>Version</dt><dd>{BRAND.version}</dd></div><div><dt>Workspace</dt><dd>{isBrowserEdition?'Documents and history in this browser':'Local documents and version history'}</dd></div></dl><div class="brand-about-actions"><Button variant="primary" onclick={onLibrary}><BookOpen size={16}/>Open document library</Button><Button variant="secondary" onclick={onHelp}>Keyboard shortcuts</Button></div><p class="brand-about-footnote">{isBrowserEdition?'Export a Deck file (.deck.json) before switching browsers or clearing site data. Documents do not sync automatically.':'Documents are saved on this device.'}</p><div class="brand-about-actions brand-legal-links"><a href="/privacy.html" target="_blank" rel="noopener noreferrer">Data and privacy<ExternalLink size={16}/></a><a href="/licenses.html" target="_blank" rel="noopener noreferrer">Licenses and credits<ExternalLink size={16}/></a></div></div>
         {/if}
-      </div></div></div>
+      </div>
+    </div>
+  </div>
 {/if}
 
 <style>
 .brand-legal-links{margin-top:12px;gap:4px 16px;flex-wrap:wrap}.brand-legal-links a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--text-secondary);font-size:var(--ui-label);white-space:nowrap;text-underline-offset:3px}
 
-.quick-settings { display: flex; flex: none; flex-direction: column; gap: 12px; }
-.quick-settings-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.quick-settings h3 { font-size: var(--ui-label); font-weight: var(--ui-weight-medium); line-height: var(--ui-line-body); margin: 0; color: var(--text-secondary); }
-.quick-settings-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--ui-label); }
-.quick-settings-label > span { color: var(--text-primary); }
+.quick-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.settings-body > :global(.ui-preference) { margin-block: var(--dialog-section-gap); }
+.settings-body > :global(.ui-preference) :global(.hint) { margin: 0; }
+.settings-body > :global(.ui-preference) :global(.ui-button) { justify-self: start; }
+.settings-body .settings-footnote { margin: var(--dialog-section-gap) 0 0; }
+.settings-layout nav { position: sticky; top: 0; }
 .settings-frame{container:settings-content / inline-size;min-width:0}
-.settings-layout{align-items:start}
+/* Keep the category rail still when the next page has a different height.
+   The dialog owns the viewport cap and scrolls its body on short desktops. */
+:global(.modal-body):has(.settings-frame) { height: 36rem; }
+.settings-layout { align-items: start; }
 @container settings-content (max-width:30rem){
   .settings-layout{grid-template-columns:minmax(0,1fr);gap:24px}
-  .settings-layout nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));gap:4px}
+  .settings-layout nav{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));gap:4px}
   .settings-layout nav button{min-width:0;min-height:44px;padding:8px;justify-content:center;white-space:normal;overflow-wrap:anywhere}
-  .settings-body .palette-options{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .settings-body .palette-options button{min-width:0;min-height:44px;padding:8px;gap:8px}
-  .settings-body .palette-options button :global(svg){margin-left:auto;flex:none}
 }
 </style>

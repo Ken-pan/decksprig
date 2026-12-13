@@ -8,8 +8,9 @@ import {fitFlowText} from './flow-text-fit';
 const round = (n: number) => Math.round(n * 10000) / 10000;
 const offset = (space: number, align: 'start' | 'center' | 'end') => Math.max(0, space) * (align === 'end' ? 1 : align === 'center' ? .5 : 0);
 export function selectedLayout(slide: Slide, ids: string[], context=''): GroupLayout | undefined {
-  if(context)return slide.autoLayouts?.find(l=>l.id===context);
-  const members = slide.elements.filter(e => ids.includes(e.id)),group=members[0]?.group;
+  if(!slide.autoLayouts?.length)return;
+  if(context)return slide.autoLayouts.find(l=>l.id===context);
+  const selected=new Set(ids),members = slide.elements.filter(e => selected.has(e.id)),group=members[0]?.group;
   return group && members.every(e=>e.group===group)?slide.autoLayouts?.find(l=>l.id===group):undefined;
 }
 export function groupMembers(slide: Slide, ids: string[], context=''): SlideElement[] {
@@ -169,12 +170,13 @@ export function resolveGroupLayouts(slide: Slide, enforceLocks = false, measure:
 }
 
 /** Drag an individual child past a neighbor to reorder; dragging the complete group moves its frame. */
-export function dragLayoutMember(slide: Slide, ids: string[], dx: number, dy: number,context=''): Operation[] | undefined {
-  const roots=selectionRoots(slide,ids,context);if(roots.length!==1)return;
+export function dragLayoutMember(slide: Slide, ids: string[], dx: number, dy: number,context='',tree?:ReturnType<typeof createContainerTree>): Operation[] | undefined {
+  if(!slide.autoLayouts?.length)return;
+  const roots=selectionRoots(slide,ids,context,tree);if(roots.length!==1)return;
   const e=slide.elements.find(e=>e.id===roots[0])??groupProxy(slide,roots[0]);
   const l=slide.autoLayouts?.find(l=>l.id===e?.group);
   if(!l||!e)return;
-  const direct=directMembers(slide,l.id),members=l.order.map(id=>direct.find(e=>e.id===id)!).filter(e=>e&&!e.hidden);
+  const direct=new Map(directMembers(slide,l.id).map(e=>[e.id,e])),members=l.order.map(id=>direct.get(id)!).filter(e=>e&&!e.hidden);
   if(members.length===1)return;
   const horizontal=l.direction==='horizontal',axis=horizontal?'x':'y',dimension=horizontal?'w':'h';
   const target=e[axis]+(horizontal?dx:dy)+e[dimension]/2;
@@ -187,6 +189,7 @@ export function dragLayoutMember(slide: Slide, ids: string[], dx: number, dy: nu
     if(row){const before=row.find(v=>x<v.x+v.w/2);index=before?rest.indexOf(before):rest.indexOf(row.at(-1)!)+1;}
   }
   const visible=rest.map(v=>v.id);visible.splice(index<0?visible.length:index,0,e.id);
-  let cursor=0;const order=l.order.map(id=>members.some(v=>v.id===id)?visible[cursor++]:id);
+  const visibleIds=new Set(members.map(e=>e.id));
+  let cursor=0;const order=l.order.map(id=>visibleIds.has(id)?visible[cursor++]:id);
   return order.every((id,i)=>id===l.order[i])?[]:[{op:'set_group_layout',slideId:slide.id,layout:{...l,order}}];
 }

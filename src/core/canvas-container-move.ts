@@ -10,7 +10,7 @@ const contains=(box:Bounds,p:Point)=>p.x>=box.x&&p.y>=box.y&&p.x<=box.x+box.w&&p
 
 /** One geometry/index snapshot per gesture. Slot changes alone regenerate membership operations. */
 export function createCanvasMoveScene(slide:Slide,ids:string[],context='') {
-  const tree=createContainerTree(slide),roots=selectionRoots(slide,ids,context).filter(id=>!tree.elements.get(id)?.locked&&!tree.elements.get(id)?.designPattern&&!tree.stats.get(id)?.locked),picked=new Set(roots);
+  const tree=createContainerTree(slide),roots=selectionRoots(slide,ids,context,tree).filter(id=>!tree.elements.get(id)?.locked&&!tree.elements.get(id)?.designPattern&&!tree.stats.get(id)?.locked),picked=new Set(roots);
   const members=roots.flatMap(id=>tree.groupById.has(id)?tree.descendants(id):tree.elements.has(id)?[tree.elements.get(id)!]:[]),memberIds=new Set(members.map(e=>e.id));
   const parentOf=(id:string)=>tree.elements.get(id)?.group??tree.groupById.get(id)?.parent;
   const parents=roots.map(parentOf),commonParent=parents.length&&parents.every(id=>id===parents[0])?parents[0]:undefined;
@@ -50,7 +50,8 @@ export function createCanvasMoveScene(slide:Slide,ids:string[],context='') {
     }else if(!sameParent&&!layout){const front=layerChildren(tree,parent).find(remaining);if(front)drop={target:front,position:'before'};}
     const token=JSON.stringify([parent,drop.target,drop.position]);
     if(token===key&&cached)return cached;
-    key=token;plan=layerMove(slide,roots,drop,tree);
+    key=token;
+    plan=sameParent&&roots.length&&!tree.layouts.size?{ids:roots,operations:[]}:layerMove(slide,roots,drop,tree);
     // Moving inside a plain container keeps its existing paint position.
     if(keepMembership||sameParent&&!layout)plan={...plan,operations:[]};
     const name=parent?tree.layouts.get(parent)?.name??tree.groupById.get(parent)?.name:'Slide',anchor=drop.target?tree.elements.get(drop.target)?.name??tree.groupById.get(drop.target)?.name:undefined;

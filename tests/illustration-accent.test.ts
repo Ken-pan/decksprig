@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { PNG } from 'pngjs';
+import {illustrationThumbnail} from '../server/illustration-thumbnail.mjs';
 import { ACCENT_PRESETS, ORIGINAL_ACCENT, recolorAccentPixels } from '../public/resources/accent-engine.js';
 import { blueBlackLibrary } from '../server/blue-black';
 import { searchResources, loadResource } from '../server/resources';
@@ -10,6 +11,15 @@ import { blankSlide, newDeck, element, validateDeck } from '../src/core/model';
 import { applyOperations } from '../src/core/operations';
 import { illustrationAccentOperations } from '../src/core/illustration-accent';
 import { shelfEntry, readShelf } from '../src/core/resource-shelf';
+
+test('preview normalization discards only invisible RGB without mutating the source', () => {
+  const png = new PNG({width:3, height:1});
+  const rgba = [31,32,33,0, 47,91,255,1, 100,120,144,255];
+  png.data.set(rgba);
+  const preview = illustrationThumbnail(png);
+  assert.deepEqual([...preview.data], [0,0,0,0, ...rgba.slice(4)]);
+  assert.deepEqual([...png.data], rgba);
+});
 
 test('accent replacement changes original pigment precisely while preserving neutral colors and alpha', () => {
   for (const preset of ACCENT_PRESETS) {

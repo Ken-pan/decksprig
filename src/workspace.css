@@ -53,11 +53,6 @@
 @media (hover: none) { .layer-row .icon-btn { opacity: 1; } }
 
 /* Emphasis follows the current task. Utility actions never impersonate state. */
-.workspace-pane-options { display: flex; flex-direction: column; gap: 4px; }
-.workspace-pane-options > label { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 44px; font-size: var(--ui-text); cursor: pointer; }
-.workspace-pane-options > label > span { display: flex; align-items: center; gap: 8px; }
-.workspace-pane-options svg { color: var(--text-secondary); }
-.workspace-pane-options input { width: 18px; height: 18px; padding: 0; flex: none; cursor: pointer; }
 .object-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .object-heading > .object-heading-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .object-heading strong { font-size: var(--ui-text); font-weight: var(--ui-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

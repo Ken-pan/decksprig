@@ -3,10 +3,11 @@ import {arrangementParent,directMembers,descendants,selectionRoots} from './cont
 import type {AlignmentDirection,Operation} from './operations';
 
 export function layoutArrangement(slide:Slide,ids:string[],context='') {
+  if(!slide.autoLayouts?.length)return;
   const parent=arrangementParent(slide,ids,context),layout=slide.autoLayouts?.find(l=>l.id===parent);
   if(!layout)return;
-  const roots=selectionRoots(slide,ids,context),members=directMembers(slide,layout.id).filter(e=>!e.hidden);
-  return {layout,count:members.length,complete:members.every(e=>roots.includes(e.id)),locked:descendants(slide,layout.id).some(e=>e.locked)};
+  const roots=new Set(selectionRoots(slide,ids,context)),members=directMembers(slide,layout.id).filter(e=>!e.hidden);
+  return {layout,count:members.length,complete:members.every(e=>roots.has(e.id)),locked:descendants(slide,layout.id).some(e=>e.locked)};
 }
 type Arrangement=NonNullable<ReturnType<typeof layoutArrangement>>;
 export function layoutAlignment(flow:Arrangement,direction:AlignmentDirection):{patch?:Partial<GroupLayout>;reason?:string} {

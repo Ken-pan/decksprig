@@ -22,14 +22,15 @@ const size = (b: Bounds, a: Axis) => a === 'x' ? b.w : b.h;
 const other = (a: Axis): Axis => a === 'x' ? 'y' : 'x';
 const cleanNumber = (value: number) => Math.round(value * 10) / 10;
 const contains = (a: Bounds, b: Bounds) => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
-const separation = (a: Bounds, b: Bounds, axis: Axis) => Math.max(0, ends(a,axis)[0]-ends(b,axis)[1], ends(b,axis)[0]-ends(a,axis)[1]);
+const endAt = (b: Bounds, axis: Axis) => b[axis]+size(b,axis);
+const separation = (a: Bounds, b: Bounds, axis: Axis) => Math.max(0, a[axis]-endAt(b,axis), b[axis]-endAt(a,axis));
 function sharedLane(a: Bounds, b: Bounds, axis: Axis) {
-  const cross=other(axis),[a0,a1]=ends(a,cross),[b0,b1]=ends(b,cross);
+  const cross=other(axis),a0=a[cross],a1=endAt(a,cross),b0=b[cross],b1=endAt(b,cross);
   return Math.min(a1,b1)-Math.max(a0,b0) >= Math.max(.001,Math.min(size(a,cross),size(b,cross))*.25);
 }
 function obstructed(refs: Reference[], a: Bounds, b: Bounds, axis: Axis, excluded: Reference[]) {
   const cross=other(axis),from=ends(a,axis)[1],to=ends(b,axis)[0],lo=Math.max(...[ends(a,cross)[0],ends(b,cross)[0]]),hi=Math.min(...[ends(a,cross)[1],ends(b,cross)[1]]);
-  return refs.some(r=>!excluded.includes(r)&&!contains(r.box,a)&&!contains(r.box,b)&&Math.min(ends(r.box,axis)[1],to)-Math.max(ends(r.box,axis)[0],from)>.001&&Math.min(ends(r.box,cross)[1],hi)-Math.max(ends(r.box,cross)[0],lo)>.001);
+  return refs.some(r=>!excluded.includes(r)&&!contains(r.box,a)&&!contains(r.box,b)&&Math.min(endAt(r.box,axis),to)-Math.max(r.box[axis],from)>.001&&Math.min(endAt(r.box,cross),hi)-Math.max(r.box[cross],lo)>.001);
 }
 /** Index adjacent gaps once. The bounded sweep avoids all-pairs work on dense slides. */
 function referenceGaps(refs: Reference[], axis: Axis): ReferenceGap[] {
@@ -47,7 +48,8 @@ function referenceGaps(refs: Reference[], axis: Axis): ReferenceGap[] {
 
 /** Capture stable reference geometry once per gesture, including transformed visible bounds. */
 export function createSnapScene(page: PageSize, slide: Slide, ids: string[], excludeIds = ids, context='', copying=false): SnapScene | null {
-  if(!slide.elements.some(e=>ids.includes(e.id)&&!e.hidden&&!e.locked))return null;
+  const selected=new Set(ids);
+  if(!slide.elements.some(e=>selected.has(e.id)&&!e.hidden&&!e.locked))return null;
   const tree=createContainerTree(slide),moving = selectionFrame(slide,ids,context,tree);
   if (!moving) return null;
   const excluded=new Set([...ids,...excludeIds]),partial=new Set<string>();
@@ -112,8 +114,14 @@ function sharedMidpoint(boxes: Bounds[], cross: Axis) {
 function spacingChoices(scene: SnapScene, box: Bounds, axis: Axis, radius: number, scale: number): Choice[] {
   const cross=other(axis),[start,end]=ends(box,axis),length=size(box,axis),choices:Choice[]=[];
   const local=scene.references.filter(r=>!contains(r.box,box)&&!contains(box,r.box)&&sharedLane(r.box,box,axis));
-  const before=local.filter(r=>ends(r.box,axis)[1]<=start+radius).sort((a,b)=>ends(b.box,axis)[1]-ends(a.box,axis)[1])[0];
-  const after=local.filter(r=>ends(r.box,axis)[0]>=end-radius).sort((a,b)=>ends(a.box,axis)[0]-ends(b.box,axis)[0])[0];
+  // Keep the first reference on ties, matching the previous stable sorts.
+  let before:Reference|undefined,after:Reference|undefined;
+  for(const r of local){
+    const hi=endAt(r.box,axis),lo=r.box[axis];
+    if(hi<=start+radius&&(!before||hi>endAt(before.box,axis)))before=r;
+    if(lo>=end-radius&&(!after||lo<after.box[axis]))after=r;
+  }
+  if(!before&&!after)return choices;
   const baseline=(boxes:Bounds[])=>sharedMidpoint(boxes,cross);
   const add=(desired:number,distance:number,refs:Reference[],token:string,segments:SnapSegment[],value:number,matched=false,proximity=0)=>{
     if(distance<1||Math.abs(desired-start)>radius)return;
@@ -128,8 +136,13 @@ function spacingChoices(scene: SnapScene, box: Bounds, axis: Axis, radius: numbe
   }
   const reach=Math.max(180/scale,size(box,cross)*2);
   const anchors=[box,...[before,after].flatMap(r=>r?[r.box]:[])];
-  const gaps=scene.gaps[axis].filter(g=>separation(g.before.box,box,cross)<=reach&&separation(g.after.box,box,cross)<=reach&&anchors.some(anchor=>Math.min(separation(g.before.box,anchor,axis),separation(g.after.box,anchor,axis))<=Math.max(240/scale,length*2)));
-  for(const gap of gaps){
+  const range=Math.max(240/scale,length*2);
+  for(const gap of scene.gaps[axis]){
+    // Reject impossible distances before scanning lanes and constructing guides.
+    if((!before||Math.abs(endAt(before.box,axis)+gap.distance-start)>radius)&&
+       (!after||Math.abs(after.box[axis]-gap.distance-length-start)>radius))continue;
+    if(separation(gap.before.box,box,cross)>reach||separation(gap.after.box,box,cross)>reach||
+       !anchors.some(anchor=>Math.min(separation(gap.before.box,anchor,axis),separation(gap.after.box,anchor,axis))<=range))continue;
     const sourceFrom=ends(gap.before.box,axis)[1],sourceTo=ends(gap.after.box,axis)[0];
     for(const [neighbor,side] of [[before,'after'],[after,'before']] as const){
       if(!neighbor)continue;

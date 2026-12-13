@@ -1,13 +1,14 @@
+import {searchIcons} from '../icon-search';
 import {SharedRequest,requestSignal} from '../async-abort';
 import {themedIllustrationSvg,standaloneIllustrationSvg} from '../../../public/resources/illustration-engine.js';
 import {getIconData,iconToSVG,quicklyValidateIconSet} from '@iconify/utils';
-import {ICON_SETS,resourceMatches,resourceMetadata,attributionText,isStockPhotoSource,type ResourceItem} from '../resources';
+import {ICON_SETS,resourceMatcher,resourceMetadata,attributionText,isStockPhotoSource,type ResourceItem} from '../resources';
 import {normalizeAccent,ORIGINAL_ACCENT,recolorAccentPixels} from '../../../public/resources/accent-engine.js';
 import {checkedBlob,dataUrl,imagePixels} from './media';
 import {customizeGraphic,graphicInfo,graphicDetailSvg,graphicSearchScore,graphicFacets,normalizeGraphicRecipe} from '../../../public/resources/graphic-engine.js';
 import {GraphicRecipeSchema} from '../graphic-recipe';
 import {matchesIllustrationView} from '../resource-taxonomy';
-type PublishedItem=ResourceItem&{file:string};
+type PublishedItem=ResourceItem&{file:string;thumbnail?:string};
 type Catalog={catalog:any;items:PublishedItem[];icons:Record<string,{author:string;license:string;licenseUrl:string;notice:string}>};
 const catalogRequest=new SharedRequest<Catalog>(async signal=>{
   const response=await fetch('/resources/catalog.json',{signal:requestSignal(signal)});
@@ -39,7 +40,6 @@ async function icons(prefix:string,signal?:AbortSignal){
   return library.get(signal);
 }
 async function iconItem(id:string,signal?:AbortSignal):Promise<ResourceItem>{const [prefix,name]=id.split(':');const info=(await catalog(signal)).icons[prefix];if(!info)throw new Error('Unknown icon collection.');const resource={id:'iconify:'+id,kind:'icon' as const,provider:ICON_SETS.find(s=>s.id===prefix)!.label,title:name.replaceAll('-',' '),creator:info.author,sourceUrl:`https://icon-sets.iconify.design/${prefix}/${name}/`,license:prefix==='lucide'?'ISC / MIT (Feather)':info.license,licenseUrl:info.licenseUrl,licenseNotice:info.notice,attributionRequired:false,attribution:''};return {...resource,attribution:attributionText(resource),colorable:true,collection:prefix,previewUrl:`/api/resources/preview?id=${encodeURIComponent(resource.id)}`};}
-const iconStyle=(prefix:string,name:string)=>/duotone/.test(name)?'duotone':/fill(ed)?$|solid$/.test(name)||(prefix==='material-symbols'&&!name.includes('outline'))?'solid':'outline';
 async function photoApi(params:URLSearchParams,signal?:AbortSignal){const r=await fetch(`/.netlify/functions/open-resources?${params}`,{signal:requestSignal(signal)});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'The photo source is unavailable. Upload a photo from your device.');}return r;}
 async function search(params:URLSearchParams,signal?:AbortSignal){
   const kind=params.get('kind')||'photo',page=Math.max(1,Math.min(1000,Number(params.get('page'))||1)),query=params.get('q')||'';
@@ -47,15 +47,17 @@ async function search(params:URLSearchParams,signal?:AbortSignal){
   if(kind==='illustration'){
     const view=params.get('view')||'',illustrationType=params.get('illustrationType')||'';
     const collection=params.get('collection')||'all',category=params.get('category')||'',family=params.get('family')||'',items=(await catalog(signal)).items;
-    const all=items.filter(item=>matchesIllustrationView(item,view,illustrationType)&&(collection==='all'||item.collection===collection)&&(!category||category===item.category)&&(!family||(item.collection==='deck-graphics'&&graphicInfo(item).family===family))&&(item.collection==='deck-graphics'?Number.isFinite(graphicSearchScore(item,query)):resourceMatches(`${item.title} ${item.id} ${item.tags?.join(' ')}`,query)));
+    const matches=resourceMatcher(query);
+    const all=items.filter(item=>matchesIllustrationView(item,view,illustrationType)&&(collection==='all'||item.collection===collection)&&(!category||category===item.category)&&(!family||(item.collection==='deck-graphics'&&graphicInfo(item).family===family))&&(item.collection==='deck-graphics'?Number.isFinite(graphicSearchScore(item,query)):matches(`${item.title} ${item.id} ${item.tags?.join(' ')}`)));
     if(collection==='deck-graphics')all.sort((a,b)=>graphicSearchScore(a,query)-graphicSearchScore(b,query));
     return {items:all.slice((page-1)*48,page*48),page,total:all.length,hasMore:page*48<all.length,...(collection==='deck-graphics'?{facets:{families:graphicFacets(items.filter(i=>i.collection==='deck-graphics'&&matchesIllustrationView(i,view,illustrationType)),query,category)}}:{})};
   }
   if(kind!=='icon')throw new Error('Unsupported resource type.');
   const set=params.get('set')||'lucide',style=params.get('style')||'all';
-  const ids=(await Promise.all(ICON_SETS.filter(s=>set==='all'||s.id===set).map(async s=>{const data=await icons(s.id,signal);return [...Object.keys(data.icons),...Object.keys(data.aliases||{})].filter(name=>resourceMatches(name,query)&&(style==='all'||iconStyle(s.id,name)===style)).map(name=>s.id+':'+name);}))).flat();
-  const q=query.toLowerCase().replaceAll(' ','-'),rank=(name:string)=>name===q?0:name.startsWith(q)?1:2;
-  ids.sort((a,b)=>{const an=a.split(':')[1],bn=b.split(':')[1];return rank(an)-rank(bn)||an.length-bn.length||a.localeCompare(b);});
+  const sets = await Promise.all(ICON_SETS.filter(s => set === 'all' || s.id === set)
+    .map(async ({id}) => ({prefix: id, data: await icons(id, signal)})));
+  signal?.throwIfAborted();
+  const ids = searchIcons(sets, query, style);
   return {items:await Promise.all(ids.slice((page-1)*64,page*64).map(id=>iconItem(id,signal))),page,total:ids.length,hasMore:page*64<ids.length};
 }
 async function resourceBlob(id:string,requestedColor?:string,preview=false,raw?:unknown,detail=false,signal?:AbortSignal):Promise<{blob:Blob;item:ResourceItem}>{
@@ -73,7 +75,16 @@ async function resourceBlob(id:string,requestedColor?:string,preview=false,raw?:
   }
   const found=(await catalog(signal)).items.find(item=>item.id===id);if(!found)throw new Error('This resource does not exist.');
   const item={...found};
-  let blob=await checkedBlob(id==='illlustrations:day34-ticket'?'/resources/illlustrations/day34-ticket.svg':item.file,signal);
+  // Hosted catalogs can supply a pre-scaled image. An older site or an
+  // offline ZIP still works from the full PNG. Imports always use that PNG.
+  let thumbnail:Blob|undefined;
+  if(preview && id.startsWith('blue-black:') && item.thumbnail && /^\/assets\/art-[a-f0-9]{64}-[a-f0-9]{8}\.webp$/.test(item.thumbnail)){
+    try {
+      const small=await checkedBlob(item.thumbnail,signal);
+      if(small.type==='image/webp' && small.size)thumbnail=small;
+    } catch { signal?.throwIfAborted(); }
+  }
+  let blob=thumbnail ?? await checkedBlob(id==='illlustrations:day34-ticket'?'/resources/illlustrations/day34-ticket.svg':item.file,signal);
   if(id.startsWith('illlustrations:')&&blob.type==='image/svg+xml')blob=new Blob([themedIllustrationSvg(standaloneIllustrationSvg(await blob.text(),id),color,id)],{type:'image/svg+xml'});
   if(id.startsWith('doodles:'))blob=new Blob([(await blob.text()).replace(/#FF5678/gi,color)],{type:'image/svg+xml'});
   if(id.startsWith('deck-graphics:')){
@@ -81,7 +92,7 @@ async function resourceBlob(id:string,requestedColor?:string,preview=false,raw?:
     blob=new Blob([detail?graphicDetailSvg(svg,info,item.width,item.height):svg],{type:'image/svg+xml'});
     if(raw!==undefined)item.graphicRecipe=recipe;
   }
-  if(id.startsWith('blue-black:')&&(color!==ORIGINAL_ACCENT||preview)){
+  if(id.startsWith('blue-black:')&&(color!==ORIGINAL_ACCENT||(preview&&!thumbnail))){
     const {canvas,context,pixels}=await imagePixels(blob,signal);if(color!==ORIGINAL_ACCENT)recolorAccentPixels(pixels.data,color);context.putImageData(pixels,0,0);
     if(preview&&Math.max(canvas.width,canvas.height)>480){const scale=480/Math.max(canvas.width,canvas.height),small=new OffscreenCanvas(Math.round(canvas.width*scale),Math.round(canvas.height*scale));small.getContext('2d')!.drawImage(canvas,0,0,small.width,small.height);blob=await small.convertToBlob({type:'image/png'});}else blob=await canvas.convertToBlob({type:'image/png'});
   }

@@ -2,6 +2,8 @@
    renders and document typography do not inherit component geometry. */
 :root {
   --control-gap: var(--space-2);
+  --ui-field-gap: var(--space-2);
+  --ui-group-gap: var(--space-3);
   --dialog-gutter: var(--space-6);
   --dialog-header-height: 64px;
   --dialog-footer-height: 68px;
@@ -198,35 +200,11 @@ a > .lucide-icon { vertical-align: -2px; margin-inline-start: 4px; }
   .resource-library.compact .resource-tile-actions button, .resource-library.compact .resource-filters select, .resource-library.compact .resource-filters > button { min-height: 44px; }
   .resource-library.compact .resource-search-submit.icon-btn, .resource-library.compact .resource-query .icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 }
-.quick-settings .ui-segmented { display: flex; flex-wrap: wrap; }
-.quick-settings .ui-segmented > button { flex: 1 1 4rem; min-width: 0; min-height: 36px; padding-inline: 8px; }
-.quick-palette { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
-.quick-palette > button { min-width: 0; min-height: 36px; border-radius: var(--r-control); padding: 4px; }
-.quick-palette > button:hover { background: var(--state-hover); }
-.quick-palette > button > span { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; color: white; box-shadow: inset 0 0 0 1px var(--palette-swatch-edge); }
-.quick-palette > button[aria-pressed='true'] > span { outline: 1px solid var(--text-primary); outline-offset: 3px; }
-@media (max-width: 760px), (pointer: coarse) {
-  .quick-settings .ui-segmented > button { min-height: 44px; }
-  .quick-palette { grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .quick-palette > button { min-height: 44px; }
-}
 .ui-popover-body { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--popover-gutter); scroll-padding-block: 8px; }
 /* Compact canvas tools retain a 12px gutter, with the same frame and close target. */
 .canvas-controls-popover > header { min-height: 52px; padding: var(--space-2) var(--popover-gutter); gap: var(--space-3); }
 .canvas-controls-popover > header .icon-btn { width: 36px; height: 36px; }
 .canvas-controls-popover > :is(.layout-settings-body, .alignment-body, .text-format-body) { padding: var(--popover-gutter); }
-.ui-command-body { display: flex; flex-direction: column; flex: none; gap: 8px; min-height: 0; }
-.ui-command-body > .ui-search-field { flex: none; }
-.ui-command-body > .ui-command-results { max-height: max(180px,12rem); }
-.ui-command-results { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.ui-command-results > button { width: 100%; min-height: 40px; padding: 8px; gap: 8px; justify-content: space-between; text-align: left; border-radius: var(--r-item); font-size: var(--ui-text); }
-.ui-command-results > button > span { min-width: 0; overflow-wrap: anywhere; }
-.ui-command-results .search-result-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; }
-.search-result-copy small { font-size: var(--ui-label); line-height: var(--ui-line-body); color: var(--text-secondary); }
-.ui-command-results > button:is(:hover,:focus-visible) { background: var(--state-hover); }
-.ui-command-results kbd, .ui-command-hint kbd { flex: none; border: 0; background: none; color: var(--text-secondary); font-size: var(--ui-meta); }
-.ui-command-results > .hint { padding: 12px 12px; }
-.ui-command-hint { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 4px 8px; color: var(--text-secondary); font-size: var(--ui-meta); }
 .ui-popover-more { position: sticky; bottom: 0; z-index: 1; flex: none; border-top: 1px solid var(--border-subtle); padding-top: 8px; background: var(--surface-overlay); }
 .ui-popover-body:has(.ui-popover-more) { scroll-padding-bottom: 64px; }
 .ui-popover-more > .ui-button { width: 100%; justify-content: space-between; text-align: left; }
@@ -241,9 +219,6 @@ a > .lucide-icon { vertical-align: -2px; margin-inline-start: 4px; }
   .ui-popover-panel.resource-popover .resource-library.compact .resource-tile-actions button span { display: none; }
   .ui-popover-panel.resource-popover .resource-library.compact .resource-photo-credit { grid-column: 1 / -1; }
 }
-.search-workspace { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.search-workspace .ui-command-results { max-height: max(320px,45dvh); }
-.search-workspace-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: var(--ui-label); color: var(--text-secondary); }
 .search-scopes.ui-segmented { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); }
 .search-scopes.ui-segmented > button { min-width: 0; }
 @media (max-width: 760px) { .ui-command-results > button { min-height: 44px; } }
